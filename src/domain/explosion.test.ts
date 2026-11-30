@@ -1,0 +1,147 @@
+import { test, expect } from "bun:test";
+import {
+  explotarMateriales, piezasPorArea, areaPiezasM2, verificarOptimizado,
+  type ComponenteModelo, type ItemCalculo, type MaterialCalculo,
+} from "./explosion";
+import { ErrorDominio } from "./errores";
+
+const tablero: MaterialCalculo = { id: "mel", nombre: "Melamina 18 mm", factorConversion: 4, merma: 0.1 };
+const regaton: MaterialCalculo = { id: "reg", nombre: "Regatón", factorConversion: 1, merma: 0 };
+const tubo: MaterialCalculo = { id: "tubo", nombre: "Tubo 1\"", factorConversion: 6, merma: 0 };
+const AHORA = new Date("2026-11-30T12:00:00Z");
+const DIA = 24 * 60 * 60 * 1000;
+
+const comp = (o: Partial<ComponenteModelo> = {}): ComponenteModelo => ({
+  materialId: "mel", origen: "melamina", consumoPorUnidad: 1.5, claveColor: "melamina",
+  descripcion: "Tablero", cantidadPorUnidad: 1, largoMm: null, anchoMm: null, ...o,
+});
+const item = (o: Partial<ItemCalculo> = {}): ItemCalculo => ({
+  itemId: "i1", estado: "aprobado_tecnico", cantidad: 20, colores: { melamina: "Haya" }, componentes: [comp()], ...o,
+});
+const base = { materiales: [tablero, regaton, tubo], optimizados: [], stocks: [], ahora: AHORA };
+
+test("estima planchas: 20 × 1.5 ÷ 4 × 1.1 = 8.25", () => {
+  const { lineas } = explotarMateriales({ ...base, items: [item()] });
+  expect(lineas.length).toBe(1);
+  expect(lineas[0]!.estimado).toBeCloseTo(8.25);
+  expect(lineas[0]!.color).toBe("Haya");
+});
+
+test("accesorio: 20 × 4 regatones = 80", () => {
+  const regatones = comp({ materialId: "reg", origen: "metal", consumoPorUnidad: 4, claveColor: "regaton", descripcion: "Regatón" });
+  const { lineas } = explotarMateriales({ ...base, items: [item({ componentes: [regatones] })] });
+  expect(lineas[0]!.requerido).toBe(80);
+  expect(lineas[0]!.color).toBeNull();
+});
+
+test("ignora ítems por revisar y observados", () => {
+  const { lineas } = explotarMateriales({ ...base, items: [item({ estado: "por_revisar" }), item({ itemId: "i2", estado: "observado" })] });
+  expect(lineas).toEqual([]);
+});
+
+test("incluye aprobado_tecnico y liberado y los suma en una sola línea", () => {
+  const { lineas } = explotarMateriales({ ...base, items: [item(), item({ itemId: "i2", estado: "liberado" })] });
+  expect(lineas.length).toBe(1);
+  expect(lineas[0]!.estimado).toBeCloseTo(16.5);
+});
+
+test("el optimizado manda sobre la estimación", () => {
+  const { lineas } = explotarMateriales({ ...base, items: [item()], optimizados: [{ materialId: "mel", color: "Haya", cantidad: 9 }] });
+  expect(lineas[0]!.requerido).toBe(9);
+  expect(lineas[0]!.origenDato).toBe("optimizado");
+  expect(lineas[0]!.optimizado).toBe(9);
+  expect(lineas[0]!.estimado).toBeCloseTo(8.25);
+});
+
+test("separa por color: Haya y Blanco son líneas distintas", () => {
+  const { lineas } = explotarMateriales({ ...base, items: [item(), item({ itemId: "i2", colores: { melamina: "Blanco" } })] });
+  expect(lineas.map((l) => l.color).sort()).toEqual(["Blanco", "Haya"]);
+});
+
+test("faltante = max(0, requerido − stock)", () => {
+  const stock = (cantidad: number) => [{ materialId: "mel", color: "Haya", cantidad, actualizadoEn: AHORA }];
+  expect(explotarMateriales({ ...base, items: [item()], stocks: stock(10) }).lineas[0]!.faltante).toBe(0);
+  expect(explotarMateriales({ ...base, items: [item()], stocks: stock(5) }).lineas[0]!.faltante).toBeCloseTo(3.25);
+});
+
+test("sin registro de stock para ese material y color → faltante null", () => {
+  const { lineas } = explotarMateriales({ ...base, items: [item()], stocks: [{ materialId: "mel", color: "Blanco", cantidad: 99, actualizadoEn: AHORA }] });
+  expect(lineas[0]!.stock).toBeNull();
+  expect(lineas[0]!.faltante).toBeNull();
+});
+
+test("el stock se compara por color: 5 Negro y 10 Griss; 8 de cada uno → falta 3 de Negro y nada de Griss", () => {
+  const { lineas } = explotarMateriales({
+    ...base,
+    items: [item({ colores: { melamina: "Negro" } }), item({ itemId: "i2", colores: { melamina: "Griss" } })],
+    optimizados: [{ materialId: "mel", color: "Negro", cantidad: 8 }, { materialId: "mel", color: "Griss", cantidad: 8 }],
+    stocks: [
+      { materialId: "mel", color: "Negro", cantidad: 5, actualizadoEn: AHORA },
+      { materialId: "mel", color: "Griss", cantidad: 10, actualizadoEn: AHORA },
+    ],
+  });
+  expect(lineas.find((l) => l.color === "Negro")!.faltante).toBe(3);
+  expect(lineas.find((l) => l.color === "Griss")!.faltante).toBe(0);
+});
+
+test("stock de hace 31 días con vigencia 30 → desactualizado; de hace 1 día → vigente", () => {
+  const con = (dias: number) => explotarMateriales({ ...base, items: [item()], stocks: [{ materialId: "mel", color: "Haya", cantidad: 5, actualizadoEn: new Date(AHORA.getTime() - dias * DIA) }] }).lineas[0]!;
+  expect(con(31).stockDesactualizado).toBe(true);
+  expect(con(1).stockDesactualizado).toBe(false);
+});
+
+test("piezas de terceros no consumen material y salen como pedido", () => {
+  const asiento = comp({ materialId: null, origen: "tercero", consumoPorUnidad: 1, claveColor: "asiento", descripcion: "Asiento polipropileno" });
+  const res = explotarMateriales({ ...base, items: [item({ cantidad: 62, componentes: [asiento] })] });
+  expect(res.lineas).toEqual([]);
+  expect(res.pedidosTerceros).toEqual([{ itemId: "i1", descripcion: "Asiento polipropileno", cantidad: 62 }]);
+});
+
+test("factorConversion 0 lanza ErrorDominio", () =>
+  expect(() => explotarMateriales({ ...base, materiales: [{ ...tablero, factorConversion: 0 }], items: [item()] })).toThrow(ErrorDominio));
+
+test("merma fuera de 0–1 lanza ErrorDominio", () =>
+  expect(() => explotarMateriales({ ...base, materiales: [{ ...tablero, merma: 1.5 }], items: [item()] })).toThrow(ErrorDominio));
+
+test("cantidad 0, negativa o decimal lanza ErrorDominio", () => {
+  for (const cantidad of [0, -1, 2.5]) {
+    expect(() => explotarMateriales({ ...base, items: [item({ cantidad })] })).toThrow(ErrorDominio);
+  }
+});
+
+test("un material desconocido lanza ErrorDominio", () =>
+  expect(() => explotarMateriales({ ...base, materiales: [], items: [item()] })).toThrow(ErrorDominio));
+
+test("piezasPorArea(metal) lista solo piezas de metal con su total", () => {
+  const pata = comp({ materialId: "tubo", origen: "metal", cantidadPorUnidad: 4, claveColor: "metal", descripcion: "Pata" });
+  const items = [item({ componentes: [comp(), pata] }), item({ itemId: "i2", estado: "observado", componentes: [pata] })];
+  expect(piezasPorArea(items, "metal")).toEqual([{ itemId: "i1", materialId: "tubo", descripcion: "Pata", cantidadTotal: 80 }]);
+});
+
+test("areaPiezasM2: 21 techos de 400×450 = 3.78 m²", () => {
+  const techo = comp({ cantidadPorUnidad: 1, largoMm: 400, anchoMm: 450, descripcion: "Techo" });
+  const items = [item({ cantidad: 21, colores: { melamina: "panela" }, componentes: [techo] })];
+  expect(areaPiezasM2(items, "mel", "panela")).toBeCloseTo(3.78);
+  expect(areaPiezasM2(items, "mel", "otro color")).toBe(0);
+  expect(areaPiezasM2([item({ estado: "observado", cantidad: 21, colores: { melamina: "panela" }, componentes: [techo] })], "mel", "panela")).toBe(0);
+});
+
+test("45.4 m² en planchas de 5.246 m²: 9 planchas → mínimo 9 y muy_ajustado (96 %)", () => {
+  const r = verificarOptimizado({ areaPiezasM2: 45.4, areaPlanchaM2: 5.246, planchas: 9 });
+  expect(r).toMatchObject({ minimoTeorico: 9, aviso: "muy_ajustado" });
+  expect(r.utilizacion).toBeCloseTo(0.9616, 3);
+});
+
+test("8 planchas para 45.4 m² → por_debajo_del_minimo", () =>
+  expect(verificarOptimizado({ areaPiezasM2: 45.4, areaPlanchaM2: 5.246, planchas: 8 }).aviso).toBe("por_debajo_del_minimo"));
+
+test("10 planchas para 45.4 m² → ninguno", () =>
+  expect(verificarOptimizado({ areaPiezasM2: 45.4, areaPlanchaM2: 5.246, planchas: 10 }).aviso).toBe("ninguno"));
+
+test("el umbral de aprovechamiento es configurable", () =>
+  expect(verificarOptimizado({ areaPiezasM2: 45.4, areaPlanchaM2: 5.246, planchas: 9, umbralUtilizacion: 0.97 }).aviso).toBe("ninguno"));
+
+test("planchas 0 o área de plancha 0 lanzan ErrorDominio", () => {
+  expect(() => verificarOptimizado({ areaPiezasM2: 10, areaPlanchaM2: 5.246, planchas: 0 })).toThrow(ErrorDominio);
+  expect(() => verificarOptimizado({ areaPiezasM2: 10, areaPlanchaM2: 0, planchas: 2 })).toThrow(ErrorDominio);
+});

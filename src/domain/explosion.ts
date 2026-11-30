@@ -1,0 +1,145 @@
+import { ErrorDominio } from "./errores";
+import type { Area, ClaveColor, EstadoItem } from "./tipos";
+
+export interface MaterialCalculo { id: string; nombre: string; factorConversion: number; merma: number }
+export interface StockRegistrado { materialId: string; color: string | null; cantidad: number; actualizadoEn: Date }
+export interface ComponenteModelo {
+  materialId: string | null;
+  origen: Area;
+  /** Consumo por unidad del ítem, en la unidad de consumo del material (m², m, kg o unidades). */
+  consumoPorUnidad: number;
+  claveColor: ClaveColor | null;
+  descripcion: string;
+  /** Piezas de este componente por unidad del ítem. */
+  cantidadPorUnidad: number;
+  largoMm: number | null;
+  anchoMm: number | null;
+}
+export interface ItemCalculo {
+  itemId: string;
+  estado: EstadoItem;
+  cantidad: number;
+  colores: Partial<Record<ClaveColor, string>>;
+  componentes: ComponenteModelo[];
+}
+export interface OptimizadoRegistrado { materialId: string; color: string | null; cantidad: number }
+export interface LineaRequerimiento {
+  materialId: string;
+  color: string | null;
+  estimado: number;
+  optimizado: number | null;
+  requerido: number;
+  origenDato: "estimado" | "optimizado";
+  stock: number | null;
+  faltante: number | null;
+  /** true si no hay registro de stock o su fecha supera la vigencia. */
+  stockDesactualizado: boolean;
+}
+export interface PedidoTercero { itemId: string; descripcion: string; cantidad: number }
+export interface LineaArea { itemId: string; materialId: string | null; descripcion: string; cantidadTotal: number }
+export interface ResultadoExplosion { lineas: LineaRequerimiento[]; pedidosTerceros: PedidoTercero[] }
+
+const DIA_MS = 24 * 60 * 60 * 1000;
+const clave = (materialId: string, color: string | null) => `${materialId}\u0000${color ?? ""}`;
+const entra = (i: ItemCalculo) => i.estado === "aprobado_tecnico" || i.estado === "liberado";
+const colorDe = (i: ItemCalculo, c: ComponenteModelo) => (c.claveColor ? i.colores[c.claveColor] ?? null : null);
+
+function validarItems(items: ItemCalculo[]): void {
+  for (const i of items) {
+    if (!Number.isInteger(i.cantidad) || i.cantidad <= 0) {
+      throw new ErrorDominio(`La cantidad del ítem ${i.itemId} debe ser un entero mayor que 0`);
+    }
+  }
+}
+
+export function explotarMateriales(a: {
+  items: ItemCalculo[];
+  materiales: MaterialCalculo[];
+  optimizados: OptimizadoRegistrado[];
+  stocks: StockRegistrado[];
+  ahora: Date;
+  diasStockVigente?: number;
+}): ResultadoExplosion {
+  validarItems(a.items);
+  for (const m of a.materiales) {
+    if (!(m.factorConversion > 0)) throw new ErrorDominio(`El factor de conversión de ${m.nombre} debe ser mayor que 0`);
+    if (!(m.merma >= 0 && m.merma <= 1)) throw new ErrorDominio(`La merma de ${m.nombre} debe estar entre 0 y 1`);
+  }
+  const materiales = new Map(a.materiales.map((m) => [m.id, m]));
+  const vigenciaMs = (a.diasStockVigente ?? 30) * DIA_MS;
+
+  const estimados = new Map<string, { materialId: string; color: string | null; valor: number }>();
+  const pedidosTerceros: PedidoTercero[] = [];
+
+  for (const item of a.items.filter(entra)) {
+    for (const c of item.componentes) {
+      if (c.origen === "tercero") {
+        pedidosTerceros.push({ itemId: item.itemId, descripcion: c.descripcion, cantidad: item.cantidad * c.consumoPorUnidad });
+        continue;
+      }
+      if (c.materialId === null) continue;
+      const material = materiales.get(c.materialId);
+      if (!material) throw new ErrorDominio(`Material desconocido: ${c.materialId}`);
+      const color = colorDe(item, c);
+      const k = clave(c.materialId, color);
+      const parcial = (item.cantidad * c.consumoPorUnidad) / material.factorConversion * (1 + material.merma);
+      const previo = estimados.get(k);
+      estimados.set(k, { materialId: c.materialId, color, valor: (previo?.valor ?? 0) + parcial });
+    }
+  }
+
+  const lineas: LineaRequerimiento[] = [...estimados.values()].map(({ materialId, color, valor }) => {
+    const opt = a.optimizados.find((o) => o.materialId === materialId && o.color === color) ?? null;
+    const requerido = opt ? opt.cantidad : valor;
+    const st = a.stocks.find((s) => s.materialId === materialId && s.color === color) ?? null;
+    return {
+      materialId, color,
+      estimado: valor,
+      optimizado: opt ? opt.cantidad : null,
+      requerido,
+      origenDato: opt ? "optimizado" : "estimado",
+      stock: st ? st.cantidad : null,
+      faltante: st ? Math.max(0, requerido - st.cantidad) : null,
+      stockDesactualizado: st ? a.ahora.getTime() - st.actualizadoEn.getTime() > vigenciaMs : true,
+    };
+  });
+
+  return { lineas, pedidosTerceros };
+}
+
+export function piezasPorArea(items: ItemCalculo[], area: "melamina" | "metal"): LineaArea[] {
+  validarItems(items);
+  return items.filter(entra).flatMap((item) =>
+    item.componentes
+      .filter((c) => c.origen === area)
+      .map((c) => ({ itemId: item.itemId, materialId: c.materialId, descripcion: c.descripcion, cantidadTotal: item.cantidad * c.cantidadPorUnidad })),
+  );
+}
+
+/** Σ largo × ancho × piezas por unidad × cantidad del ítem, en m², solo ítems aprobados. */
+export function areaPiezasM2(items: ItemCalculo[], materialId: string, color: string | null): number {
+  validarItems(items);
+  let total = 0;
+  for (const item of items.filter(entra)) {
+    for (const c of item.componentes) {
+      if (c.materialId !== materialId || colorDe(item, c) !== color) continue;
+      if (c.largoMm === null || c.anchoMm === null) continue;
+      total += (c.largoMm * c.anchoMm * c.cantidadPorUnidad * item.cantidad) / 1_000_000;
+    }
+  }
+  return total;
+}
+
+export function verificarOptimizado(a: {
+  areaPiezasM2: number;
+  areaPlanchaM2: number;
+  planchas: number;
+  umbralUtilizacion?: number;
+}): { minimoTeorico: number; utilizacion: number; aviso: "ninguno" | "por_debajo_del_minimo" | "muy_ajustado" } {
+  if (!(a.areaPlanchaM2 > 0)) throw new ErrorDominio("El área de la plancha debe ser mayor que 0");
+  if (!(a.planchas > 0)) throw new ErrorDominio("El número de planchas debe ser mayor que 0");
+  const minimoTeorico = Math.ceil(a.areaPiezasM2 / a.areaPlanchaM2 - 1e-9);
+  const utilizacion = a.areaPiezasM2 / (a.planchas * a.areaPlanchaM2);
+  const aviso = a.planchas < minimoTeorico ? "por_debajo_del_minimo" : utilizacion > (a.umbralUtilizacion ?? 0.95) ? "muy_ajustado" : "ninguno";
+  return { minimoTeorico, utilizacion, aviso };
+}
