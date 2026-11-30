@@ -82,7 +82,7 @@ scripts/                          crear-usuario, migrar, propuesta-despiece, car
 
 ## Parte A: fundamentos
 
-### Tarea 1: Esqueleto, convenciones y salud
+### Task 1: Esqueleto, convenciones y salud
 
 **Files:**
 - Create: `package.json`, `tsconfig.json`, `.gitignore` (incluye `.env`, `*.db`, `datos/`), `AGENTS.md`, `docs/superpowers/review-prompt.md`, `src/api/app.ts`
@@ -113,7 +113,7 @@ test("GET /api/salud responde ok", async () => {
 git add -A && git commit -m "feat: esqueleto, convenciones y endpoint de salud"
 ```
 
-### Tarea 2: Esquema de datos y cliente libSQL
+### Task 2: Esquema de datos y cliente libSQL
 
 **Files:**
 - Create: `src/db/schema.ts`, `src/db/cliente.ts`, `drizzle.config.ts`, `src/db/migraciones/` (generado)
@@ -158,7 +158,7 @@ test("rechaza dos optimizados del mismo proyecto, material y color", async () =>
 - [ ] **Step 4: Ejecutar y ver que pasan.** Run: `bun test src/db/schema.test.ts` → PASS.
 - [ ] **Step 5: Commit** `git commit -m "feat: esquema de datos y cliente libSQL"`
 
-### Tarea 3: Máquina de estados del ítem
+### Task 3: Máquina de estados del ítem
 
 **Files:**
 - Create: `src/domain/tipos.ts`, `src/domain/errores.ts`, `src/domain/estados.ts`
@@ -193,7 +193,7 @@ test("un motivo en blanco cuenta como ausente", () =>
 - [ ] **Step 4: Ejecutar y ver que pasan.** Run: `bun test src/domain/estados.test.ts` → PASS.
 - [ ] **Step 5: Commit** `git commit -m "feat: máquina de estados del ítem"`
 
-### Tarea 4: Explosión de materiales
+### Task 4: Explosión de materiales
 
 **Files:**
 - Create: `src/domain/explosion.ts`
@@ -256,7 +256,7 @@ test("10 planchas para 45.4 m² → ninguno", () =>
 - [ ] **Step 4: Ejecutar y ver que pasan.** Run: `bun test src/domain/explosion.test.ts` → PASS.
 - [ ] **Step 5: Commit** `git commit -m "feat: explosión de materiales con optimizado, color, terceros y stock"`
 
-### Tarea 5: Permisos y autenticación
+### Task 5: Permisos y autenticación
 
 **Files:**
 - Create: `src/domain/permisos.ts`, `src/api/auth.ts`, `scripts/crear-usuario.ts`
@@ -297,7 +297,7 @@ test("el registro público está deshabilitado", async () => expect((await app.r
 
 ## Parte B: API
 
-### Tarea 6: Materiales, stock e importación CSV
+### Task 6: Materiales, stock e importación CSV
 
 **Files:**
 - Create: `src/api/rutas/materiales.ts`, `src/domain/csv-materiales.ts`
@@ -326,7 +326,7 @@ test("CSV: una fila inválida no impide importar las válidas", () => {
 - [ ] **Step 4: Ejecutar y ver que pasan.** Mismo comando → PASS.
 - [ ] **Step 5: Commit** `git commit -m "feat: API de materiales, stock e importación CSV"`
 
-### Tarea 7: Biblioteca de modelos
+### Task 7: Biblioteca de modelos
 
 **Files:**
 - Create: `src/api/rutas/modelos.ts`
@@ -353,7 +353,7 @@ test("la búsqueda ignora tildes: 'banca' encuentra 'Bánca'", async () => expec
 - [ ] **Step 4: Ejecutar y ver que pasan.** → PASS.
 - [ ] **Step 5: Commit** `git commit -m "feat: API de biblioteca de modelos con versiones inmutables"`
 
-### Tarea 8: Archivos (planos y fotos)
+### Task 8: Archivos (planos y fotos)
 
 **Files:**
 - Create: `src/api/archivos.ts`, `src/api/rutas/archivos.ts`
@@ -378,7 +378,7 @@ test("la clave generada no contiene el nombre original sin sanear", () => expect
 - [ ] **Step 4: Ejecutar y ver que pasan.** → PASS.
 - [ ] **Step 5: Commit** `git commit -m "feat: subida directa de planos y fotos con validación de tipo y tamaño"`
 
-### Tarea 9: Checklist de norma y revisiones
+### Task 9: Checklist de norma y revisiones
 
 **Files:**
 - Create: `src/api/rutas/checklists.ts`
@@ -403,7 +403,7 @@ test("solo diseño edita el checklist", async () => expect(res.status).toBe(403)
 - [ ] **Step 4: Ejecutar y ver que pasan.** → PASS.
 - [ ] **Step 5: Commit** `git commit -m "feat: checklist de norma versionado y registro de revisiones"`
 
-### Tarea 10: Proyectos, ítems y transiciones
+### Task 10: Proyectos, ítems y transiciones
 
 **Files:**
 - Create: `src/api/rutas/proyectos.ts`, `src/api/rutas/items.ts`
@@ -438,7 +438,7 @@ test("ventas no puede aprobar → 403", async () => expect(res.status).toBe(403)
 - [ ] **Step 4: Ejecutar y ver que pasan.** → PASS.
 - [ ] **Step 5: Commit** `git commit -m "feat: proyectos, ítems y transiciones con versión congelada"`
 
-### Tarea 11: Requerimiento, optimizado, trabajo por área y WhatsApp
+### Task 11: Requerimiento, optimizado, trabajo por área y WhatsApp
 
 **Files:**
 - Create: `src/api/rutas/requerimiento.ts`, `src/domain/whatsapp.ts`
@@ -467,7 +467,7 @@ test("el enlace de WhatsApp codifica tildes y saltos de línea", () => expect(en
 - [ ] **Step 3: Implementar** cargando los ítems con su versión congelada y adaptándolos a `ItemCalculo`.
 - [ ] **Step 4: Ejecutar y ver que pasan.** → PASS.
 - [ ] **Step 5: Commit** `git commit -m "feat: requerimiento de materiales, optimizado, trabajo por área y WhatsApp"`
-### Tarea 11b: Listado de piezas a cortar y metros de canto
+### Task 11b: Listado de piezas a cortar y metros de canto
 
 **Files:**
 - Create: `src/domain/listado-corte.ts`
@@ -505,7 +505,7 @@ test("el CSV tiene la cabecera y una línea por fila agrupada", () => expect(aCs
 
 ## Parte C: pantallas
 
-### Tarea 12: Estructura del frontend, inicio de sesión y cliente de API
+### Task 12: Estructura del frontend, inicio de sesión y cliente de API
 
 **Files:**
 - Create: `src/web/main.tsx`, `src/web/App.tsx`, `src/web/api.ts`, `src/web/pages/Login.tsx`, `vite.config.ts`, `index.html`, `public/manifest.webmanifest`
@@ -532,7 +532,7 @@ test("el menú de ventas no muestra Materiales", () => expect(screen.queryByText
 - [ ] **Step 4: Ejecutar y ver que pasan.** → PASS.
 - [ ] **Step 5: Commit** `git commit -m "feat: estructura del frontend, login y cliente de API"`
 
-### Tarea 13: Biblioteca de modelos y materiales (pantallas)
+### Task 13: Biblioteca de modelos y materiales (pantallas)
 
 **Files:**
 - Create: `src/web/pages/Modelos.tsx`, `src/web/pages/Modelo.tsx`, `src/web/pages/Materiales.tsx`, `src/web/pages/Checklists.tsx`
@@ -557,7 +557,7 @@ test("la importación CSV muestra las filas con error", async () => expect(await
 - [ ] **Step 4: Ejecutar y ver que pasan.** → PASS.
 - [ ] **Step 5: Commit** `git commit -m "feat: pantallas de biblioteca, materiales y checklist"`
 
-### Tarea 14: Proyecto, ítems y ficha del ítem (pantalla dividida)
+### Task 14: Proyecto, ítems y ficha del ítem (pantalla dividida)
 
 **Files:**
 - Create: `src/web/pages/Proyectos.tsx`, `src/web/pages/Proyecto.tsx`, `src/web/pages/Item.tsx`, `src/web/componentes/VisorPlano.tsx`
@@ -583,7 +583,7 @@ test("el visor muestra un PDF y una imagen sin error", () => { /* renderiza ambo
 - [ ] **Step 4: Ejecutar y ver que pasan.** → PASS.
 - [ ] **Step 5: Commit** `git commit -m "feat: pantallas de proyecto e ítem con plano y despiece"`
 
-### Tarea 15: Requerimiento, trabajo por área y resumen
+### Task 15: Requerimiento, trabajo por área y resumen
 
 **Files:**
 - Create: `src/web/pages/Requerimiento.tsx`, `src/web/pages/TrabajoArea.tsx`, `src/web/componentes/Resumen.tsx`
@@ -615,7 +615,7 @@ test("el botón de listado descarga el CSV del material y color elegidos", () =>
 
 ## Parte D: carga, despliegue y aceptación
 
-### Tarea 16: Propuesta de despiece con Gemini (script de una sola vez)
+### Task 16: Propuesta de despiece con Gemini (script de una sola vez)
 
 No es una función de la aplicación: es un script que prepara borradores para que Diseño los confirme.
 
@@ -645,7 +645,7 @@ test("el script se niega a enviar sin --confirmo-envio", async () => expect(sali
 - [ ] **Step 5: Ejecutar con la OP real** (acción del dueño del proyecto, con su clave y su visto bueno): `bun scripts/propuesta-despiece.ts OP_164.pdf <página> --confirmo-envio` para cada uno de los ~5 modelos piloto, y `bun scripts/cargar-propuesta.ts <json> <código>`. Diseño revisa y valida cada versión en la pantalla de la tarea 13.
 - [ ] **Step 6: Commit** `git commit -m "feat: script de propuesta de despiece con confirmación humana"`
 
-### Tarea 17: Despliegue en Vercel con Turso
+### Task 17: Despliegue en Vercel con Turso
 
 **Files:**
 - Create: `api/index.ts`, `vercel.json`, `scripts/migrar.ts`, `docs/despliegue.md`
@@ -670,7 +670,7 @@ test("LIBERACION_ACTIVA ausente equivale a false", () => expect(leerConfig({}).l
 - [ ] **Step 5: Despliegue de prueba** (acción del dueño del proyecto). Comprobación: `curl https://<preview>.vercel.app/api/salud` devuelve `{"ok":true}`; el primer usuario se crea con `bun scripts/crear-usuario.ts` apuntando a Turso, y el inicio de sesión funciona desde un celular.
 - [ ] **Step 6: Commit** `git commit -m "feat: despliegue en Vercel con Turso"`
 
-### Tarea 18: Aceptación del piloto
+### Task 18: Aceptación del piloto
 
 **Files:**
 - Create: `docs/piloto/acta-aceptacion.md`, `docs/piloto/medicion-tiempo-revision.md`

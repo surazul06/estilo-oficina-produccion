@@ -1,0 +1,16 @@
+{
+  "name": "estilo-oficina-produccion",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --hot src/dev.ts",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "bun-types": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}
