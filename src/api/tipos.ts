@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import type { Db } from "../db/cliente";
 import type { Rol } from "../domain/tipos";
+import type { AlmacenArchivos } from "./archivos";
 
 export interface Config { liberacionActiva: boolean; diasStockVigente: number }
 export interface Usuario { id: string; rol: Rol }
@@ -11,6 +12,7 @@ export interface Deps {
   db: Db;
   resolverUsuario: ResolverUsuario;
   config: Config;
+  almacen: AlmacenArchivos;
   /** Manejador de Better Auth montado en /api/auth/*. Opcional en pruebas que no lo necesitan. */
   autenticacion?: { handler: (req: Request) => Promise<Response> };
 }

@@ -1,0 +1,81 @@
+import { test, expect } from "bun:test";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { crearApp } from "../app";
+import { almacenLocal } from "../archivos";
+import { depsDePrueba, json } from "../prueba";
+import { archivo } from "../../db/schema";
+
+const MB = 1024 * 1024;
+const subida = (nombre: string, tipo: string, tamanoBytes: number) => ({ nombre, tipo, tamanoBytes });
+
+test("acepta un PDF de 3 MB y devuelve dónde subirlo", async () => {
+  const deps = await depsDePrueba();
+  const res = await crearApp(deps).request("/api/archivos/subida", json("diseno", subida("plano.pdf", "application/pdf", 3 * MB)));
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ id: expect.any(String), url: expect.stringContaining("http"), metodo: "PUT" });
+  expect((await deps.db.select().from(archivo)).length).toBe(1);
+});
+
+test("rechaza un ejecutable (415) y no deja registro", async () => {
+  const deps = await depsDePrueba();
+  const res = await crearApp(deps).request("/api/archivos/subida", json("diseno", subida("virus.exe", "application/x-msdownload", 1000)));
+  expect(res.status).toBe(415);
+  expect((await deps.db.select().from(archivo)).length).toBe(0);
+});
+
+test("rechaza un PDF de 40 MB (413)", async () => {
+  const res = await crearApp(await depsDePrueba()).request("/api/archivos/subida", json("diseno", subida("grande.pdf", "application/pdf", 40 * MB)));
+  expect(res.status).toBe(413);
+});
+
+test("rechaza tamaños 0, negativos o decimales (400)", async () => {
+  const app = crearApp(await depsDePrueba());
+  for (const tamano of [0, -5, 10.5]) {
+    expect((await app.request("/api/archivos/subida", json("diseno", subida("a.pdf", "application/pdf", tamano)))).status).toBe(400);
+  }
+});
+
+test("sin sesión → 401", async () => {
+  const res = await crearApp(await depsDePrueba()).request("/api/archivos/subida", json(null, subida("a.pdf", "application/pdf", 1000)));
+  expect(res.status).toBe(401);
+});
+
+test("la clave no contiene el nombre original ni '..' y la extensión sale del tipo", async () => {
+  const deps = await depsDePrueba();
+  await crearApp(deps).request("/api/archivos/subida", json("diseno", subida("../../etc/passwd.exe", "application/pdf", 1000)));
+  const [fila] = await deps.db.select().from(archivo);
+  expect(fila!.clave).toMatch(/^[0-9a-f-]{36}\.pdf$/);
+  expect(fila!.nombreOriginal).toBe("passwd.exe");
+});
+
+test("un id de archivo inexistente → 404", async () => {
+  expect((await crearApp(await depsDePrueba()).request("/api/archivos/no-existe/url", { headers: { "x-rol": "planta" } })).status).toBe(404);
+});
+
+test("almacenamiento local: se sube un archivo, se lee igual y su URL de lectura funciona", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "archivos-"));
+  const app = crearApp(await depsDePrueba({ almacen: almacenLocal(dir) }));
+  const { id, url } = (await (await app.request("/api/archivos/subida", json("diseno", subida("plano.pdf", "application/pdf", 5)))).json()) as { id: string; url: string };
+  const bytes = new Uint8Array([37, 80, 68, 70, 45]);
+  const put = await app.request(url, { method: "PUT", headers: { "x-rol": "diseno", "content-type": "application/pdf" }, body: bytes });
+  expect(put.status).toBe(200);
+  const lectura = (await (await app.request(`/api/archivos/${id}/url`, { headers: { "x-rol": "planta" } })).json()) as { url: string };
+  const leido = await app.request(lectura.url, { headers: { "x-rol": "planta" } });
+  expect(leido.status).toBe(200);
+  expect(new Uint8Array(await leido.arrayBuffer())).toEqual(bytes);
+});
+
+test("almacenamiento local: una clave con '..' no sale de la carpeta", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "archivos-"));
+  const app = crearApp(await depsDePrueba({ almacen: almacenLocal(dir) }));
+  const res = await app.request("/api/archivos/local/..%2F..%2Fetc%2Fpasswd", { headers: { "x-rol": "planta" } });
+  expect([400, 404]).toContain(res.status);
+});
+
+test("almacenamiento local: leer sin sesión → 401", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "archivos-"));
+  const app = crearApp(await depsDePrueba({ almacen: almacenLocal(dir) }));
+  expect((await app.request("/api/archivos/local/0b7d3a52-1111-2222-3333-444444444444.pdf")).status).toBe(401);
+});

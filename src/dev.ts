@@ -1,6 +1,7 @@
 // Servidor de desarrollo: bun run dev  →  http://localhost:3000
 import { crearApp } from "./api/app";
 import { crearAuth, resolverUsuarioDeAuth } from "./api/auth";
+import { almacenLocal } from "./api/archivos";
 import { crearDb, migrarDb } from "./db/cliente";
 
 const db = crearDb(process.env.TURSO_DATABASE_URL ?? "file:local.db", process.env.TURSO_AUTH_TOKEN);
@@ -11,6 +12,7 @@ const auth = crearAuth(db, {
 });
 const app = crearApp({
   db,
+  almacen: almacenLocal("datos/archivos"),
   autenticacion: auth,
   resolverUsuario: resolverUsuarioDeAuth(auth),
   config: { liberacionActiva: process.env.LIBERACION_ACTIVA === "true", diasStockVigente: Number(process.env.STOCK_VIGENTE_DIAS ?? 30) },

@@ -2,6 +2,7 @@
 import { crearDbMemoria } from "../db/cliente";
 import { usuario } from "../db/schema";
 import { ROLES, type Rol } from "../domain/tipos";
+import { almacenFalso } from "./archivos";
 import type { Deps } from "./tipos";
 
 export async function depsDePrueba(sobrescribir: Partial<Deps> = {}): Promise<Deps> {
@@ -15,6 +16,7 @@ export async function depsDePrueba(sobrescribir: Partial<Deps> = {}): Promise<De
       return rol ? { id: `usuario-${rol}`, rol } : null;
     },
     config: { liberacionActiva: false, diasStockVigente: 30 },
+    almacen: almacenFalso(),
     ...sobrescribir,
   };
 }
