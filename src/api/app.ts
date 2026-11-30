@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { ErrorDominio } from "../domain/errores";
 import { autenticar, requiereSesion } from "./auth-middleware";
 import { rutasArchivos } from "./rutas/archivos";
+import { rutasChecklists } from "./rutas/checklists";
 import { rutasMateriales } from "./rutas/materiales";
 import { rutasModelos, rutasVersiones } from "./rutas/modelos";
 import type { Deps, VariablesApp } from "./tipos";
@@ -34,6 +35,7 @@ export function crearApp(deps: Deps): Hono<{ Variables: VariablesApp }> {
   app.route("/api/versiones", rutasVersiones(deps));
   if (deps.almacen.rutasLocales) app.route("/api/archivos/local", deps.almacen.rutasLocales);
   app.route("/api/archivos", rutasArchivos(deps));
+  app.route("/api/checklists", rutasChecklists(deps));
 
   return app;
 }
