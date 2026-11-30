@@ -1,0 +1,181 @@
+import { sqliteTable, text, integer, real, uniqueIndex, check } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+
+const id = () => text("id").primaryKey().$defaultFn(() => crypto.randomUUID());
+const fecha = (nombre: string) => integer(nombre, { mode: "timestamp_ms" });
+const creadoEn = () => fecha("creado_en").notNull().$defaultFn(() => new Date());
+
+export const ROLES = ["ventas", "diseno", "coordinacion", "planta", "almacen", "gerencia"] as const;
+export const ESTADOS_ITEM = ["por_revisar", "observado", "aprobado_tecnico", "liberado"] as const;
+export const AREAS = ["melamina", "metal", "tercero"] as const;
+export const CANTOS = ["delgado", "grueso"] as const;
+export const CLAVES_COLOR = ["melamina", "canto", "metal", "regaton", "asiento"] as const;
+
+export const usuario = sqliteTable("usuario", {
+  id: id(),
+  nombre: text("nombre").notNull(),
+  correo: text("correo").notNull().unique(),
+  correoVerificado: integer("correo_verificado", { mode: "boolean" }).notNull().default(false),
+  rol: text("rol", { enum: ROLES }).notNull(),
+  creadoEn: creadoEn(),
+  actualizadoEn: fecha("actualizado_en").notNull().$defaultFn(() => new Date()),
+});
+
+export const material = sqliteTable("material", {
+  id: id(),
+  nombre: text("nombre").notNull(),
+  tipo: text("tipo", { enum: ["tablero", "tubo", "accesorio", "pintura", "otro"] }).notNull(),
+  espesorMm: integer("espesor_mm"),
+  unidadCompra: text("unidad_compra").notNull(),
+  unidadConsumo: text("unidad_consumo").notNull(),
+  factorConversion: real("factor_conversion").notNull(),
+  merma: real("merma").notNull().default(0),
+  planchaLargoMm: integer("plancha_largo_mm"),
+  planchaAnchoMm: integer("plancha_ancho_mm"),
+}, (t) => [
+  check("material_factor_positivo", sql`${t.factorConversion} > 0`),
+  check("material_merma_rango", sql`${t.merma} >= 0 AND ${t.merma} <= 1`),
+]);
+
+// Único (materialId, color) con color null tratado como "sin color": ver la migración de índices únicos.
+export const stock = sqliteTable("stock", {
+  id: id(),
+  materialId: text("material_id").notNull().references(() => material.id),
+  color: text("color"),
+  cantidad: real("cantidad").notNull(),
+  actualizadoEn: fecha("actualizado_en").notNull().$defaultFn(() => new Date()),
+});
+
+export const modelo = sqliteTable("modelo", {
+  id: id(),
+  codigo: text("codigo").notNull().unique(),
+  nombre: text("nombre").notNull(),
+  nivel: text("nivel", { enum: ["inicial", "primaria", "secundaria"] }),
+  categoria: text("categoria").notNull(),
+});
+
+export const archivo = sqliteTable("archivo", {
+  id: id(),
+  tipo: text("tipo").notNull(),
+  clave: text("clave").notNull(),
+  nombreOriginal: text("nombre_original").notNull(),
+  tamanoBytes: integer("tamano_bytes").notNull(),
+  subidoPor: text("subido_por").references(() => usuario.id),
+  creadoEn: creadoEn(),
+});
+
+export const versionModelo = sqliteTable("version_modelo", {
+  id: id(),
+  modeloId: text("modelo_id").notNull().references(() => modelo.id),
+  numero: integer("numero").notNull(),
+  estado: text("estado", { enum: ["borrador", "validada", "obsoleta"] }).notNull().default("borrador"),
+  fuente: text("fuente", { enum: ["manual", "propuesta_ia"] }).notNull().default("manual"),
+  normaRef: text("norma_ref"),
+  planoArchivoId: text("plano_archivo_id").references(() => archivo.id),
+  validadaPor: text("validada_por").references(() => usuario.id),
+  validadaEn: fecha("validada_en"),
+  notas: text("notas"),
+}, (t) => [uniqueIndex("version_modelo_numero").on(t.modeloId, t.numero)]);
+
+export const pieza = sqliteTable("pieza", {
+  id: id(),
+  versionModeloId: text("version_modelo_id").notNull().references(() => versionModelo.id),
+  nombre: text("nombre").notNull(),
+  area: text("area", { enum: AREAS }).notNull(),
+  materialId: text("material_id").references(() => material.id),
+  consumoPorUnidad: real("consumo_por_unidad").notNull(),
+  claveColor: text("clave_color", { enum: CLAVES_COLOR }),
+  largoMm: integer("largo_mm"),
+  anchoMm: integer("ancho_mm"),
+  espesorMm: integer("espesor_mm"),
+  respetarVeta: integer("respetar_veta", { mode: "boolean" }).notNull().default(false),
+  cantoL1: text("canto_l1", { enum: CANTOS }),
+  cantoL2: text("canto_l2", { enum: CANTOS }),
+  cantoA1: text("canto_a1", { enum: CANTOS }),
+  cantoA2: text("canto_a2", { enum: CANTOS }),
+  ranuras: text("ranuras", { mode: "json" }),
+  notas: text("notas"),
+});
+
+export const accesorioModelo = sqliteTable("accesorio_modelo", {
+  id: id(),
+  versionModeloId: text("version_modelo_id").notNull().references(() => versionModelo.id),
+  materialId: text("material_id").notNull().references(() => material.id),
+  cantidadPorUnidad: real("cantidad_por_unidad").notNull(),
+  area: text("area", { enum: ["melamina", "metal"] }).notNull(),
+  claveColor: text("clave_color", { enum: CLAVES_COLOR }),
+});
+
+export const proyecto = sqliteTable("proyecto", {
+  id: id(),
+  nombre: text("nombre").notNull(),
+  cliente: text("cliente").notNull(),
+  codigoOp: text("codigo_op"),
+  fechaInicio: fecha("fecha_inicio"),
+  fechaDespacho: fecha("fecha_despacho"),
+  normaAplicable: text("norma_aplicable", { enum: ["minedu_ebr", "expediente"] }).notNull(),
+  estado: text("estado").notNull().default("activo"),
+  creadoEn: creadoEn(),
+});
+
+export const itemProyecto = sqliteTable("item_proyecto", {
+  id: id(),
+  proyectoId: text("proyecto_id").notNull().references(() => proyecto.id),
+  descripcion: text("descripcion").notNull(),
+  cantidad: integer("cantidad").notNull(),
+  versionModeloId: text("version_modelo_id").references(() => versionModelo.id),
+  versionCongeladaId: text("version_congelada_id").references(() => versionModelo.id),
+  estado: text("estado", { enum: ESTADOS_ITEM }).notNull().default("por_revisar"),
+  revision: integer("revision").notNull().default(1),
+  colores: text("colores", { mode: "json" }).notNull().$type<Record<string, string>>().default(sql`'{}'`),
+  archivoFuenteId: text("archivo_fuente_id").references(() => archivo.id),
+  paginaFuente: integer("pagina_fuente"),
+}, (t) => [check("item_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+
+export const cambioEstadoItem = sqliteTable("cambio_estado_item", {
+  id: id(),
+  itemId: text("item_id").notNull().references(() => itemProyecto.id),
+  desde: text("desde", { enum: ESTADOS_ITEM }).notNull(),
+  hacia: text("hacia", { enum: ESTADOS_ITEM }).notNull(),
+  usuarioId: text("usuario_id").notNull().references(() => usuario.id),
+  motivo: text("motivo"),
+  creadoEn: creadoEn(),
+});
+
+export const checklistNorma = sqliteTable("checklist_norma", {
+  id: id(),
+  norma: text("norma", { enum: ["minedu_ebr", "expediente"] }).notNull(),
+  version: integer("version").notNull(),
+  vigente: integer("vigente", { mode: "boolean" }).notNull().default(false),
+}, (t) => [uniqueIndex("checklist_norma_version").on(t.norma, t.version)]);
+
+export const puntoChecklist = sqliteTable("punto_checklist", {
+  id: id(),
+  checklistId: text("checklist_id").notNull().references(() => checklistNorma.id),
+  clave: text("clave").notNull(),
+  texto: text("texto").notNull(),
+  orden: integer("orden").notNull(),
+}, (t) => [uniqueIndex("punto_checklist_clave").on(t.checklistId, t.clave)]);
+
+export const revision = sqliteTable("revision", {
+  id: id(),
+  itemId: text("item_id").notNull().references(() => itemProyecto.id),
+  numeroRevision: integer("numero_revision").notNull(),
+  usuarioId: text("usuario_id").notNull().references(() => usuario.id),
+  resultado: text("resultado", { enum: ["conforme", "observado"] }).notNull(),
+  observaciones: text("observaciones").notNull().default(""),
+  puntosMarcados: text("puntos_marcados", { mode: "json" }).notNull().$type<string[]>().default(sql`'[]'`),
+  creadoEn: creadoEn(),
+});
+
+// Único (proyectoId, materialId, color) con color null tratado como "sin color": ver la migración de índices únicos.
+export const optimizado = sqliteTable("optimizado", {
+  id: id(),
+  proyectoId: text("proyecto_id").notNull().references(() => proyecto.id),
+  materialId: text("material_id").notNull().references(() => material.id),
+  color: text("color"),
+  cantidad: real("cantidad").notNull(),
+  archivoId: text("archivo_id").references(() => archivo.id),
+  registradoPor: text("registrado_por").notNull().references(() => usuario.id),
+  registradoEn: fecha("registrado_en").notNull().$defaultFn(() => new Date()),
+});
