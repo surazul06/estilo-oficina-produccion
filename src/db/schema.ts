@@ -1,15 +1,10 @@
 import { sqliteTable, text, integer, real, uniqueIndex, check } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
+import { ROLES, ESTADOS_ITEM, AREAS, CANTOS, CLAVES_COLOR } from "../domain/tipos";
 
 const id = () => text("id").primaryKey().$defaultFn(() => crypto.randomUUID());
 const fecha = (nombre: string) => integer(nombre, { mode: "timestamp_ms" });
 const creadoEn = () => fecha("creado_en").notNull().$defaultFn(() => new Date());
-
-export const ROLES = ["ventas", "diseno", "coordinacion", "planta", "almacen", "gerencia"] as const;
-export const ESTADOS_ITEM = ["por_revisar", "observado", "aprobado_tecnico", "liberado"] as const;
-export const AREAS = ["melamina", "metal", "tercero"] as const;
-export const CANTOS = ["delgado", "grueso"] as const;
-export const CLAVES_COLOR = ["melamina", "canto", "metal", "regaton", "asiento"] as const;
 
 export const usuario = sqliteTable("usuario", {
   id: id(),

@@ -1,0 +1,42 @@
+import { ErrorDominio } from "./errores";
+import type { EstadoItem, Rol } from "./tipos";
+
+interface Transicion {
+  desde: EstadoItem[];
+  hacia: EstadoItem;
+  roles: Rol[];
+  exigeMotivo: boolean;
+  subeRevision: boolean;
+}
+
+const APROBADOS: EstadoItem[] = ["aprobado_tecnico", "liberado"];
+
+const TRANSICIONES: Transicion[] = [
+  { desde: ["por_revisar"], hacia: "observado", roles: ["diseno"], exigeMotivo: false, subeRevision: false },
+  { desde: ["por_revisar"], hacia: "aprobado_tecnico", roles: ["diseno"], exigeMotivo: false, subeRevision: false },
+  { desde: ["observado"], hacia: "por_revisar", roles: ["ventas", "diseno", "gerencia"], exigeMotivo: false, subeRevision: false },
+  { desde: ["aprobado_tecnico"], hacia: "liberado", roles: ["coordinacion", "gerencia"], exigeMotivo: false, subeRevision: false },
+  { desde: ["liberado"], hacia: "aprobado_tecnico", roles: ["coordinacion", "gerencia"], exigeMotivo: true, subeRevision: false },
+  { desde: APROBADOS, hacia: "observado", roles: ["diseno"], exigeMotivo: true, subeRevision: false },
+  { desde: APROBADOS, hacia: "por_revisar", roles: ["ventas", "diseno", "gerencia"], exigeMotivo: true, subeRevision: true },
+];
+
+const buscar = (desde: EstadoItem, hacia: EstadoItem) =>
+  TRANSICIONES.find((t) => t.hacia === hacia && t.desde.includes(desde));
+
+export function transicionPermitida(desde: EstadoItem, hacia: EstadoItem, rol: Rol): boolean {
+  return buscar(desde, hacia)?.roles.includes(rol) ?? false;
+}
+
+export function aplicarTransicion(
+  item: { estado: EstadoItem; revision: number },
+  hacia: EstadoItem,
+  rol: Rol,
+  motivo?: string,
+): { estado: EstadoItem; revision: number } {
+  const t = buscar(item.estado, hacia);
+  if (!t) throw new ErrorDominio(`No se puede pasar de ${item.estado} a ${hacia}`, "conflicto");
+  if (!t.roles.includes(rol)) throw new ErrorDominio(`El rol ${rol} no puede pasar de ${item.estado} a ${hacia}`, "prohibido");
+  if (t.exigeMotivo && !motivo?.trim()) throw new ErrorDominio("Este cambio exige un motivo escrito", "invalido");
+  return { estado: hacia, revision: t.subeRevision ? item.revision + 1 : item.revision };
+}
