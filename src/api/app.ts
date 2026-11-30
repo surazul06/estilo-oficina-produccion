@@ -1,11 +1,23 @@
 import { Hono } from "hono";
+import { ErrorDominio } from "../domain/errores";
 import { autenticar, requiereSesion } from "./auth-middleware";
+import { rutasMateriales } from "./rutas/materiales";
 import type { Deps, VariablesApp } from "./tipos";
 
 export type { Deps, Config, Usuario } from "./tipos";
 
 export function crearApp(deps: Deps): Hono<{ Variables: VariablesApp }> {
   const app = new Hono<{ Variables: VariablesApp }>();
+
+  // Los errores de reglas de negocio se traducen a su código HTTP en un solo lugar.
+  app.onError((e, c) => {
+    if (e instanceof ErrorDominio) {
+      const estado = { invalido: 400, prohibido: 403, conflicto: 409, no_encontrado: 404 }[e.codigo] as 400 | 403 | 404 | 409;
+      return c.json({ error: e.message }, estado);
+    }
+    console.error(e);
+    return c.json({ error: "Error interno" }, 500);
+  });
 
   // Rutas públicas.
   app.get("/api/salud", (c) => c.json({ ok: true }));
@@ -15,6 +27,7 @@ export function crearApp(deps: Deps): Hono<{ Variables: VariablesApp }> {
   // Desde aquí, todo conoce al usuario de la sesión.
   app.use("/api/*", autenticar(deps.resolverUsuario));
   app.get("/api/yo", requiereSesion, (c) => c.json(c.get("usuario")));
+  app.route("/api/materiales", rutasMateriales(deps));
 
   return app;
 }

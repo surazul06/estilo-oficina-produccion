@@ -1,0 +1,61 @@
+import { Hono } from "hono";
+import { and, eq, isNull } from "drizzle-orm";
+import { z } from "zod";
+import { material, stock } from "../../db/schema";
+import { MaterialCambioSchema, MaterialNuevoSchema, parsearCsvMateriales } from "../../domain/csv-materiales";
+import { ErrorDominio } from "../../domain/errores";
+import { guardia, requiereSesion } from "../auth-middleware";
+import type { Deps, VariablesApp } from "../tipos";
+import { leerCuerpo } from "../validar";
+
+const StockSchema = z.object({
+  color: z.string().trim().nullable().transform((c) => (c === "" ? null : c)),
+  cantidad: z.number().min(0),
+});
+
+export function rutasMateriales({ db }: Deps) {
+  const r = new Hono<{ Variables: VariablesApp }>();
+
+  r.get("/", requiereSesion, async (c) => {
+    const [materiales, stocks] = await Promise.all([db.select().from(material), db.select().from(stock)]);
+    return c.json(materiales.map((m) => ({
+      ...m,
+      stock: stocks.filter((s) => s.materialId === m.id).map(({ color, cantidad, actualizadoEn }) => ({ color, cantidad, actualizadoEn })),
+    })));
+  });
+
+  r.post("/", guardia("stock.editar"), async (c) => {
+    const [m] = await db.insert(material).values(await leerCuerpo(c, MaterialNuevoSchema)).returning();
+    return c.json(m, 201);
+  });
+
+  r.post("/importar", guardia("stock.editar"), async (c) => {
+    const { validos, errores } = parsearCsvMateriales(await c.req.text());
+    if (validos.length > 0) await db.insert(material).values(validos);
+    return c.json({ importados: validos.length, errores });
+  });
+
+  r.patch("/:id", guardia("stock.editar"), async (c) => {
+    const cambios = await leerCuerpo(c, MaterialCambioSchema);
+    const [m] = Object.keys(cambios).length === 0
+      ? await db.select().from(material).where(eq(material.id, c.req.param("id")))
+      : await db.update(material).set(cambios).where(eq(material.id, c.req.param("id"))).returning();
+    if (!m) throw new ErrorDominio("Material no encontrado", "no_encontrado");
+    return c.json(m);
+  });
+
+  r.put("/:id/stock", guardia("stock.editar"), async (c) => {
+    const materialId = c.req.param("id");
+    const { color, cantidad } = await leerCuerpo(c, StockSchema);
+    const [existe] = await db.select().from(material).where(eq(material.id, materialId));
+    if (!existe) throw new ErrorDominio("Material no encontrado", "no_encontrado");
+    const mismoColor = color === null ? isNull(stock.color) : eq(stock.color, color);
+    const [previo] = await db.select().from(stock).where(and(eq(stock.materialId, materialId), mismoColor));
+    const ahora = new Date();
+    if (previo) await db.update(stock).set({ cantidad, actualizadoEn: ahora }).where(eq(stock.id, previo.id));
+    else await db.insert(stock).values({ materialId, color, cantidad, actualizadoEn: ahora });
+    return c.json({ materialId, color, cantidad, actualizadoEn: ahora });
+  });
+
+  return r;
+}
