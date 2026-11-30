@@ -4,6 +4,7 @@ import { z } from "zod";
 import { archivo, material, optimizado } from "../../db/schema";
 import { ErrorDominio } from "../../domain/errores";
 import { piezasPorArea } from "../../domain/explosion";
+import { aCsv, listadoCorte, metrosCanto } from "../../domain/listado-corte";
 import { enlaceWhatsApp, resumenWhatsApp } from "../../domain/whatsapp";
 import { avisoDe, calcularRequerimiento, cargarCalculo } from "../calculo";
 import { guardia, requiereSesion } from "../auth-middleware";
@@ -51,6 +52,18 @@ export function rutasRequerimiento({ db, config }: Deps) {
     const visibles = calculo.itemsCalculo.filter((i) => (config.liberacionActiva ? i.estado === "liberado" : true));
     const descripcion = new Map(calculo.items.map((i) => [i.id, i.descripcion]));
     return c.json(piezasPorArea(visibles, area).map((l) => ({ ...l, itemDescripcion: descripcion.get(l.itemId) ?? "" })));
+  });
+
+  r.get("/:id/listado-corte", requiereSesion, async (c) => {
+    const materialId = c.req.query("materialId");
+    if (!materialId) throw new ErrorDominio("Indica el materialId del que quieres el listado");
+    const color = c.req.query("color")?.trim() || null;
+    const calculo = await cargarCalculo(db, c.req.param("id"));
+    const filas = listadoCorte(calculo.itemsCorte, materialId, color);
+    if (c.req.query("formato") === "csv") {
+      return new Response(aCsv(filas), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="listado-de-piezas.csv"' } });
+    }
+    return c.json({ filas, metrosCanto: metrosCanto(filas) });
   });
 
   r.get("/:id/resumen", requiereSesion, async (c) => {

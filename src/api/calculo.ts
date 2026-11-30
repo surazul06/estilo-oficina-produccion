@@ -2,6 +2,7 @@ import { eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/cliente";
 import { accesorioModelo, itemProyecto, material, optimizado, pieza, proyecto, stock } from "../db/schema";
 import { ErrorDominio } from "../domain/errores";
+import type { ItemCorte } from "../domain/listado-corte";
 import {
   areaPiezasM2, explotarMateriales, verificarOptimizado,
   type ComponenteModelo, type ItemCalculo, type LineaRequerimiento, type ResultadoExplosion,
@@ -40,8 +41,20 @@ export async function cargarCalculo(db: Db, proyectoId: string) {
     return { itemId: i.id, estado: i.estado, cantidad: i.cantidad, colores: i.colores as Partial<Record<ClaveColor, string>>, componentes };
   });
 
+  // Piezas cortables (con material y medidas) de los ítems aprobados, para el listado de corte.
+  const itemsCorte: ItemCorte[] = items.map((i) => ({
+    itemId: i.id, estado: i.estado, cantidad: i.cantidad, colores: i.colores as Partial<Record<ClaveColor, string>>,
+    piezas: !aprobado(i.estado) ? [] : piezas
+      .filter((x) => x.versionModeloId === i.versionCongeladaId && x.materialId && x.largoMm && x.anchoMm)
+      .map((x) => ({
+        descripcion: x.nombre, materialId: x.materialId!, claveColor: x.claveColor, largoMm: x.largoMm!, anchoMm: x.anchoMm!,
+        cantidadPorUnidad: x.cantidadPorUnidad, respetarVeta: x.respetarVeta,
+        cantoL1: x.cantoL1, cantoL2: x.cantoL2, cantoA1: x.cantoA1, cantoA2: x.cantoA2,
+      })),
+  }));
+
   return {
-    proyecto: p, items, itemsCalculo, materiales, nombreDe: (id: string) => nombre.get(id) ?? id,
+    proyecto: p, items, itemsCalculo, itemsCorte, materiales, nombreDe: (id: string) => nombre.get(id) ?? id,
     optimizados: optimizados.map((o) => ({ materialId: o.materialId, color: o.color, cantidad: o.cantidad })),
     stocks: stocks.map((s) => ({ materialId: s.materialId, color: s.color, cantidad: s.cantidad, actualizadoEn: s.actualizadoEn })),
   };
