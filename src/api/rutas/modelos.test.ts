@@ -1,0 +1,148 @@
+import { test, expect } from "bun:test";
+import { crearApp } from "../app";
+import { depsDePrueba, json } from "../prueba";
+import { material } from "../../db/schema";
+
+async function entorno() {
+  const deps = await depsDePrueba();
+  const [mel] = await deps.db.insert(material).values({ nombre: "Melamina 18 mm", tipo: "tablero", espesorMm: 18, unidadCompra: "plancha", unidadConsumo: "m2", factorConversion: 5.246 }).returning();
+  const [tubo] = await deps.db.insert(material).values({ nombre: "Tubo 2x2", tipo: "tubo", unidadCompra: "barra", unidadConsumo: "m", factorConversion: 6 }).returning();
+  return { app: crearApp(deps), mel: mel!.id, tubo: tubo!.id };
+}
+const MESA = { codigo: "M-A1", nombre: "Mesa 2.00x1.00", nivel: "secundaria", categoria: "mesa" };
+const id = async (res: Response) => ((await res.json()) as { id: string }).id;
+
+async function modeloConVersion(app: ReturnType<typeof crearApp>, modelo: object = MESA) {
+  const m = await id(await app.request("/api/modelos", json("diseno", modelo)));
+  const v = await id(await app.request(`/api/modelos/${m}/versiones`, json("diseno", {})));
+  return { m, v };
+}
+const despiece = (mel: string, tubo: string) => ({
+  piezas: [
+    { nombre: "Tablero", area: "melamina", materialId: mel, largoMm: 2000, anchoMm: 1000, cantidadPorUnidad: 1, claveColor: "melamina", cantoL1: "grueso", cantoL2: "grueso", cantoA1: "grueso", cantoA2: "grueso" },
+    { nombre: "Pata", area: "metal", materialId: tubo, consumoPorUnidad: 2.9, cantidadPorUnidad: 4, claveColor: "metal" },
+  ],
+  accesorios: [],
+});
+
+test("diseño crea un modelo y su primera versión queda en borrador; la segunda es la número 2", async () => {
+  const { app } = await entorno();
+  const m = await id(await app.request("/api/modelos", json("diseno", MESA)));
+  const v1 = await (await app.request(`/api/modelos/${m}/versiones`, json("diseno", {}))).json();
+  const v2 = await (await app.request(`/api/modelos/${m}/versiones`, json("diseno", {}))).json();
+  expect(v1).toMatchObject({ numero: 1, estado: "borrador", fuente: "manual" });
+  expect(v2).toMatchObject({ numero: 2 });
+});
+
+test("dos modelos con el mismo código → 409", async () => {
+  const { app } = await entorno();
+  await app.request("/api/modelos", json("diseno", MESA));
+  expect((await app.request("/api/modelos", json("diseno", MESA))).status).toBe(409);
+});
+
+test("ventas no puede editar la biblioteca → 403, pero sí verla", async () => {
+  const { app } = await entorno();
+  expect((await app.request("/api/modelos", json("ventas", MESA))).status).toBe(403);
+  expect((await app.request("/api/modelos", { headers: { "x-rol": "ventas" } })).status).toBe(200);
+});
+
+test("el despiece se guarda y se lee, con piezas por unidad", async () => {
+  const { app, mel, tubo } = await entorno();
+  const { v } = await modeloConVersion(app);
+  expect((await app.request(`/api/versiones/${v}/despiece`, json("diseno", despiece(mel, tubo), "PUT"))).status).toBe(200);
+  const lectura = (await (await app.request(`/api/versiones/${v}`, { headers: { "x-rol": "planta" } })).json()) as { piezas: { nombre: string; cantidadPorUnidad: number; cantoL1: string | null }[] };
+  expect(lectura.piezas.map((p) => [p.nombre, p.cantidadPorUnidad])).toEqual([["Tablero", 1], ["Pata", 4]]);
+  expect(lectura.piezas[0]!.cantoL1).toBe("grueso");
+});
+
+test("guardar el despiece de nuevo lo reemplaza y no lo acumula", async () => {
+  const { app, mel, tubo } = await entorno();
+  const { v } = await modeloConVersion(app);
+  for (let i = 0; i < 2; i++) await app.request(`/api/versiones/${v}/despiece`, json("diseno", despiece(mel, tubo), "PUT"));
+  const lectura = (await (await app.request(`/api/versiones/${v}`, { headers: { "x-rol": "diseno" } })).json()) as { piezas: unknown[] };
+  expect(lectura.piezas.length).toBe(2);
+});
+
+test("el consumo de una pieza de melamina se calcula de sus medidas y el de un tercero, de su cantidad", async () => {
+  const { app, mel } = await entorno();
+  const { v } = await modeloConVersion(app);
+  await app.request(`/api/versiones/${v}/despiece`, json("diseno", {
+    piezas: [
+      { nombre: "Techo", area: "melamina", materialId: mel, largoMm: 400, anchoMm: 450, cantidadPorUnidad: 1 },
+      { nombre: "Asiento polipropileno", area: "tercero", cantidadPorUnidad: 1 },
+    ],
+    accesorios: [],
+  }, "PUT"));
+  const { piezas } = (await (await app.request(`/api/versiones/${v}`, { headers: { "x-rol": "diseno" } })).json()) as { piezas: { nombre: string; consumoPorUnidad: number }[] };
+  expect(piezas.find((p) => p.nombre === "Techo")!.consumoPorUnidad).toBeCloseTo(0.18);
+  expect(piezas.find((p) => p.nombre === "Asiento polipropileno")!.consumoPorUnidad).toBe(1);
+});
+
+test("una pieza de melamina sin largo o ancho → 400", async () => {
+  const { app, mel } = await entorno();
+  const { v } = await modeloConVersion(app);
+  const res = await app.request(`/api/versiones/${v}/despiece`, json("diseno", { piezas: [{ nombre: "Techo", area: "melamina", materialId: mel, largoMm: 400 }], accesorios: [] }, "PUT"));
+  expect(res.status).toBe(400);
+});
+
+test("una pieza propia sin material, o con un material que no existe → 400", async () => {
+  const { app } = await entorno();
+  const { v } = await modeloConVersion(app);
+  const pieza = { nombre: "Pata", area: "metal", consumoPorUnidad: 2 };
+  expect((await app.request(`/api/versiones/${v}/despiece`, json("diseno", { piezas: [pieza], accesorios: [] }, "PUT"))).status).toBe(400);
+  expect((await app.request(`/api/versiones/${v}/despiece`, json("diseno", { piezas: [{ ...pieza, materialId: "no-existe" }], accesorios: [] }, "PUT"))).status).toBe(400);
+});
+
+test("validar guarda quién y cuándo; validar sin piezas → 400", async () => {
+  const { app, mel, tubo } = await entorno();
+  const { v } = await modeloConVersion(app);
+  expect((await app.request(`/api/versiones/${v}/validar`, json("diseno"))).status).toBe(400);
+  await app.request(`/api/versiones/${v}/despiece`, json("diseno", despiece(mel, tubo), "PUT"));
+  const res = await app.request(`/api/versiones/${v}/validar`, json("diseno"));
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ estado: "validada", validadaPor: "usuario-diseno" });
+});
+
+test("editar el despiece de una versión validada → 409", async () => {
+  const { app, mel, tubo } = await entorno();
+  const { v } = await modeloConVersion(app);
+  await app.request(`/api/versiones/${v}/despiece`, json("diseno", despiece(mel, tubo), "PUT"));
+  await app.request(`/api/versiones/${v}/validar`, json("diseno"));
+  expect((await app.request(`/api/versiones/${v}/despiece`, json("diseno", despiece(mel, tubo), "PUT"))).status).toBe(409);
+  expect((await app.request(`/api/versiones/${v}/validar`, json("diseno"))).status).toBe(409);
+});
+
+test("una versión validada se puede marcar obsoleta; una en borrador, no", async () => {
+  const { app, mel, tubo } = await entorno();
+  const { v } = await modeloConVersion(app);
+  expect((await app.request(`/api/versiones/${v}/obsoleta`, json("diseno"))).status).toBe(409);
+  await app.request(`/api/versiones/${v}/despiece`, json("diseno", despiece(mel, tubo), "PUT"));
+  await app.request(`/api/versiones/${v}/validar`, json("diseno"));
+  expect(await (await app.request(`/api/versiones/${v}/obsoleta`, json("diseno"))).json()).toMatchObject({ estado: "obsoleta" });
+});
+
+test("la búsqueda 'armario' encuentra 'Armario docente' y 'ARMARIO'", async () => {
+  const { app } = await entorno();
+  await app.request("/api/modelos", json("diseno", { codigo: "A1", nombre: "Armario docente", categoria: "armario" }));
+  await app.request("/api/modelos", json("diseno", { codigo: "A2", nombre: "ARMARIO", categoria: "armario" }));
+  await app.request("/api/modelos", json("diseno", MESA));
+  const lista = (await (await app.request("/api/modelos?q=armario", { headers: { "x-rol": "ventas" } })).json()) as { nombre: string }[];
+  expect(lista.map((m) => m.nombre).sort()).toEqual(["ARMARIO", "Armario docente"]);
+});
+
+test("la búsqueda ignora tildes: 'banca' encuentra 'Bánca'", async () => {
+  const { app } = await entorno();
+  await app.request("/api/modelos", json("diseno", { codigo: "B1", nombre: "Bánca redonda", categoria: "banca" }));
+  const lista = (await (await app.request("/api/modelos?q=banca", { headers: { "x-rol": "ventas" } })).json()) as { nombre: string }[];
+  expect(lista.map((m) => m.nombre)).toEqual(["Bánca redonda"]);
+});
+
+test("los filtros por nivel y categoría dejan solo los modelos que coinciden", async () => {
+  const { app } = await entorno();
+  await app.request("/api/modelos", json("diseno", MESA));
+  await app.request("/api/modelos", json("diseno", { codigo: "S1", nombre: "Silla inicial", nivel: "inicial", categoria: "silla" }));
+  const por = async (qs: string) => ((await (await app.request(`/api/modelos?${qs}`, { headers: { "x-rol": "ventas" } })).json()) as unknown[]).length;
+  expect(await por("nivel=inicial")).toBe(1);
+  expect(await por("categoria=mesa")).toBe(1);
+  expect(await por("nivel=inicial&categoria=mesa")).toBe(0);
+});

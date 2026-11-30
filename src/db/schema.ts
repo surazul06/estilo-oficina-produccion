@@ -79,6 +79,7 @@ export const pieza = sqliteTable("pieza", {
   nombre: text("nombre").notNull(),
   area: text("area", { enum: AREAS }).notNull(),
   materialId: text("material_id").references(() => material.id),
+  cantidadPorUnidad: integer("cantidad_por_unidad").notNull().default(1),
   consumoPorUnidad: real("consumo_por_unidad").notNull(),
   claveColor: text("clave_color", { enum: CLAVES_COLOR }),
   largoMm: integer("largo_mm"),

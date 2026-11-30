@@ -33,13 +33,14 @@ test("el registro público está deshabilitado", async () => {
   const deps = await depsDePrueba();
   const auth = crearAuth(deps.db, { secret: "x".repeat(32), baseURL: "http://localhost" });
   const app = crearApp({ ...deps, autenticacion: auth });
+  const antes = (await deps.db.select().from(usuario)).length;
   const res = await app.request("http://localhost/api/auth/sign-up/email", {
     method: "POST",
     headers: { "content-type": "application/json", origin: "http://localhost" },
     body: JSON.stringify({ name: "Intruso", email: "intruso@x.pe", password: "clave-larga-123", rol: "gerencia" }),
   });
   expect(res.status).toBeGreaterThanOrEqual(400);
-  expect((await deps.db.select().from(usuario)).length).toBe(0);
+  expect((await deps.db.select().from(usuario)).length).toBe(antes);
 });
 
 test("un usuario creado por invitación entra con correo y contraseña y su rol llega a /api/yo", async () => {

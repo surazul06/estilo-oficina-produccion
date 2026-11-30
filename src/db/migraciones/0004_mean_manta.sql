@@ -1,0 +1,1 @@
+ALTER TABLE `pieza` ADD `cantidad_por_unidad` integer DEFAULT 1 NOT NULL;

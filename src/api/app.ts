@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { ErrorDominio } from "../domain/errores";
 import { autenticar, requiereSesion } from "./auth-middleware";
 import { rutasMateriales } from "./rutas/materiales";
+import { rutasModelos, rutasVersiones } from "./rutas/modelos";
 import type { Deps, VariablesApp } from "./tipos";
 
 export type { Deps, Config, Usuario } from "./tipos";
@@ -28,6 +29,8 @@ export function crearApp(deps: Deps): Hono<{ Variables: VariablesApp }> {
   app.use("/api/*", autenticar(deps.resolverUsuario));
   app.get("/api/yo", requiereSesion, (c) => c.json(c.get("usuario")));
   app.route("/api/materiales", rutasMateriales(deps));
+  app.route("/api/modelos", rutasModelos(deps));
+  app.route("/api/versiones", rutasVersiones(deps));
 
   return app;
 }

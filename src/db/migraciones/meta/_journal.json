@@ -29,6 +29,13 @@
       "when": 1796077927037,
       "tag": "0003_common_cyclops",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796078779105,
+      "tag": "0004_mean_manta",
+      "breakpoints": true
     }
   ]
 }
