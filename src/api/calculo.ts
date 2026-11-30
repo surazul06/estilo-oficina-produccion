@@ -1,6 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/cliente";
-import { accesorioModelo, itemProyecto, material, optimizado, pieza, proyecto, stock } from "../db/schema";
+import { accesorioModelo, cambioEstadoItem, itemProyecto, material, optimizado, pieza, proyecto, stock } from "../db/schema";
 import { ErrorDominio } from "../domain/errores";
 import type { ItemCorte } from "../domain/listado-corte";
 import {
@@ -18,13 +18,17 @@ export async function cargarCalculo(db: Db, proyectoId: string) {
   if (!p) throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
   const items = await db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, proyectoId));
   const versiones = [...new Set(items.filter((i) => aprobado(i.estado)).map((i) => i.versionCongeladaId).filter((v): v is string => !!v))];
-  const [piezas, accesorios, materiales, optimizados, stocks] = await Promise.all([
+  const [piezas, accesorios, materiales, optimizados, stocks, cambios] = await Promise.all([
     versiones.length ? db.select().from(pieza).where(inArray(pieza.versionModeloId, versiones)) : [],
     versiones.length ? db.select().from(accesorioModelo).where(inArray(accesorioModelo.versionModeloId, versiones)) : [],
     db.select().from(material),
     db.select().from(optimizado).where(eq(optimizado.proyectoId, proyectoId)),
     db.select().from(stock),
+    items.length ? db.select({ desde: cambioEstadoItem.desde, hacia: cambioEstadoItem.hacia, creadoEn: cambioEstadoItem.creadoEn }).from(cambioEstadoItem).where(inArray(cambioEstadoItem.itemId, items.map((i) => i.id))) : [],
   ]);
+  // Un optimizado queda viejo si, después de registrarlo, algún ítem entró o salió del conjunto de aprobados.
+  // Pasar de aprobado a liberado (o al revés) no cambia las piezas, así que no cuenta.
+  const ultimoCambioDeAprobados = Math.max(0, ...cambios.filter((c) => aprobado(c.desde) !== aprobado(c.hacia)).map((c) => c.creadoEn.getTime()));
   const nombre = new Map(materiales.map((m) => [m.id, m.nombre]));
 
   const itemsCalculo: ItemCalculo[] = items.map((i) => {
@@ -55,7 +59,7 @@ export async function cargarCalculo(db: Db, proyectoId: string) {
 
   return {
     proyecto: p, items, itemsCalculo, itemsCorte, materiales, nombreDe: (id: string) => nombre.get(id) ?? id,
-    optimizados: optimizados.map((o) => ({ materialId: o.materialId, color: o.color, cantidad: o.cantidad })),
+    optimizados: optimizados.map((o) => ({ materialId: o.materialId, color: o.color, cantidad: o.cantidad, desactualizado: o.registradoEn.getTime() < ultimoCambioDeAprobados })),
     stocks: stocks.map((s) => ({ materialId: s.materialId, color: s.color, cantidad: s.cantidad, actualizadoEn: s.actualizadoEn })),
   };
 }

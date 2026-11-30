@@ -162,3 +162,23 @@ test("planta no puede cargar ni editar ítems (403)", async () => {
   const { app, proyectoId } = await entorno();
   expect((await post(app, `/api/proyectos/${proyectoId}/items`, "planta", { descripcion: "Mesa", cantidad: 1 })).status).toBe(403);
 });
+
+test("dos aprobaciones simultáneas: una se aplica y la otra recibe 409, con un solo registro en el historial", async () => {
+  const { app, proyectoId, mel } = await entorno();
+  const id = await itemCon(app, proyectoId, await versionDeModelo(app, mel, true));
+  const [a, b] = await Promise.all([
+    transicion(app, id, "diseno", { hacia: "aprobado_tecnico" }),
+    transicion(app, id, "diseno", { hacia: "aprobado_tecnico" }),
+  ]);
+  expect([a.status, b.status].sort()).toEqual([200, 409]);
+  const h = (await (await app.request(`/api/items/${id}/historial`, { headers: { "x-rol": "diseno" } })).json()) as { cambios: unknown[]; revisiones: unknown[] };
+  expect(h.cambios.length).toBe(1);
+  expect(h.revisiones.length).toBe(1);
+});
+
+test("dos validaciones simultáneas de la misma versión: una se aplica y la otra recibe 409", async () => {
+  const { app, mel } = await entorno();
+  const v = await versionDeModelo(app, mel, false);
+  const [a, b] = await Promise.all([post(app, `/api/versiones/${v}/validar`, "diseno"), post(app, `/api/versiones/${v}/validar`, "diseno")]);
+  expect([a.status, b.status].sort()).toEqual([200, 409]);
+});

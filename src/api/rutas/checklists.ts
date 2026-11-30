@@ -76,12 +76,11 @@ export async function prepararRevision(db: Db, a: DatosRevision) {
   const desconocidas = a.puntosMarcados.filter((k) => !validas.has(k));
   if (desconocidas.length > 0) throw new ErrorDominio(`Puntos que no están en el checklist de la norma del proyecto: ${desconocidas.join(", ")}`);
 
-  return {
-    sentencia: db.insert(revision).values({
-      itemId: a.itemId, numeroRevision: fila.revision, usuarioId: a.usuarioId,
-      resultado: a.resultado, observaciones: a.observaciones, puntosMarcados: a.puntosMarcados,
-    }),
+  const valores = {
+    itemId: a.itemId, numeroRevision: fila.revision, usuarioId: a.usuarioId,
+    resultado: a.resultado, observaciones: a.observaciones, puntosMarcados: a.puntosMarcados,
   };
+  return { valores, sentencia: db.insert(revision).values(valores) };
 }
 
 /** Guarda la revisión de un ítem. */

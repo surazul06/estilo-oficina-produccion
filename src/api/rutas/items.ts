@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { cambioEstadoItem, itemProyecto, revision, versionModelo } from "../../db/schema";
 import { ErrorDominio } from "../../domain/errores";
@@ -36,7 +36,10 @@ export function rutasItems({ db }: Deps) {
     const cambios = await leerCuerpo(c, ItemCambio);
     await verificarVersion(db, cambios.versionModeloId);
     if (Object.keys(cambios).length === 0) return c.json(it);
-    const [actualizado] = await db.update(itemProyecto).set(cambios).where(eq(itemProyecto.id, it.id)).returning();
+    // La condición va en el UPDATE: si entre la lectura y la escritura el ítem fue aprobado, no se escribe.
+    const [actualizado] = await db.update(itemProyecto).set(cambios)
+      .where(and(eq(itemProyecto.id, it.id), inArray(itemProyecto.estado, ["por_revisar", "observado"]))).returning();
+    if (!actualizado) throw new ErrorDominio("El ítem cambió mientras lo editabas. Recarga y vuelve a intentar.", "conflicto");
     return c.json(actualizado);
   });
 
@@ -66,11 +69,20 @@ export function rutasItems({ db }: Deps) {
       ? await prepararRevision(db, { itemId: it.id, usuarioId: usuario.id, resultado: hacia === "observado" ? "observado" : "conforme", observaciones: texto, puntosMarcados })
       : null;
 
-    await db.batch([
-      db.update(itemProyecto).set({ estado: nuevo.estado, revision: nuevo.revision, versionCongeladaId: congelada }).where(eq(itemProyecto.id, it.id)),
-      db.insert(cambioEstadoItem).values({ itemId: it.id, desde: it.estado, hacia, usuarioId: usuario.id, motivo: motivo?.trim() || null }),
-      ...(insertRevision ? [insertRevision.sentencia] : []),
-    ]);
+    // Comparar y cambiar: el UPDATE solo aplica si el ítem sigue en el estado y la revisión que leímos.
+    // Los INSERT siguientes dependen de changes() > 0, así que si otro se adelantó no dejan historial duplicado.
+    const sentencias = [
+      db.update(itemProyecto)
+        .set({ estado: nuevo.estado, revision: nuevo.revision, versionCongeladaId: congelada })
+        .where(and(eq(itemProyecto.id, it.id), eq(itemProyecto.estado, it.estado), eq(itemProyecto.revision, it.revision)))
+        .returning({ id: itemProyecto.id }),
+      db.insert(cambioEstadoItem).select(sql`select ${crypto.randomUUID()}, ${it.id}, ${it.estado}, ${hacia}, ${usuario.id}, ${motivo?.trim() || null}, ${Date.now()} where changes() > 0`),
+      ...(insertRevision
+        ? [db.insert(revision).select(sql`select ${crypto.randomUUID()}, ${insertRevision.valores.itemId}, ${insertRevision.valores.numeroRevision}, ${insertRevision.valores.usuarioId}, ${insertRevision.valores.resultado}, ${insertRevision.valores.observaciones}, ${JSON.stringify(insertRevision.valores.puntosMarcados)}, ${Date.now()} where changes() > 0`)]
+        : []),
+    ] as unknown as Parameters<typeof db.batch>[0];
+    const [aplicado] = (await db.batch(sentencias))[0] as unknown as { id: string }[];
+    if (!aplicado) throw new ErrorDominio("El ítem cambió mientras lo editabas. Recarga y vuelve a intentar.", "conflicto");
     return c.json(await cargar(it.id));
   });
 

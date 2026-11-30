@@ -1,9 +1,10 @@
 import { Hono } from "hono";
-import { and, eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { material, stock } from "../../db/schema";
 import { MaterialCambioSchema, MaterialNuevoSchema, parsearCsvMateriales } from "../../domain/csv-materiales";
 import { ErrorDominio } from "../../domain/errores";
+import { normalizarTexto } from "../../domain/texto";
 import { guardia, requiereSesion } from "../auth-middleware";
 import type { Deps, VariablesApp } from "../tipos";
 import { leerCuerpo } from "../validar";
@@ -49,10 +50,11 @@ export function rutasMateriales({ db }: Deps) {
     const { color, cantidad } = await leerCuerpo(c, StockSchema);
     const [existe] = await db.select().from(material).where(eq(material.id, materialId));
     if (!existe) throw new ErrorDominio("Material no encontrado", "no_encontrado");
-    const mismoColor = color === null ? isNull(stock.color) : eq(stock.color, color);
-    const [previo] = await db.select().from(stock).where(and(eq(stock.materialId, materialId), mismoColor));
+    // "Negro" y "negro" son el mismo color: se actualiza la fila existente en vez de crear otra.
+    const delMaterial = await db.select().from(stock).where(eq(stock.materialId, materialId));
+    const previo = delMaterial.find((s) => normalizarTexto(s.color ?? "") === normalizarTexto(color ?? ""));
     const ahora = new Date();
-    if (previo) await db.update(stock).set({ cantidad, actualizadoEn: ahora }).where(eq(stock.id, previo.id));
+    if (previo) await db.update(stock).set({ color, cantidad, actualizadoEn: ahora }).where(eq(stock.id, previo.id));
     else await db.insert(stock).values({ materialId, color, cantidad, actualizadoEn: ahora });
     return c.json({ materialId, color, cantidad, actualizadoEn: ahora });
   });

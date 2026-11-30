@@ -1,9 +1,10 @@
 import { Hono } from "hono";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { archivo, material, optimizado } from "../../db/schema";
 import { ErrorDominio } from "../../domain/errores";
 import { piezasPorArea } from "../../domain/explosion";
+import { normalizarTexto } from "../../domain/texto";
 import { aCsv, listadoCorte, metrosCanto } from "../../domain/listado-corte";
 import { enlaceWhatsApp, resumenWhatsApp } from "../../domain/whatsapp";
 import { avisoDe, calcularRequerimiento, cargarCalculo } from "../calculo";
@@ -36,11 +37,12 @@ export function rutasRequerimiento({ db, config }: Deps) {
       if (!a) throw new ErrorDominio("Archivo no encontrado");
     }
     const proyectoId = calculo.proyecto.id;
-    const mismoColor = color === null ? isNull(optimizado.color) : eq(optimizado.color, color);
-    const [previo] = await db.select().from(optimizado).where(and(eq(optimizado.proyectoId, proyectoId), eq(optimizado.materialId, materialId), mismoColor));
-    const datos = { cantidad, archivoId: archivoId ?? null, registradoPor: c.get("usuario")!.id, registradoEn: new Date() };
+    // "Negro" y "negro" son el mismo color: se actualiza la fila existente en vez de crear otra.
+    const delMaterial = await db.select().from(optimizado).where(and(eq(optimizado.proyectoId, proyectoId), eq(optimizado.materialId, materialId)));
+    const previo = delMaterial.find((o) => normalizarTexto(o.color ?? "") === normalizarTexto(color ?? ""));
+    const datos = { color, cantidad, archivoId: archivoId ?? null, registradoPor: c.get("usuario")!.id, registradoEn: new Date() };
     if (previo) await db.update(optimizado).set(datos).where(eq(optimizado.id, previo.id));
-    else await db.insert(optimizado).values({ proyectoId, materialId, color, ...datos });
+    else await db.insert(optimizado).values({ proyectoId, materialId, ...datos });
     return c.json({ materialId, color, cantidad, archivoId: datos.archivoId, aviso: avisoDe(calculo, materialId, color, cantidad) });
   });
 
@@ -69,10 +71,18 @@ export function rutasRequerimiento({ db, config }: Deps) {
   r.get("/:id/resumen", requiereSesion, async (c) => {
     const calculo = await cargarCalculo(db, c.req.param("id"));
     const { lineas } = calcularRequerimiento(calculo, config);
-    const faltantes = lineas.filter((l) => (l.faltante ?? 0) > 0).map((l) => `${l.materialNombre}${l.color ? ` (${l.color})` : ""}: ${redondear(l.faltante!)}`);
+    const etiqueta = (l: { materialNombre: string; color: string | null }) => `${l.materialNombre}${l.color ? ` (${l.color})` : ""}`;
+    const faltantes = lineas.filter((l) => (l.faltante ?? 0) > 0).map((l) => `${etiqueta(l)}: ${redondear(l.faltante!)}`);
+    // Sin stock cargado o con stock viejo no se puede afirmar que no falte nada.
+    const sinDatoStock = lineas.filter((l) => l.stock === null || l.stockDesactualizado).map(etiqueta);
+    const optimizadosPorRevisar = lineas.filter((l) => l.optimizadoDesactualizado || l.aviso === "por_debajo_del_minimo" || l.aviso === "muy_ajustado").map(etiqueta);
     const itemsAprobados = calculo.items.filter((i) => i.estado === "aprobado_tecnico" || i.estado === "liberado").length;
-    const texto = resumenWhatsApp({ proyecto: calculo.proyecto.nombre, itemsAprobados, itemsTotal: calculo.items.length, faltantes });
-    return c.json({ itemsAprobados, itemsTotal: calculo.items.length, materialesConFaltante: faltantes.length, whatsapp: enlaceWhatsApp(texto) });
+    const texto = resumenWhatsApp({ proyecto: calculo.proyecto.nombre, itemsAprobados, itemsTotal: calculo.items.length, faltantes, sinDatoStock, optimizadosPorRevisar });
+    return c.json({
+      itemsAprobados, itemsTotal: calculo.items.length,
+      materialesConFaltante: faltantes.length, materialesSinDatoDeStock: sinDatoStock.length, optimizadosPorRevisar: optimizadosPorRevisar.length,
+      whatsapp: enlaceWhatsApp(texto),
+    });
   });
 
   return r;

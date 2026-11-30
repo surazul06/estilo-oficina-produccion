@@ -14,3 +14,15 @@ test("el resumen lleva el proyecto, los ítems aprobados y cada faltante", () =>
 
 test("sin faltantes el resumen lo dice", () =>
   expect(resumenWhatsApp({ proyecto: "X", itemsAprobados: 1, itemsTotal: 1, faltantes: [] })).toContain("Sin faltantes"));
+
+test("con materiales sin stock al día no dice 'Sin faltantes' y los lista", () => {
+  const t = resumenWhatsApp({ proyecto: "X", itemsAprobados: 1, itemsTotal: 1, faltantes: [], sinDatoStock: ["Melamina 18 mm (Haya)"] });
+  expect(t).not.toContain("Sin faltantes");
+  expect(t).toContain("Melamina 18 mm (Haya)");
+});
+
+test("lista los optimizados que hay que revisar", () => {
+  const t = resumenWhatsApp({ proyecto: "X", itemsAprobados: 1, itemsTotal: 1, faltantes: [], optimizadosPorRevisar: ["Melamina 18 mm (Negro)"] });
+  expect(t).not.toContain("Sin faltantes");
+  expect(t).toContain("Melamina 18 mm (Negro)");
+});

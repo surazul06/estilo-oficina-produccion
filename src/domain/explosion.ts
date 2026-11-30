@@ -1,4 +1,5 @@
 import { ErrorDominio } from "./errores";
+import { normalizarTexto } from "./texto";
 import type { Area, ClaveColor, EstadoItem } from "./tipos";
 
 export interface MaterialCalculo { id: string; nombre: string; factorConversion: number; merma: number }
@@ -22,7 +23,13 @@ export interface ItemCalculo {
   colores: Partial<Record<ClaveColor, string>>;
   componentes: ComponenteModelo[];
 }
-export interface OptimizadoRegistrado { materialId: string; color: string | null; cantidad: number }
+export interface OptimizadoRegistrado {
+  materialId: string;
+  color: string | null;
+  cantidad: number;
+  /** true si después de registrarlo cambió qué ítems o versiones están aprobados: ya no se puede fiar de él. */
+  desactualizado?: boolean;
+}
 export interface LineaRequerimiento {
   materialId: string;
   color: string | null;
@@ -30,6 +37,8 @@ export interface LineaRequerimiento {
   optimizado: number | null;
   requerido: number;
   origenDato: "estimado" | "optimizado";
+  /** Hay un optimizado registrado pero quedó viejo; por eso manda la estimación. */
+  optimizadoDesactualizado: boolean;
   stock: number | null;
   faltante: number | null;
   /** true si no hay registro de stock o su fecha supera la vigencia. */
@@ -40,7 +49,9 @@ export interface LineaArea { itemId: string; materialId: string | null; descripc
 export interface ResultadoExplosion { lineas: LineaRequerimiento[]; pedidosTerceros: PedidoTercero[] }
 
 const DIA_MS = 24 * 60 * 60 * 1000;
-const clave = (materialId: string, color: string | null) => `${materialId}\u0000${color ?? ""}`;
+// Los colores se escriben a mano en tres lugares (ítem, optimizado, stock): "Negro", "negro" y "NEGRO" son el mismo.
+const colorClave = (color: string | null) => normalizarTexto(color ?? "");
+const clave = (materialId: string, color: string | null) => `${materialId}\u0000${colorClave(color)}`;
 const entra = (i: ItemCalculo) => i.estado === "aprobado_tecnico" || i.estado === "liberado";
 const colorDe = (i: ItemCalculo, c: ComponenteModelo) => (c.claveColor ? i.colores[c.claveColor] ?? null : null);
 
@@ -68,7 +79,7 @@ export function explotarMateriales(a: {
   const materiales = new Map(a.materiales.map((m) => [m.id, m]));
   const vigenciaMs = (a.diasStockVigente ?? 30) * DIA_MS;
 
-  const estimados = new Map<string, { materialId: string; color: string | null; valor: number }>();
+  const estimados = new Map<string, { materialId: string; color: string | null; valor: number; conEstimacion: boolean }>();
   const pedidosTerceros: PedidoTercero[] = [];
 
   for (const item of a.items.filter(entra)) {
@@ -84,20 +95,36 @@ export function explotarMateriales(a: {
       const k = clave(c.materialId, color);
       const parcial = (item.cantidad * c.consumoPorUnidad) / material.factorConversion * (1 + material.merma);
       const previo = estimados.get(k);
-      estimados.set(k, { materialId: c.materialId, color, valor: (previo?.valor ?? 0) + parcial });
+      estimados.set(k, { materialId: c.materialId, color: previo?.color ?? color, valor: (previo?.valor ?? 0) + parcial, conEstimacion: true });
     }
   }
 
-  const lineas: LineaRequerimiento[] = [...estimados.values()].map(({ materialId, color, valor }) => {
-    const opt = a.optimizados.find((o) => o.materialId === materialId && o.color === color) ?? null;
-    const requerido = opt ? opt.cantidad : valor;
-    const st = a.stocks.find((s) => s.materialId === materialId && s.color === color) ?? null;
+  // Si dos registros coinciden en material y color, manda el último.
+  const optimizadoPorClave = new Map(a.optimizados.map((o) => [clave(o.materialId, o.color), o]));
+  const stockPorClave = new Map<string, StockRegistrado>();
+  for (const s of a.stocks) {
+    const k = clave(s.materialId, s.color);
+    const previo = stockPorClave.get(k);
+    if (!previo || s.actualizadoEn > previo.actualizadoEn) stockPorClave.set(k, s);
+  }
+  // Un optimizado que ninguna pieza aprobada explica (por ejemplo, barras de tubo) también cuenta.
+  for (const [k, o] of optimizadoPorClave) {
+    if (!estimados.has(k)) estimados.set(k, { materialId: o.materialId, color: o.color, valor: 0, conEstimacion: false });
+  }
+
+  const lineas: LineaRequerimiento[] = [...estimados.entries()].map(([k, { materialId, color, valor, conEstimacion }]) => {
+    const opt = optimizadoPorClave.get(k) ?? null;
+    // Un optimizado viejo no se aplica sobre una estimación: pediría de menos sin avisar.
+    const aplicaOptimizado = opt !== null && (!opt.desactualizado || !conEstimacion);
+    const requerido = aplicaOptimizado ? opt.cantidad : valor;
+    const st = stockPorClave.get(k) ?? null;
     return {
       materialId, color,
       estimado: valor,
       optimizado: opt ? opt.cantidad : null,
       requerido,
-      origenDato: opt ? "optimizado" : "estimado",
+      origenDato: aplicaOptimizado ? "optimizado" : "estimado",
+      optimizadoDesactualizado: opt?.desactualizado === true,
       stock: st ? st.cantidad : null,
       faltante: st ? Math.max(0, requerido - st.cantidad) : null,
       stockDesactualizado: st ? a.ahora.getTime() - st.actualizadoEn.getTime() > vigenciaMs : true,
@@ -122,7 +149,7 @@ export function areaPiezasM2(items: ItemCalculo[], materialId: string, color: st
   let total = 0;
   for (const item of items.filter(entra)) {
     for (const c of item.componentes) {
-      if (c.materialId !== materialId || colorDe(item, c) !== color) continue;
+      if (c.materialId !== materialId || colorClave(colorDe(item, c)) !== colorClave(color)) continue;
       if (c.largoMm === null || c.anchoMm === null) continue;
       total += (c.largoMm * c.anchoMm * c.cantidadPorUnidad * item.cantidad) / 1_000_000;
     }

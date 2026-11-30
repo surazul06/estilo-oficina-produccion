@@ -77,3 +77,11 @@ test("importar CSV: guarda las filas válidas y reporta las inválidas", async (
   expect(await res.json()).toMatchObject({ importados: 1, errores: [{ fila: 3 }] });
   expect(((await (await app.request("/api/materiales", { headers: { "x-rol": "almacen" } })).json()) as unknown[]).length).toBe(1);
 });
+
+test("registrar el stock con otra mayúscula actualiza la misma fila", async () => {
+  const { app, id } = await conMaterial();
+  await app.request(`/api/materiales/${id}/stock`, json("almacen", { color: "negro", cantidad: 5 }, "PUT"));
+  await app.request(`/api/materiales/${id}/stock`, json("almacen", { color: "Negro", cantidad: 8 }, "PUT"));
+  const [m] = (await (await app.request("/api/materiales", { headers: { "x-rol": "almacen" } })).json()) as { stock: { color: string; cantidad: number }[] }[];
+  expect(m!.stock).toMatchObject([{ color: "Negro", cantidad: 8 }]);
+});

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { eq, inArray, max, sql } from "drizzle-orm";
+import { and, eq, inArray, max, sql } from "drizzle-orm";
 import { z } from "zod";
 import { accesorioModelo, material, modelo, pieza, versionModelo } from "../../db/schema";
 import { ErrorDominio } from "../../domain/errores";
@@ -138,16 +138,20 @@ export function rutasVersiones({ db }: Deps) {
     if (v.estado !== "borrador") throw new ErrorDominio("Solo se puede validar una versión en borrador", "conflicto");
     const [{ n }] = (await db.select({ n: sql<number>`count(*)` }).from(pieza).where(eq(pieza.versionModeloId, v.id))) as [{ n: number }];
     if (!n) throw new ErrorDominio("No se puede validar una versión sin piezas");
+    // La condición va en el UPDATE: si otra validación se adelantó, no se aplica dos veces.
     const [validada] = await db.update(versionModelo)
       .set({ estado: "validada", validadaPor: c.get("usuario")!.id, validadaEn: new Date() })
-      .where(eq(versionModelo.id, v.id)).returning();
+      .where(and(eq(versionModelo.id, v.id), eq(versionModelo.estado, "borrador"))).returning();
+    if (!validada) throw new ErrorDominio("La versión ya fue validada por otra persona", "conflicto");
     return c.json(validada);
   });
 
   r.post("/:id/obsoleta", guardia("biblioteca.editar"), async (c) => {
     const v = await cargar(c.req.param("id"));
     if (v.estado !== "validada") throw new ErrorDominio("Solo una versión validada puede quedar obsoleta", "conflicto");
-    const [o] = await db.update(versionModelo).set({ estado: "obsoleta" }).where(eq(versionModelo.id, v.id)).returning();
+    const [o] = await db.update(versionModelo).set({ estado: "obsoleta" })
+      .where(and(eq(versionModelo.id, v.id), eq(versionModelo.estado, "validada"))).returning();
+    if (!o) throw new ErrorDominio("La versión cambió de estado mientras la editabas", "conflicto");
     return c.json(o);
   });
 

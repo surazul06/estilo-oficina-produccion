@@ -169,3 +169,60 @@ test("un proyecto inexistente → 404 y sin sesión → 401", async () => {
   expect((await app.request("/api/proyectos/no-existe/requerimiento", { headers: { "x-rol": "planta" } })).status).toBe(404);
   expect((await app.request("/api/proyectos/no-existe/resumen")).status).toBe(401);
 });
+
+test("si se reabre y se vuelve a aprobar un ítem con más cantidad, el optimizado viejo no se aplica", async () => {
+  const { app, proyectoId, mel, nuevoItem } = await entorno();
+  const id = await nuevoItem(10, true);
+  await post(app, `/api/proyectos/${proyectoId}/optimizado`, "planta", { materialId: mel, color: "panela", cantidad: 3 }, "PUT");
+  await Bun.sleep(5);
+  await post(app, `/api/items/${id}/transicion`, "ventas", { hacia: "por_revisar", motivo: "la constructora pidió más" });
+  await post(app, `/api/items/${id}`, "ventas", { cantidad: 100 }, "PATCH");
+  await post(app, `/api/items/${id}/transicion`, "diseno", { hacia: "aprobado_tecnico" });
+  const l = (await leer<Req>(app, `/api/proyectos/${proyectoId}/requerimiento`)).lineas.find((x) => x.materialId === mel)!;
+  expect(l).toMatchObject({ origenDato: "estimado", optimizado: 3, optimizadoDesactualizado: true });
+  expect(l.requerido).toBeGreaterThan(40);
+});
+
+test("un optimizado registrado después del último cambio de aprobación sigue vigente", async () => {
+  const { app, proyectoId, mel, nuevoItem } = await entorno();
+  const id = await nuevoItem(21, true);
+  await Bun.sleep(5);
+  await post(app, `/api/proyectos/${proyectoId}/optimizado`, "planta", { materialId: mel, color: "panela", cantidad: 9 }, "PUT");
+  await post(app, `/api/items/${id}/transicion`, "coordinacion", { hacia: "liberado" });
+  const l = (await leer<Req>(app, `/api/proyectos/${proyectoId}/requerimiento`)).lineas.find((x) => x.materialId === mel)!;
+  expect(l).toMatchObject({ origenDato: "optimizado", requerido: 9, optimizadoDesactualizado: false });
+});
+
+test("el optimizado de un material que ninguna pieza aprobada usa (barras de tubo) aparece en el requerimiento", async () => {
+  const { app, proyectoId, tubo } = await entorno();
+  await post(app, `/api/proyectos/${proyectoId}/optimizado`, "planta", { materialId: tubo, color: null, cantidad: 7 }, "PUT");
+  const l = (await leer<Req>(app, `/api/proyectos/${proyectoId}/requerimiento`)).lineas.find((x) => x.materialId === tubo)!;
+  expect(l).toMatchObject({ requerido: 7, estimado: 0, origenDato: "optimizado" });
+});
+
+test("el optimizado y el ítem con distinta mayúscula son la misma línea, y registrar de nuevo no duplica", async () => {
+  const { app, proyectoId, mel, nuevoItem } = await entorno();
+  await nuevoItem(21, true);
+  await post(app, `/api/proyectos/${proyectoId}/optimizado`, "planta", { materialId: mel, color: "PANELA", cantidad: 9 }, "PUT");
+  await post(app, `/api/proyectos/${proyectoId}/optimizado`, "planta", { materialId: mel, color: "panela", cantidad: 10 }, "PUT");
+  const lineas = (await leer<Req>(app, `/api/proyectos/${proyectoId}/requerimiento`)).lineas.filter((x) => x.materialId === mel);
+  expect(lineas.length).toBe(1);
+  expect(lineas[0]).toMatchObject({ requerido: 10, origenDato: "optimizado" });
+});
+
+test("el resumen no dice 'sin faltantes' cuando no hay stock cargado, y lo cuenta aparte", async () => {
+  const { app, proyectoId, nuevoItem } = await entorno();
+  await nuevoItem(21, true);
+  const r = await leer<{ materialesConFaltante: number; materialesSinDatoDeStock: number; whatsapp: string }>(app, `/api/proyectos/${proyectoId}/resumen`);
+  expect(r.materialesConFaltante).toBe(0);
+  expect(r.materialesSinDatoDeStock).toBeGreaterThanOrEqual(1);
+  expect(decodeURIComponent(r.whatsapp)).not.toContain("Sin faltantes");
+});
+
+test("el resumen cuenta los optimizados que hay que revisar", async () => {
+  const { app, proyectoId, mel, nuevoItem } = await entorno();
+  await nuevoItem(21, true);
+  await post(app, `/api/proyectos/${proyectoId}/optimizado`, "planta", { materialId: mel, color: "panela", cantidad: 9 }, "PUT");
+  const r = await leer<{ optimizadosPorRevisar: number }>(app, `/api/proyectos/${proyectoId}/resumen`);
+  expect(r.optimizadosPorRevisar).toBe(1);
+});

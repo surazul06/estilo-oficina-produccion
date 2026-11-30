@@ -145,3 +145,34 @@ test("planchas 0 o área de plancha 0 lanzan ErrorDominio", () => {
   expect(() => verificarOptimizado({ areaPiezasM2: 10, areaPlanchaM2: 5.246, planchas: 0 })).toThrow(ErrorDominio);
   expect(() => verificarOptimizado({ areaPiezasM2: 10, areaPlanchaM2: 0, planchas: 2 })).toThrow(ErrorDominio);
 });
+
+test("un optimizado desactualizado no se aplica: manda la estimación y la línea lo marca", () => {
+  const { lineas } = explotarMateriales({ ...base, items: [item()], optimizados: [{ materialId: "mel", color: "Haya", cantidad: 3, desactualizado: true }] });
+  expect(lineas[0]!.requerido).toBeCloseTo(8.25);
+  expect(lineas[0]).toMatchObject({ origenDato: "estimado", optimizado: 3, optimizadoDesactualizado: true });
+});
+
+test("un optimizado vigente no se marca como desactualizado", () => {
+  const { lineas } = explotarMateriales({ ...base, items: [item()], optimizados: [{ materialId: "mel", color: "Haya", cantidad: 9 }] });
+  expect(lineas[0]).toMatchObject({ requerido: 9, optimizadoDesactualizado: false });
+});
+
+test("un optimizado sin estimación (por ejemplo, barras de tubo) aparece como línea con estimado 0", () => {
+  const { lineas } = explotarMateriales({ ...base, items: [], optimizados: [{ materialId: "tubo", color: null, cantidad: 7 }] });
+  expect(lineas).toMatchObject([{ materialId: "tubo", estimado: 0, requerido: 7, origenDato: "optimizado" }]);
+});
+
+test("el color se compara sin mayúsculas ni tildes: item 'Negro', optimizado 'negro', stock 'NEGRO'", () => {
+  const r = explotarMateriales({
+    ...base, items: [item({ colores: { melamina: "Negro" } })],
+    optimizados: [{ materialId: "mel", color: "negro", cantidad: 8 }],
+    stocks: [{ materialId: "mel", color: "NEGRO", cantidad: 5, actualizadoEn: AHORA }],
+  });
+  expect(r.lineas.length).toBe(1);
+  expect(r.lineas[0]).toMatchObject({ color: "Negro", origenDato: "optimizado", requerido: 8, stock: 5, faltante: 3 });
+});
+
+test("areaPiezasM2 compara el color sin distinguir mayúsculas", () => {
+  const techo = comp({ cantidadPorUnidad: 1, largoMm: 400, anchoMm: 450 });
+  expect(areaPiezasM2([item({ cantidad: 21, colores: { melamina: "Panela" }, componentes: [techo] })], "mel", "panela")).toBeCloseTo(3.78);
+});
