@@ -1,0 +1,19 @@
+// Servidor de desarrollo: bun run dev  →  http://localhost:3000
+import { crearApp } from "./api/app";
+import { crearAuth, resolverUsuarioDeAuth } from "./api/auth";
+import { crearDb, migrarDb } from "./db/cliente";
+
+const db = crearDb(process.env.TURSO_DATABASE_URL ?? "file:local.db", process.env.TURSO_AUTH_TOKEN);
+await migrarDb(db);
+const auth = crearAuth(db, {
+  secret: process.env.BETTER_AUTH_SECRET ?? "desarrollo-solo-local-cambia-esto-0123456789",
+  baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
+});
+const app = crearApp({
+  db,
+  autenticacion: auth,
+  resolverUsuario: resolverUsuarioDeAuth(auth),
+  config: { liberacionActiva: process.env.LIBERACION_ACTIVA === "true", diasStockVigente: Number(process.env.STOCK_VIGENTE_DIAS ?? 30) },
+});
+
+export default { port: 3000, fetch: app.fetch };

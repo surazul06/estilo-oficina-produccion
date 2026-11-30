@@ -1,0 +1,30 @@
+import { test, expect } from "bun:test";
+import { puede, type Accion } from "./permisos";
+import { ROLES, type Rol } from "./tipos";
+
+test("matriz de permisos del spec", () => {
+  expect(puede("diseno", "item.revisar")).toBe(true);
+  expect(puede("ventas", "item.revisar")).toBe(false);
+  expect(puede("coordinacion", "item.liberar")).toBe(true);
+  expect(puede("gerencia", "item.liberar")).toBe(true);
+  expect(puede("almacen", "stock.editar")).toBe(true);
+  expect(puede("planta", "optimizado.registrar")).toBe(true);
+  expect(puede("planta", "stock.editar")).toBe(false);
+  expect(puede("ventas", "biblioteca.editar")).toBe(false);
+});
+
+test("cada acción la pueden exactamente los roles del spec", () => {
+  const esperado: Record<Accion, Rol[]> = {
+    "proyecto.crear": ["ventas", "diseno", "gerencia"],
+    "item.cargar": ["ventas", "diseno", "gerencia"],
+    "biblioteca.editar": ["diseno"],
+    "checklist.editar": ["diseno"],
+    "item.revisar": ["diseno"],
+    "item.liberar": ["coordinacion", "gerencia"],
+    "stock.editar": ["almacen"],
+    "optimizado.registrar": ["planta"],
+  };
+  for (const [accion, roles] of Object.entries(esperado) as [Accion, Rol[]][]) {
+    expect(ROLES.filter((r) => puede(r, accion))).toEqual(ROLES.filter((r) => roles.includes(r)));
+  }
+});

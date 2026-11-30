@@ -11,6 +11,7 @@ export const usuario = sqliteTable("usuario", {
   nombre: text("nombre").notNull(),
   correo: text("correo").notNull().unique(),
   correoVerificado: integer("correo_verificado", { mode: "boolean" }).notNull().default(false),
+  image: text("image"), // lo exige Better Auth; no se usa
   rol: text("rol", { enum: ROLES }).notNull(),
   creadoEn: creadoEn(),
   actualizadoEn: fecha("actualizado_en").notNull().$defaultFn(() => new Date()),
@@ -173,4 +174,41 @@ export const optimizado = sqliteTable("optimizado", {
   archivoId: text("archivo_id").references(() => archivo.id),
   registradoPor: text("registrado_por").notNull().references(() => usuario.id),
   registradoEn: fecha("registrado_en").notNull().$defaultFn(() => new Date()),
+});
+
+// Tablas que Better Auth necesita (nombres técnicos de la librería). El usuario es `usuario`.
+export const session = sqliteTable("session", {
+  id: text("id").primaryKey(),
+  expiresAt: fecha("expires_at").notNull(),
+  token: text("token").notNull().unique(),
+  createdAt: fecha("created_at").notNull(),
+  updatedAt: fecha("updated_at").notNull(),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  userId: text("user_id").notNull().references(() => usuario.id, { onDelete: "cascade" }),
+});
+
+export const account = sqliteTable("account", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id").notNull(),
+  providerId: text("provider_id").notNull(),
+  userId: text("user_id").notNull().references(() => usuario.id, { onDelete: "cascade" }),
+  accessToken: text("access_token"),
+  refreshToken: text("refresh_token"),
+  idToken: text("id_token"),
+  accessTokenExpiresAt: fecha("access_token_expires_at"),
+  refreshTokenExpiresAt: fecha("refresh_token_expires_at"),
+  scope: text("scope"),
+  password: text("password"),
+  createdAt: fecha("created_at").notNull(),
+  updatedAt: fecha("updated_at").notNull(),
+});
+
+export const verification = sqliteTable("verification", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: fecha("expires_at").notNull(),
+  createdAt: fecha("created_at"),
+  updatedAt: fecha("updated_at"),
 });

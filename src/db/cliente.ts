@@ -14,10 +14,12 @@ export function crearDb(url: string, authToken?: string): Db {
   return drizzle(cliente, { schema });
 }
 
+export const migrarDb = (db: Db) => migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
+
 export async function crearDbMemoria(): Promise<Db> {
   const cliente = createClient({ url: ":memory:" });
   await cliente.execute("PRAGMA foreign_keys = ON");
   const db = drizzle(cliente, { schema });
-  await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
+  await migrarDb(db);
   return db;
 }

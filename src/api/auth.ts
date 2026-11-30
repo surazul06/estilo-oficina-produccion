@@ -1,0 +1,46 @@
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { eq } from "drizzle-orm";
+import type { Db } from "../db/cliente";
+import * as schema from "../db/schema";
+import type { Rol } from "../domain/tipos";
+import type { ResolverUsuario } from "./tipos";
+
+export interface OpcionesAuth { secret: string; baseURL: string; permitirRegistro?: boolean }
+
+/** Better Auth sobre la tabla `usuario`. El registro público está cerrado: solo se invita. */
+export function crearAuth(db: Db, o: OpcionesAuth) {
+  return betterAuth({
+    secret: o.secret,
+    baseURL: o.baseURL,
+    database: drizzleAdapter(db, {
+      provider: "sqlite",
+      schema: { usuario: schema.usuario, session: schema.session, account: schema.account, verification: schema.verification },
+    }),
+    emailAndPassword: { enabled: true, disableSignUp: !o.permitirRegistro },
+    user: {
+      modelName: "usuario",
+      fields: { name: "nombre", email: "correo", emailVerified: "correoVerificado", createdAt: "creadoEn", updatedAt: "actualizadoEn" },
+      // input:false: ningún cliente puede fijar ni cambiar su propio rol; solo la invitación (servidor).
+      additionalFields: { rol: { type: "string", required: false, defaultValue: "ventas", input: false } },
+    },
+  });
+}
+
+export type Auth = ReturnType<typeof crearAuth>;
+
+export async function crearUsuarioInvitado(
+  db: Db,
+  datos: { nombre: string; correo: string; clave: string; rol: Rol },
+  opciones: Omit<OpcionesAuth, "permitirRegistro">,
+): Promise<void> {
+  const auth = crearAuth(db, { ...opciones, permitirRegistro: true });
+  await auth.api.signUpEmail({ body: { name: datos.nombre, email: datos.correo, password: datos.clave } });
+  await db.update(schema.usuario).set({ rol: datos.rol }).where(eq(schema.usuario.correo, datos.correo));
+}
+
+export const resolverUsuarioDeAuth = (auth: Auth): ResolverUsuario => async (c) => {
+  const sesion = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!sesion) return null;
+  return { id: sesion.user.id, rol: (sesion.user as unknown as { rol: Rol }).rol };
+};
