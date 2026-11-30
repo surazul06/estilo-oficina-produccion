@@ -1,0 +1,75 @@
+import { eq, inArray } from "drizzle-orm";
+import type { Db } from "../db/cliente";
+import { accesorioModelo, itemProyecto, material, optimizado, pieza, proyecto, stock } from "../db/schema";
+import { ErrorDominio } from "../domain/errores";
+import {
+  areaPiezasM2, explotarMateriales, verificarOptimizado,
+  type ComponenteModelo, type ItemCalculo, type LineaRequerimiento, type ResultadoExplosion,
+} from "../domain/explosion";
+import type { ClaveColor } from "../domain/tipos";
+import type { Config } from "./tipos";
+
+const aprobado = (estado: string) => estado === "aprobado_tecnico" || estado === "liberado";
+
+/** Carga de la base de datos lo que necesitan las funciones puras del dominio. */
+export async function cargarCalculo(db: Db, proyectoId: string) {
+  const [p] = await db.select().from(proyecto).where(eq(proyecto.id, proyectoId));
+  if (!p) throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
+  const items = await db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, proyectoId));
+  const versiones = [...new Set(items.filter((i) => aprobado(i.estado)).map((i) => i.versionCongeladaId).filter((v): v is string => !!v))];
+  const [piezas, accesorios, materiales, optimizados, stocks] = await Promise.all([
+    versiones.length ? db.select().from(pieza).where(inArray(pieza.versionModeloId, versiones)) : [],
+    versiones.length ? db.select().from(accesorioModelo).where(inArray(accesorioModelo.versionModeloId, versiones)) : [],
+    db.select().from(material),
+    db.select().from(optimizado).where(eq(optimizado.proyectoId, proyectoId)),
+    db.select().from(stock),
+  ]);
+  const nombre = new Map(materiales.map((m) => [m.id, m.nombre]));
+
+  const itemsCalculo: ItemCalculo[] = items.map((i) => {
+    const componentes: ComponenteModelo[] = !aprobado(i.estado) ? [] : [
+      ...piezas.filter((x) => x.versionModeloId === i.versionCongeladaId).map((x) => ({
+        materialId: x.materialId, origen: x.area, consumoPorUnidad: x.consumoPorUnidad, claveColor: x.claveColor,
+        descripcion: x.nombre, cantidadPorUnidad: x.cantidadPorUnidad, largoMm: x.largoMm, anchoMm: x.anchoMm,
+      })),
+      ...accesorios.filter((x) => x.versionModeloId === i.versionCongeladaId).map((x) => ({
+        materialId: x.materialId, origen: x.area, consumoPorUnidad: x.cantidadPorUnidad, claveColor: x.claveColor,
+        descripcion: nombre.get(x.materialId) ?? x.materialId, cantidadPorUnidad: x.cantidadPorUnidad, largoMm: null, anchoMm: null,
+      })),
+    ];
+    return { itemId: i.id, estado: i.estado, cantidad: i.cantidad, colores: i.colores as Partial<Record<ClaveColor, string>>, componentes };
+  });
+
+  return {
+    proyecto: p, items, itemsCalculo, materiales, nombreDe: (id: string) => nombre.get(id) ?? id,
+    optimizados: optimizados.map((o) => ({ materialId: o.materialId, color: o.color, cantidad: o.cantidad })),
+    stocks: stocks.map((s) => ({ materialId: s.materialId, color: s.color, cantidad: s.cantidad, actualizadoEn: s.actualizadoEn })),
+  };
+}
+export type Calculo = Awaited<ReturnType<typeof cargarCalculo>>;
+
+/** Aviso del optimizado frente al área real de piezas; null si no se puede calcular (sin plancha o sin piezas). */
+export function avisoDe(c: Calculo, materialId: string, color: string | null, planchas: number) {
+  const m = c.materiales.find((x) => x.id === materialId);
+  if (!m?.planchaLargoMm || !m.planchaAnchoMm) return null;
+  const area = areaPiezasM2(c.itemsCalculo, materialId, color);
+  if (area === 0) return null;
+  return verificarOptimizado({ areaPiezasM2: area, areaPlanchaM2: (m.planchaLargoMm * m.planchaAnchoMm) / 1_000_000, planchas }).aviso;
+}
+
+export type LineaConNombre = LineaRequerimiento & { materialNombre: string; aviso: string | null };
+
+export function calcularRequerimiento(c: Calculo, config: Config): Omit<ResultadoExplosion, "lineas"> & { lineas: LineaConNombre[] } {
+  const r = explotarMateriales({
+    items: c.itemsCalculo,
+    materiales: c.materiales.map((m) => ({ id: m.id, nombre: m.nombre, factorConversion: m.factorConversion, merma: m.merma })),
+    optimizados: c.optimizados, stocks: c.stocks, ahora: new Date(), diasStockVigente: config.diasStockVigente,
+  });
+  return {
+    ...r,
+    lineas: r.lineas.map((l) => ({
+      ...l, materialNombre: c.nombreDe(l.materialId),
+      aviso: l.optimizado === null ? null : avisoDe(c, l.materialId, l.color, l.optimizado),
+    })),
+  };
+}

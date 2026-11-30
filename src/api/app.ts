@@ -7,6 +7,7 @@ import { rutasItems } from "./rutas/items";
 import { rutasMateriales } from "./rutas/materiales";
 import { rutasModelos, rutasVersiones } from "./rutas/modelos";
 import { rutasProyectos } from "./rutas/proyectos";
+import { rutasRequerimiento } from "./rutas/requerimiento";
 import type { Deps, VariablesApp } from "./tipos";
 
 export type { Deps, Config, Usuario } from "./tipos";
@@ -39,6 +40,7 @@ export function crearApp(deps: Deps): Hono<{ Variables: VariablesApp }> {
   app.route("/api/archivos", rutasArchivos(deps));
   app.route("/api/checklists", rutasChecklists(deps));
   app.route("/api/proyectos", rutasProyectos(deps));
+  app.route("/api/proyectos", rutasRequerimiento(deps));
   app.route("/api/items", rutasItems(deps));
 
   return app;

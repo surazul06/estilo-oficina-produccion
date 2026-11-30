@@ -1,0 +1,171 @@
+import { test, expect } from "bun:test";
+import { crearApp } from "../app";
+import { depsDePrueba, json } from "../prueba";
+import { itemProyecto, material, stock, archivo } from "../../db/schema";
+import type { Config } from "../tipos";
+
+type App = ReturnType<typeof crearApp>;
+const post = (app: App, ruta: string, rol: string | null, cuerpo?: unknown, metodo = "POST") => app.request(ruta, json(rol, cuerpo, metodo));
+const leer = async <T>(app: App, ruta: string, rol = "planta") => (await app.request(ruta, { headers: { "x-rol": rol } })).json() as Promise<T>;
+
+// Cajonera de los ejemplos de Planta: 8 piezas de melamina por unidad, 21 unidades → 45.4 m².
+const PIEZAS_MEL = [
+  ["Techo", 400, 450, 1], ["Piso", 400, 430, 1], ["Patas", 554, 430, 2], ["Respaldo", 554, 364, 1],
+  ["Tapas", 394, 182, 3], ["LC 400", 400, 140, 6], ["LC 301", 301, 140, 6], ["FC", 363, 301, 3],
+] as const;
+
+async function entorno(config: Partial<Config> = {}) {
+  const deps = await depsDePrueba({ config: { liberacionActiva: false, diasStockVigente: 30, ...config } });
+  const app = crearApp(deps);
+  const [mel] = await deps.db.insert(material).values({ nombre: "Melamina 18 mm", tipo: "tablero", espesorMm: 18, unidadCompra: "plancha", unidadConsumo: "m2", factorConversion: 5.246, merma: 0, planchaLargoMm: 2440, planchaAnchoMm: 2150 }).returning();
+  const [tubo] = await deps.db.insert(material).values({ nombre: "Tubo 1 pulgada", tipo: "tubo", unidadCompra: "barra", unidadConsumo: "m", factorConversion: 6 }).returning();
+  const [reg] = await deps.db.insert(material).values({ nombre: "Regatón", tipo: "accesorio", unidadCompra: "unidad", unidadConsumo: "unidad", factorConversion: 1 }).returning();
+
+  const m = ((await (await post(app, "/api/modelos", "diseno", { codigo: "CAJ-3", nombre: "Cajonera 3 cajones", categoria: "cajonera" })).json()) as { id: string }).id;
+  const v = ((await (await post(app, `/api/modelos/${m}/versiones`, "diseno", {})).json()) as { id: string }).id;
+  await post(app, `/api/versiones/${v}/despiece`, "diseno", {
+    piezas: [
+      ...PIEZAS_MEL.map(([nombre, largoMm, anchoMm, cantidadPorUnidad]) => ({ nombre, area: "melamina", materialId: mel!.id, largoMm, anchoMm, cantidadPorUnidad, claveColor: "melamina" })),
+      { nombre: "Estructura", area: "metal", materialId: tubo!.id, consumoPorUnidad: 2.4, cantidadPorUnidad: 4, claveColor: "metal" },
+      { nombre: "Asiento polipropileno", area: "tercero", cantidadPorUnidad: 1 },
+    ],
+    accesorios: [{ materialId: reg!.id, cantidadPorUnidad: 4, area: "metal", claveColor: "regaton" }],
+  }, "PUT");
+  await post(app, `/api/versiones/${v}/validar`, "diseno");
+
+  const proyectoId = ((await (await post(app, "/api/proyectos", "ventas", { nombre: "JRM Cajoneras", cliente: "JRM", normaAplicable: "expediente" })).json()) as { id: string }).id;
+  const nuevoItem = async (cantidad: number, aprobar: boolean, colores: object = { melamina: "panela" }) => {
+    const id = ((await (await post(app, `/api/proyectos/${proyectoId}/items`, "ventas", { descripcion: "Cajonera", cantidad, versionModeloId: v, colores })).json()) as { id: string }).id;
+    if (aprobar) await post(app, `/api/items/${id}/transicion`, "diseno", { hacia: "aprobado_tecnico" });
+    return id;
+  };
+  return { deps, app, proyectoId, mel: mel!.id, tubo: tubo!.id, reg: reg!.id, v, nuevoItem };
+}
+type Req = { lineas: { materialId: string; color: string | null; estimado: number; requerido: number; origenDato: string; faltante: number | null; stock: number | null; aviso: string | null }[]; pedidosTerceros: { descripcion: string; cantidad: number }[] };
+
+test("el requerimiento calcula 45.4 m² de melamina: 8.654 planchas estimadas", async () => {
+  const { app, proyectoId, mel, nuevoItem } = await entorno();
+  await nuevoItem(21, true);
+  const r = await leer<Req>(app, `/api/proyectos/${proyectoId}/requerimiento`);
+  const l = r.lineas.find((x) => x.materialId === mel)!;
+  expect(l.estimado).toBeCloseTo(8.654, 2);
+  expect(l.color).toBe("panela");
+});
+
+test("accesorios por la cantidad del ítem y pedidos a terceros aparte", async () => {
+  const { app, proyectoId, reg, nuevoItem } = await entorno();
+  await nuevoItem(21, true);
+  const r = await leer<Req>(app, `/api/proyectos/${proyectoId}/requerimiento`);
+  expect(r.lineas.find((x) => x.materialId === reg)!.requerido).toBe(84);
+  expect(r.pedidosTerceros).toMatchObject([{ descripcion: "Asiento polipropileno", cantidad: 21 }]);
+});
+
+test("un ítem observado o por revisar no aparece en el requerimiento", async () => {
+  const { app, proyectoId, nuevoItem } = await entorno();
+  const id = await nuevoItem(21, false);
+  await post(app, `/api/items/${id}/transicion`, "diseno", { hacia: "observado", observaciones: "medidas" });
+  expect((await leer<Req>(app, `/api/proyectos/${proyectoId}/requerimiento`)).lineas).toEqual([]);
+});
+
+test("el requerimiento usa la versión congelada aunque el ítem apunte luego a otra", async () => {
+  const { deps, app, proyectoId, mel, v, nuevoItem } = await entorno();
+  const id = await nuevoItem(21, true);
+  const otro = ((await (await post(app, `/api/modelos/${(await leer<{ id: string }[]>(app, "/api/modelos"))[0]!.id}/versiones`, "diseno", {})).json()) as { id: string }).id;
+  await deps.db.update(itemProyecto).set({ versionModeloId: otro }).where((await import("drizzle-orm")).eq(itemProyecto.id, id));
+  const r = await leer<Req>(app, `/api/proyectos/${proyectoId}/requerimiento`);
+  expect(r.lineas.find((x) => x.materialId === mel)!.estimado).toBeCloseTo(8.654, 2);
+  expect(v).not.toBe(otro);
+});
+
+test("planta registra el optimizado y manda sobre la estimación; se actualiza sin duplicar", async () => {
+  const { app, proyectoId, mel, nuevoItem } = await entorno();
+  await nuevoItem(21, true);
+  for (const cantidad of [9, 10]) await post(app, `/api/proyectos/${proyectoId}/optimizado`, "planta", { materialId: mel, color: "panela", cantidad }, "PUT");
+  const r = await leer<Req>(app, `/api/proyectos/${proyectoId}/requerimiento`);
+  expect(r.lineas.filter((x) => x.materialId === mel).length).toBe(1);
+  expect(r.lineas.find((x) => x.materialId === mel)).toMatchObject({ requerido: 10, origenDato: "optimizado" });
+});
+
+test("el aviso: 8 planchas por debajo del mínimo, 9 muy ajustado, 10 sin aviso; siempre 200", async () => {
+  const { app, proyectoId, mel, nuevoItem } = await entorno();
+  await nuevoItem(21, true);
+  const aviso = async (cantidad: number) => {
+    const res = await post(app, `/api/proyectos/${proyectoId}/optimizado`, "planta", { materialId: mel, color: "panela", cantidad }, "PUT");
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { aviso: string | null }).aviso;
+  };
+  expect(await aviso(8)).toBe("por_debajo_del_minimo");
+  expect(await aviso(9)).toBe("muy_ajustado");
+  expect(await aviso(10)).toBe("ninguno");
+  const l = (await leer<Req>(app, `/api/proyectos/${proyectoId}/requerimiento`)).lineas.find((x) => x.materialId === mel)!;
+  expect(l.aviso).toBe("ninguno");
+});
+
+test("almacén no puede registrar el optimizado (403) y las entradas inválidas dan 400", async () => {
+  const { app, proyectoId, mel } = await entorno();
+  const ruta = `/api/proyectos/${proyectoId}/optimizado`;
+  expect((await post(app, ruta, "almacen", { materialId: mel, color: null, cantidad: 9 }, "PUT")).status).toBe(403);
+  expect((await post(app, ruta, "planta", { materialId: mel, color: null, cantidad: 0 }, "PUT")).status).toBe(400);
+  expect((await post(app, ruta, "planta", { materialId: "no-existe", color: null, cantidad: 9 }, "PUT")).status).toBe(400);
+  expect((await post(app, ruta, "planta", { materialId: mel, color: null, cantidad: 9, archivoId: "no-existe" }, "PUT")).status).toBe(400);
+  expect((await post(app, "/api/proyectos/no-existe/optimizado", "planta", { materialId: mel, color: null, cantidad: 9 }, "PUT")).status).toBe(404);
+});
+
+test("el optimizado acepta el PDF del resultado como adjunto", async () => {
+  const { deps, app, proyectoId, mel } = await entorno();
+  const [a] = await deps.db.insert(archivo).values({ tipo: "application/pdf", clave: "x.pdf", nombreOriginal: "sketchcut.pdf", tamanoBytes: 10 }).returning();
+  expect((await post(app, `/api/proyectos/${proyectoId}/optimizado`, "planta", { materialId: mel, color: "panela", cantidad: 10, archivoId: a!.id }, "PUT")).status).toBe(200);
+});
+
+test("el stock se compara por color y marca el faltante", async () => {
+  const { deps, app, proyectoId, mel, nuevoItem } = await entorno();
+  await nuevoItem(21, true);
+  await post(app, `/api/proyectos/${proyectoId}/optimizado`, "planta", { materialId: mel, color: "panela", cantidad: 10 }, "PUT");
+  await deps.db.insert(stock).values([{ materialId: mel, color: "panela", cantidad: 4 }, { materialId: mel, color: "otro", cantidad: 99 }]);
+  const l = (await leer<Req>(app, `/api/proyectos/${proyectoId}/requerimiento`)).lineas.find((x) => x.materialId === mel)!;
+  expect(l).toMatchObject({ stock: 4, faltante: 6 });
+});
+
+test("con la liberación inactiva, trabajo muestra los aprobados; activa, solo los liberados", async () => {
+  for (const [liberacionActiva, esperado] of [[false, 8], [true, 0]] as const) {
+    const { app, proyectoId, nuevoItem } = await entorno({ liberacionActiva });
+    await nuevoItem(21, true);
+    expect((await leer<unknown[]>(app, `/api/proyectos/${proyectoId}/trabajo?area=melamina`)).length).toBe(esperado);
+  }
+});
+
+test("con la liberación activa, un ítem liberado sí aparece", async () => {
+  const { app, proyectoId, nuevoItem } = await entorno({ liberacionActiva: true });
+  const id = await nuevoItem(21, true);
+  await post(app, `/api/items/${id}/transicion`, "coordinacion", { hacia: "liberado" });
+  expect((await leer<unknown[]>(app, `/api/proyectos/${proyectoId}/trabajo?area=melamina`)).length).toBe(8);
+});
+
+test("trabajo por área: melamina lista sus 8 piezas y metal la estructura y los regatones; un área inválida → 400", async () => {
+  const { app, proyectoId, nuevoItem } = await entorno();
+  await nuevoItem(21, true);
+  const mel = await leer<{ descripcion: string; cantidadTotal: number }[]>(app, `/api/proyectos/${proyectoId}/trabajo?area=melamina`);
+  const metal = await leer<{ descripcion: string; cantidadTotal: number }[]>(app, `/api/proyectos/${proyectoId}/trabajo?area=metal`);
+  expect(mel.find((p) => p.descripcion === "Patas")!.cantidadTotal).toBe(42);
+  expect(metal.map((p) => p.cantidadTotal).sort((a, b) => a - b)).toEqual([84, 84]);
+  expect((await app.request(`/api/proyectos/${proyectoId}/trabajo?area=pintura`, { headers: { "x-rol": "planta" } })).status).toBe(400);
+});
+
+test("el resumen cuenta aprobados sobre el total, los materiales con faltante y trae el enlace de WhatsApp", async () => {
+  const { deps, app, proyectoId, mel, nuevoItem } = await entorno();
+  await nuevoItem(21, true);
+  await nuevoItem(5, false);
+  await nuevoItem(5, false);
+  await post(app, `/api/proyectos/${proyectoId}/optimizado`, "planta", { materialId: mel, color: "panela", cantidad: 10 }, "PUT");
+  await deps.db.insert(stock).values({ materialId: mel, color: "panela", cantidad: 4 });
+  const r = await leer<{ itemsAprobados: number; itemsTotal: number; materialesConFaltante: number; whatsapp: string }>(app, `/api/proyectos/${proyectoId}/resumen`);
+  expect(r).toMatchObject({ itemsAprobados: 1, itemsTotal: 3 });
+  expect(r.materialesConFaltante).toBeGreaterThanOrEqual(1);
+  expect(r.whatsapp).toMatch(/^https:\/\/wa\.me\/\?text=/);
+});
+
+test("un proyecto inexistente → 404 y sin sesión → 401", async () => {
+  const { app } = await entorno();
+  expect((await app.request("/api/proyectos/no-existe/requerimiento", { headers: { "x-rol": "planta" } })).status).toBe(404);
+  expect((await app.request("/api/proyectos/no-existe/resumen")).status).toBe(401);
+});
