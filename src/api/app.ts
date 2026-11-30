@@ -3,8 +3,10 @@ import { ErrorDominio } from "../domain/errores";
 import { autenticar, requiereSesion } from "./auth-middleware";
 import { rutasArchivos } from "./rutas/archivos";
 import { rutasChecklists } from "./rutas/checklists";
+import { rutasItems } from "./rutas/items";
 import { rutasMateriales } from "./rutas/materiales";
 import { rutasModelos, rutasVersiones } from "./rutas/modelos";
+import { rutasProyectos } from "./rutas/proyectos";
 import type { Deps, VariablesApp } from "./tipos";
 
 export type { Deps, Config, Usuario } from "./tipos";
@@ -36,6 +38,8 @@ export function crearApp(deps: Deps): Hono<{ Variables: VariablesApp }> {
   if (deps.almacen.rutasLocales) app.route("/api/archivos/local", deps.almacen.rutasLocales);
   app.route("/api/archivos", rutasArchivos(deps));
   app.route("/api/checklists", rutasChecklists(deps));
+  app.route("/api/proyectos", rutasProyectos(deps));
+  app.route("/api/items", rutasItems(deps));
 
   return app;
 }

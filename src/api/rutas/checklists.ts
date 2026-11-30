@@ -52,14 +52,21 @@ export function rutasChecklists({ db }: Deps) {
   return r;
 }
 
-/** Guarda la revisión de un ítem. Las claves marcadas deben existir en el checklist vigente de la norma de su proyecto. */
-export async function registrarRevision(db: Db, a: {
+export interface DatosRevision {
   itemId: string;
   usuarioId: string;
   resultado: "conforme" | "observado";
   observaciones: string;
   puntosMarcados: string[];
-}): Promise<void> {
+}
+
+/**
+ * Valida la revisión y devuelve el INSERT sin ejecutarlo, para meterlo en un lote junto con el
+ * cambio de estado. Va dentro de un objeto porque las consultas de Drizzle son "thenables": si una
+ * función async las devolviera sueltas, se ejecutarían al instante.
+ * Las claves marcadas deben existir en el checklist vigente de la norma del proyecto.
+ */
+export async function prepararRevision(db: Db, a: DatosRevision) {
   const [fila] = await db.select({ revision: itemProyecto.revision, norma: proyecto.normaAplicable })
     .from(itemProyecto).innerJoin(proyecto, eq(proyecto.id, itemProyecto.proyectoId)).where(eq(itemProyecto.id, a.itemId));
   if (!fila) throw new ErrorDominio("Ítem no encontrado", "no_encontrado");
@@ -69,8 +76,15 @@ export async function registrarRevision(db: Db, a: {
   const desconocidas = a.puntosMarcados.filter((k) => !validas.has(k));
   if (desconocidas.length > 0) throw new ErrorDominio(`Puntos que no están en el checklist de la norma del proyecto: ${desconocidas.join(", ")}`);
 
-  await db.insert(revision).values({
-    itemId: a.itemId, numeroRevision: fila.revision, usuarioId: a.usuarioId,
-    resultado: a.resultado, observaciones: a.observaciones, puntosMarcados: a.puntosMarcados,
-  });
+  return {
+    sentencia: db.insert(revision).values({
+      itemId: a.itemId, numeroRevision: fila.revision, usuarioId: a.usuarioId,
+      resultado: a.resultado, observaciones: a.observaciones, puntosMarcados: a.puntosMarcados,
+    }),
+  };
+}
+
+/** Guarda la revisión de un ítem. */
+export async function registrarRevision(db: Db, a: DatosRevision): Promise<void> {
+  await (await prepararRevision(db, a)).sentencia;
 }
