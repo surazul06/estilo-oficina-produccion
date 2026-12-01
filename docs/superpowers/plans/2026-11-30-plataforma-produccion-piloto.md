@@ -503,6 +503,33 @@ test("el CSV tiene la cabecera y una línea por fila agrupada", () => expect(aCs
 
 ---
 
+### Task 11c: Avance de fabricación, fecha de entrega e imágenes (API y dominio)
+
+Decidido por el dueño el 2026-12-01 (spec sección 7b). Va antes de las pantallas de proyecto.
+
+**Files:**
+- Create: `src/domain/avance.ts`, `src/domain/avance.test.ts`, `src/api/rutas/avance.ts`, `src/api/rutas/avance.test.ts`
+- Modify: `src/db/schema.ts` (tabla `avance_item`; `proyecto.fecha_entrega`; `modelo.imagen_archivo_id`; `material.imagen_archivo_id`), `src/domain/permisos.ts` (`avance.registrar`: planta y coordinación), `src/api/rutas/modelos.ts` y `materiales.ts` (imagen), `src/api/rutas/proyectos.ts` (fecha de entrega), migración nueva.
+
+**Interfaces:**
+- `avanceItem(areas, estados)` → porcentaje 0–100; `avanceProyecto(items)` ponderado por cantidad y excluye ítems no aprobados; `tiempoRestante({items, fechaEntrega, ahora})` → `{horasRestantes, itemsSinEstimar, diasRestantes}`.
+- `PUT /api/items/:id/avance/:area` `{estado, horasEstimadas?}`: solo ítems aprobados o liberados; rol planta o coordinación.
+- `GET /api/proyectos/:id/avance` → general, por ítem (áreas, estado, horas, `faltan` con materiales y accesorios contra el stock) y tiempo.
+- `PATCH /api/proyectos/:id` `{fechaEntrega}`; `PUT /api/modelos/:id/imagen` y `PUT /api/materiales/:id/imagen` `{archivoId}` (solo imágenes, no PDF); las listas devuelven `imagenUrl`.
+
+- [ ] **Step 1: Pruebas que fallan** (dominio: 0 %, 50 %, 100 %; ponderado por cantidad; ítem por revisar no cuenta; horas solo de lo cargado y "sin estimar" del resto; API: planta marca, ventas 403, ítem por revisar 409, imagen PDF rechazada).
+- [ ] **Step 2: Ejecutar y ver que fallan.**
+- [ ] **Step 3: Implementar** (esquema + migración, dominio, rutas).
+- [ ] **Step 4: Ejecutar y ver que pasan.**
+- [ ] **Step 5: Commit** `git commit -m "feat: avance de fabricación, fecha de entrega e imágenes de modelos y materiales"`
+
+### Task 13b: Subir imágenes y planos desde las pantallas
+
+**Files:** `src/web/componentes/SubirArchivo.tsx` (+ prueba), cambios en `Modelo.tsx`, `Materiales.tsx`.
+
+- Componente que pide la subida (`/api/archivos/subida`), sube el archivo directo a la URL devuelta, y devuelve el `archivoId`. Muestra el progreso y los errores en español (tipo no permitido, más de 25 MB).
+- Modelo: foto referencial (Diseño) y plano de la versión en PDF o imagen. Material: foto (Almacén). Las fotos se ven en miniatura.
+
 ## Parte C: pantallas
 
 ### Task 12: Estructura del frontend, inicio de sesión y cliente de API
@@ -565,7 +592,7 @@ test("la importación CSV muestra las filas con error", async () => expect(await
 
 **Interfaces:**
 - Consumes: rutas de las tareas 8, 9, 10.
-- Produces: formulario de proyecto (con norma aplicable); tabla de ítems con su estado y alta manual (descripción, cantidad, modelo, colores del ítem, archivo fuente y página); ficha del ítem en dos columnas (izquierda `VisorPlano` con zoom para PDF e imagen; derecha despiece de una unidad y del lote, checklist de la norma, historial y acciones Observar, Aprobar, Liberar, Reabrir según rol y estado). En celular las columnas se apilan.
+- Produces: formulario de proyecto (con norma aplicable); tabla de ítems con su estado y alta manual (descripción, cantidad, modelo, colores del ítem, archivo fuente y página); ficha del ítem en dos columnas, con la foto referencial del modelo y las fotos de sus accesorios y el avance por área (izquierda `VisorPlano` con zoom para PDF e imagen; derecha despiece de una unidad y del lote, checklist de la norma, historial y acciones Observar, Aprobar, Liberar, Reabrir según rol y estado). En celular las columnas se apilan.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -591,7 +618,7 @@ test("el visor muestra un PDF y una imagen sin error", () => { /* renderiza ambo
 
 **Interfaces:**
 - Consumes: rutas de la tarea 11.
-- Produces: tabla de requerimiento por material y color (necesidad, origen "estimado" u "optimizado", stock, faltante en rojo, avisos); formulario para que Planta registre el optimizado (con el PDF del resultado adjunto y el aviso que devuelve la API); lista de pedidos a terceros; vista de trabajo por área (melamina o metal); tarjetas de resumen con "ítems aprobados" y "materiales con faltante" encendidas, y "avance" y "tiempo restante" apagadas con la etiqueta "Fase 2"; botones "Compartir por WhatsApp" y "Descargar listado de piezas (CSV)" por material y color.
+- Produces: tabla de requerimiento por material y color (necesidad, origen "estimado" u "optimizado", stock, faltante en rojo, avisos); formulario para que Planta registre el optimizado (con el PDF del resultado adjunto y el aviso que devuelve la API); lista de pedidos a terceros; vista de trabajo por área (melamina o metal); tarjetas de resumen con "ítems aprobados", "materiales con faltante", "avance de fabricación" y "entrega" (fecha comprometida, días y horas estimadas con "Sin estimar" donde falte el dato), todas encendidas; en Trabajo por área, Planta y Coordinación marcan el estado Pendiente / En proceso / Terminado por ítem y área, con su avance por ítem y general; botones "Compartir por WhatsApp" y "Descargar listado de piezas (CSV)" por material y color.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -599,7 +626,8 @@ test("el visor muestra un PDF y una imagen sin error", () => { /* renderiza ambo
 test("faltante positivo se muestra en rojo", () => expect(screen.getByText("3.25")).toHaveClass("text-red-600"));
 test("stock sin dato muestra 'Sin dato' y no un faltante", () => expect(screen.getByText("Sin dato")).toBeInTheDocument());
 test("el origen 'optimizado' se distingue de 'estimado'", () => expect(screen.getByText("Optimizado")).toBeInTheDocument());
-test("las tarjetas de avance y tiempo aparecen apagadas con 'Fase 2'", () => expect(screen.getAllByText("Fase 2").length).toBe(2));
+test("el avance del ítem y el general se calculan y se actualizan al marcar el área", async () => { /* marcar melamina Terminado en un ítem de dos áreas → 50 % */ });
+test("las horas sin dato muestran 'Sin estimar', no 0", () => expect(screen.getByText("Sin estimar")).toBeTruthy());
 test("el botón de WhatsApp abre un enlace wa.me con el resumen", () => expect(link.href).toMatch(/^https:\/\/wa\.me\/\?text=/));
 test("un optimizado 'muy_ajustado' muestra el aviso junto a la cantidad", () => expect(screen.getByText(/aprovechamiento muy ajustado/i)).toBeInTheDocument());
 test("el botón de listado descarga el CSV del material y color elegidos", () => expect(boton.getAttribute("href")).toContain("formato=csv"));

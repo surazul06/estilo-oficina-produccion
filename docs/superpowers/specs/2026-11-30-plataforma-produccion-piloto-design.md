@@ -38,7 +38,7 @@ Los nombres son los vigentes hoy. El sistema trabaja con **roles**, no con perso
 5. Eliminar la impresión de planos para controlar el proyecto: se ven en pantalla.
 
 **No objetivos del piloto** (fase 2 o posterior, ver sección 11)
-- Tablero Kanban de avance por estación y actualización desde planta.
+- Tablero Kanban con etapas detalladas por estación (corte, canteado, armado, soldado, pintura…) y tiempos estándar medidos.
 - Cálculo de fecha de entrega por capacidad de taller.
 - Descuento automático de stock al fabricar.
 - Notificaciones automáticas por la API de WhatsApp Business.
@@ -173,8 +173,8 @@ Se priorizan las que atacan la revisión.
 2. **Proyecto, lista de ítems:** estado de cada ítem y cuántos faltan por aprobar.
 3. **Ficha del ítem (pantalla dividida), el corazón del piloto:** a la izquierda el plano o PDF con zoom; a la derecha el despiece de una unidad y del total del lote, el checklist de norma firmado por Diseño y el historial de observaciones. Acciones: observar, aprobar, liberar.
 4. **Requerimiento de materiales:** tabla por proyecto con necesidad, stock y faltante, en rojo lo que falta. Botón "compartir por WhatsApp" que abre un enlace `wa.me` con el resumen.
-5. **Resumen del proyecto:** de las tarjetas de control solo se encienden en el piloto "ítems aprobados de total" y "faltantes de materiales". Las de avance de fabricación y de tiempo restante se muestran apagadas hasta la fase 2.
-6. **Trabajo por área** (mi decisión): lista de ítems liberados filtrada por melamina o metal, con las piezas y accesorios de esa área y sus cantidades totales. Es lo que Adolfo y Osmary usan para confirmar la asignación. No registra avance.
+5. **Resumen del proyecto** (actualizado 2026-12-01 por decisión del dueño): tarjetas "ítems aprobados de total", "faltantes de materiales", **"avance de fabricación"** (% general) y **"entrega"** (fecha comprometida, días restantes y horas restantes estimadas solo con los datos cargados). Ver la sección 7b.
+6. **Trabajo por área** (mi decisión): lista de ítems liberados filtrada por melamina o metal, con las piezas y accesorios de esa área y sus cantidades totales. Es lo que Adolfo y Osmary usan para confirmar la asignación. **Planta marca aquí el avance** (ver 7b).
 7. **Checklist de norma:** edición simple, por nivel, para Diseño.
 8. **Listado de piezas a cortar** (decisión de diseño, 2026-11-30): por proyecto, material y color, con la cantidad ya multiplicada por la de cada ítem y agrupando piezas iguales. Se descarga en CSV. Reproduce el listado que Planta llena a mano (cantidad, largo, ancho, veta, cantos, ranuras). Adolfo teclea hoy las piezas en SketchCut PRO (confirmado), así que el CSV le sirve de lista de referencia. Solo se ajusta a una plantilla de importación de SketchCut si él lo pide. El formato en papel que Planta usa no es de Estilo Oficina: se reproduce su contenido, no su diseño.
 
@@ -217,11 +217,20 @@ El piloto trabaja con **un proyecto real y unos 5 modelos** de los que más se r
 4. Una observación hecha por Diseño queda registrada, se corrige el archivo y se vuelve a revisar sin perder el historial.
 5. El tiempo de revisión por ítem, medido en este proyecto, es menor que el tiempo habitual. **Hoy no hay medición de referencia; hay que tomarla antes de empezar.**
 
+## 7b. Avance de fabricación, imágenes y entrega (decidido por el dueño, 2026-12-01)
+
+El dueño pidió ver, para un proyecto en fabricación: qué muebles lo componen y en qué cantidad, qué se hace en melamina y qué en metal, cuánto falta, **si hay materiales y accesorios para fabricarlo** y el avance general y por ítem. Se adelanta al piloto en versión simple:
+
+- **Avance simple por ítem y área.** Cada ítem aprobado o liberado tiene un estado por cada área que interviene (melamina, metal y, si lleva piezas de terceros, terceros): **Pendiente, En proceso, Terminado** (en terceros: Pendiente, En proceso = pedido hecho, Terminado = recibido). Planta y Coordinación lo marcan. El avance del ítem es el promedio de sus áreas (Pendiente 0, En proceso 0,5, Terminado 1). El avance general del proyecto es el promedio de los ítems **ponderado por cantidad**, porque aún no hay tiempos medidos. Un ítem por revisar u observado no cuenta y se avisa. Las etapas detalladas (corte, armado, pintura…) quedan para la fase 2.
+- **Qué falta por ítem.** Para cada ítem, los materiales y accesorios que necesita con su faltante contra el stock ("Sin dato" si no hay registro, "Desactualizado" si pasó la vigencia). Los accesorios salen del mismo stock por material y color.
+- **Entrega y tiempo.** El proyecto guarda una **fecha de entrega comprometida** (manual). Planta puede cargar **horas estimadas** por ítem y área cuando las tenga. La plataforma suma solo lo que tiene dato, muestra "Sin estimar" para el resto, y nunca presenta una cifra como exacta. No hay cálculo por capacidad (fase 2).
+- **Imágenes.** Cada **modelo** tiene una foto referencial (la sube Diseño). Cada **material o accesorio** tiene su foto (la sube Almacén). Se muestran en la ficha del ítem, en el trabajo por área y en la lista de faltantes. Además, se pueden subir **planos o documentos en PDF o imagen** a la versión del modelo y al ítem (ya previsto en la sección de archivos).
+
 ## 11. Fase 2 y posteriores
 
 Orden sugerido, a decidir con lo que enseñe el piloto:
-1. Tablero de planta por estación, con avance actualizado desde celular o tablet.
-2. Tiempos estándar medidos y fecha de entrega por capacidad.
+1. Tablero de planta con etapas detalladas por estación, actualizado desde celular o tablet (el avance simple por área ya está en el piloto).
+2. Tiempos estándar medidos y fecha de entrega calculada por capacidad (la fecha manual y las horas opcionales ya están en el piloto).
 3. Stock en vivo con descuento automático.
 4. Lectura de planos con IA (Gemini u otro) para **pre-llenar** el despiece, siempre con confirmación humana.
 5. Notificaciones automáticas por WhatsApp Business.
