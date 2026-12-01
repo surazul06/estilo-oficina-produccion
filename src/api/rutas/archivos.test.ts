@@ -59,7 +59,7 @@ test("almacenamiento local: se sube un archivo, se lee igual y su URL de lectura
   const app = crearApp(await depsDePrueba({ almacen: almacenLocal(dir) }));
   const { id, url } = (await (await app.request("/api/archivos/subida", json("diseno", subida("plano.pdf", "application/pdf", 5)))).json()) as { id: string; url: string };
   const bytes = new Uint8Array([37, 80, 68, 70, 45]);
-  const put = await app.request(url, { method: "PUT", headers: { "x-rol": "diseno", "content-type": "application/pdf" }, body: new Blob([bytes]) });
+  const put = await app.request(url, { method: "PUT", headers: { "x-rol": "diseno", "content-type": "application/pdf" }, body: bytes as unknown as BodyInit });
   expect(put.status).toBe(200);
   const lectura = (await (await app.request(`/api/archivos/${id}/url`, { headers: { "x-rol": "planta" } })).json()) as { url: string };
   const leido = await app.request(lectura.url, { headers: { "x-rol": "planta" } });
@@ -84,7 +84,7 @@ async function subidaLocal() {
   const dir = await mkdtemp(join(tmpdir(), "archivos-"));
   const app = crearApp(await depsDePrueba({ almacen: almacenLocal(dir) }));
   const { url } = (await (await app.request("/api/archivos/subida", json("diseno", subida("plano.pdf", "application/pdf", 5)))).json()) as { url: string };
-  const subir = (bytes: Uint8Array) => app.request(url, { method: "PUT", headers: { "x-rol": "diseno", "content-type": "application/pdf" }, body: new Blob([bytes]) });
+  const subir = (bytes: Uint8Array) => app.request(url, { method: "PUT", headers: { "x-rol": "diseno", "content-type": "application/pdf" }, body: bytes as unknown as BodyInit });
   return { subir };
 }
 
