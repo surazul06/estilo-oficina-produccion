@@ -1,0 +1,10 @@
+{
+  "name": "Estilo Oficina - Producción",
+  "short_name": "Estilo Oficina",
+  "lang": "es",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fafaf9",
+  "theme_color": "#b45309",
+  "icons": [{ "src": "/icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

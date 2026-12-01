@@ -1,0 +1,86 @@
+import { test, expect } from "bun:test";
+import { fireEvent, waitFor } from "@testing-library/react";
+import { entornoWeb, montar, respuesta, screen, usarDom } from "./prueba";
+
+usarDom();
+
+test("sin sesión, abrir /proyectos/p1 muestra la entrada y recuerda el destino", async () => {
+  await entornoWeb(null);
+  montar("/proyectos/p1");
+  await screen.findByRole("button", { name: "Entrar" });
+  expect(sessionStorage.getItem("destino")).toBe("/proyectos/p1");
+});
+
+test("el menú de ventas no muestra Materiales ni Checklists", async () => {
+  await entornoWeb("ventas");
+  montar("/proyectos");
+  await screen.findByRole("link", { name: "Proyectos" });
+  expect(screen.queryByRole("link", { name: "Materiales" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Checklists" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Modelos" })).toBeTruthy();
+});
+
+test("el menú de diseño muestra Materiales y Checklists", async () => {
+  await entornoWeb("diseno");
+  montar("/proyectos");
+  await screen.findByRole("link", { name: "Materiales" });
+  expect(screen.getByRole("link", { name: "Checklists" })).toBeTruthy();
+});
+
+test("el menú muestra el rol de quien tiene la sesión", async () => {
+  await entornoWeb("almacen");
+  montar("/proyectos");
+  await screen.findByText("Almacén");
+});
+
+function conLogin(correcta: boolean) {
+  let dentro = false;
+  globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    const u = String(url);
+    if (u === "/api/yo") return dentro ? respuesta({ id: "u1", rol: "diseno" }) : respuesta({ error: "Inicia sesión" }, 401);
+    if (u === "/api/auth/sign-in/email") {
+      if (!correcta) return respuesta({ message: "Invalid email or password" }, 401);
+      expect(JSON.parse(String(init?.body))).toEqual({ email: "bruno@x.pe", password: "clave-larga-123" });
+      dentro = true;
+      return respuesta({});
+    }
+    if (u === "/api/auth/sign-out") { dentro = false; return respuesta({}); }
+    return respuesta([]);
+  }) as typeof fetch;
+}
+
+test("entrar con correo y contraseña lleva al destino recordado", async () => {
+  conLogin(true);
+  montar("/materiales");
+  fireEvent.change(await screen.findByLabelText("Correo"), { target: { value: "bruno@x.pe" } });
+  fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: "clave-larga-123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+  await screen.findByRole("heading", { name: "Materiales" });
+  expect(sessionStorage.getItem("destino")).toBeNull();
+});
+
+test("una contraseña equivocada muestra el mensaje y no entra", async () => {
+  conLogin(false);
+  montar("/proyectos");
+  fireEvent.change(await screen.findByLabelText("Correo"), { target: { value: "bruno@x.pe" } });
+  fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: "mala" } });
+  fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+  await screen.findByText("Correo o contraseña incorrectos");
+  expect(screen.queryByRole("link", { name: "Proyectos" })).toBeNull();
+});
+
+test("salir vuelve a la pantalla de entrada", async () => {
+  conLogin(true);
+  montar("/proyectos");
+  fireEvent.change(await screen.findByLabelText("Correo"), { target: { value: "bruno@x.pe" } });
+  fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: "clave-larga-123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Salir" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Entrar" })).toBeTruthy());
+});
+
+test("una ruta que no existe muestra un aviso en español", async () => {
+  await entornoWeb("ventas");
+  montar("/no-existe");
+  await screen.findByText("Esta página no existe");
+});

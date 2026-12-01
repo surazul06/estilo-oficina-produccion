@@ -1,0 +1,48 @@
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Layout } from "./Layout";
+import { SesionProvider, useSesion } from "./sesion";
+import { Checklists } from "./pages/Checklists";
+import { Item } from "./pages/Item";
+import { Login } from "./pages/Login";
+import { Materiales } from "./pages/Materiales";
+import { Modelo } from "./pages/Modelo";
+import { Modelos } from "./pages/Modelos";
+import { Proyecto } from "./pages/Proyecto";
+import { Proyectos } from "./pages/Proyectos";
+import { Requerimiento } from "./pages/Requerimiento";
+import { TrabajoArea } from "./pages/TrabajoArea";
+
+function Protegida() {
+  const { usuario, cargando } = useSesion();
+  const lugar = useLocation();
+  if (cargando) return <p className="p-6 text-stone-600">Cargando…</p>;
+  if (!usuario) {
+    // Se recuerda a dónde iba para volver ahí después de entrar (también con un enlace de WhatsApp).
+    sessionStorage.setItem("destino", lugar.pathname + lugar.search);
+    return <Navigate to="/entrar" replace />;
+  }
+  return <Layout />;
+}
+
+export function App() {
+  return (
+    <SesionProvider>
+      <Routes>
+        <Route path="/entrar" element={<Login />} />
+        <Route element={<Protegida />}>
+          <Route path="/" element={<Navigate to="/proyectos" replace />} />
+          <Route path="/proyectos" element={<Proyectos />} />
+          <Route path="/proyectos/:id" element={<Proyecto />} />
+          <Route path="/proyectos/:id/items/:itemId" element={<Item />} />
+          <Route path="/proyectos/:id/requerimiento" element={<Requerimiento />} />
+          <Route path="/proyectos/:id/trabajo" element={<TrabajoArea />} />
+          <Route path="/modelos" element={<Modelos />} />
+          <Route path="/modelos/:id" element={<Modelo />} />
+          <Route path="/materiales" element={<Materiales />} />
+          <Route path="/checklists" element={<Checklists />} />
+          <Route path="*" element={<p className="text-stone-700">Esta página no existe</p>} />
+        </Route>
+      </Routes>
+    </SesionProvider>
+  );
+}

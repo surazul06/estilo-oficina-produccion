@@ -4,18 +4,35 @@
   "type": "module",
   "scripts": {
     "dev": "bun --hot src/dev.ts",
-    "test": "bun test"
+    "test": "bun test",
+    "web": "vite",
+    "build": "vite build"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
     "better-auth": "^1.7.29",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-router-dom": "6.28.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "4",
+    "@testing-library/dom": "10",
+    "@testing-library/react": "16",
+    "@testing-library/user-event": "14",
+    "@types/jsdom": "^30.0.0",
+    "@types/react": "18",
+    "@types/react-dom": "18",
+    "@vitejs/plugin-react": "4",
     "bun-types": "^1.4.5",
     "drizzle-kit": "^0.31.11",
-    "typescript": "^7.0.2"
+    "global-jsdom": "^31.0.0",
+    "jsdom": "^31.0.1",
+    "tailwindcss": "4",
+    "typescript": "^7.0.2",
+    "vite": "6"
   }
 }
