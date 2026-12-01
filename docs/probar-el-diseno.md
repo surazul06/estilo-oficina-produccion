@@ -1,33 +1,36 @@
 # Probar el diseño en tu computadora
 
-Necesitas Bun instalado. Los comandos se escriben en la Terminal, dentro de la carpeta del proyecto.
+Necesitas Bun instalado. Los comandos se escriben en la Terminal, **dentro de la carpeta del proyecto**.
 
 ```bash
-git pull
+cd ~/estilo-oficina-produccion
 ```
 
 ```bash
-bun install
+git pull && bun install
 ```
 
 ```bash
 bun run demo
 ```
 
-Crea `demo.db` con un usuario por rol (clave `demo1234`) y la OP Z0100-164 cargada. Un ítem ya tiene avance, stock y fecha de entrega para ver las pantallas con datos.
+Un solo comando: rehace la base `demo.db` (un usuario por rol y la OP Z0100-164 cargada), elige puertos libres y levanta todo. Al terminar imprime una línea como:
 
-En una terminal:
-
-```bash
-bun run dev:demo
+```text
+Demo lista: abre  http://localhost:43121
 ```
 
-En otra terminal:
+Abre **esa** dirección (el número cambia cada vez) y entra con la clave `demo1234`:
 
-```bash
-bun run web:demo
-```
+| Rol | Correo |
+|---|---|
+| Ventas | ventas@demo.pe |
+| Diseño | diseno@demo.pe |
+| Coordinación | coordinacion@demo.pe |
+| Planta | planta@demo.pe |
+| Almacén | almacen@demo.pe |
+| Gerencia | gerencia@demo.pe |
 
-Abre http://localhost:5173 y entra con `diseno@demo.pe`, `planta@demo.pe`, `almacen@demo.pe`, `coordinacion@demo.pe`, `ventas@demo.pe` o `gerencia@demo.pe`. Cada rol ve y puede hacer cosas distintas: pruébalos.
+Un ítem de la OP ya está aprobado, con avance, stock y fecha de entrega para ver las pantallas con datos. Cada rol ve y puede hacer cosas distintas: pruébalos.
 
-La demo usa el puerto 3100 para la API (no choca con otras apps en el 3000). `bun run demo` borra y rehace `demo.db` cada vez; no toca ninguna otra base ni se conecta a internet.
+Para apagar todo: `Ctrl + C` en esa terminal. Cada `bun run demo` borra y rehace `demo.db` (no toca ninguna otra base y no se conecta a internet), así que primero apaga el anterior.

@@ -1,12 +1,13 @@
-// Uso: bun run demo   →   crea demo.db (se borra y se rehace) con un usuario por rol y la OP Z0100-164 cargada.
-// Después: bun run dev:demo   y en otra terminal   bun run web:demo   → http://localhost:5173
+// Uso: bun run demo   →   rehace demo.db (un usuario por rol y la OP Z0100-164 cargada) y deja TODO andando
+// en una sola terminal: la API y la pantalla, en puertos libres. Se apaga con Ctrl + C.
 // Solo para probar el diseño y el flujo en tu computadora: se niega a escribir en una base remota.
 import { rmSync } from "node:fs";
 import { crearApp } from "../src/api/app";
-import { crearUsuarioInvitado } from "../src/api/auth";
-import { almacenFalso } from "../src/api/archivos";
+import { crearAuth, crearUsuarioInvitado, resolverUsuarioDeAuth } from "../src/api/auth";
+import { almacenFalso, almacenLocal } from "../src/api/archivos";
 import { SECRETO_DESARROLLO } from "../src/api/secreto-dev";
 import { crearDb, migrarDb } from "../src/db/cliente";
+import { usuario } from "../src/db/schema";
 import { ROLES, type Rol } from "../src/domain/tipos";
 import { cargarPilotoOp164 } from "../src/semillas/piloto-op164";
 
@@ -24,12 +25,18 @@ for (const rol of ROLES) {
   await crearUsuarioInvitado(db, { nombre: `Demo ${NOMBRES[rol]}`, correo: `${rol}@demo.pe`, clave: CLAVE, rol }, { secret: SECRETO_DESARROLLO, baseURL: "http://localhost:3000" });
 }
 
+// Para preparar los datos se actúa como los usuarios reales de cada rol (las claves foráneas lo exigen).
+const idsPorRol = new Map((await db.select().from(usuario)).map((u) => [u.rol, u.id]));
 const app = crearApp({
   db, almacen: almacenFalso(), config: { liberacionActiva: false, diasStockVigente: 30 },
-  resolverUsuario: async (c) => { const rol = c.req.header("x-rol") as Rol | undefined; return rol ? { id: "demo", rol } : null; },
+  resolverUsuario: async (c) => { const rol = c.req.header("x-rol") as Rol | undefined; return rol && idsPorRol.has(rol) ? { id: idsPorRol.get(rol)!, rol } : null; },
 });
-const como = (rol: Rol, ruta: string, metodo = "GET", cuerpo?: unknown) =>
-  app.request(ruta, { method: metodo, headers: { "content-type": "application/json", "x-rol": rol }, body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo) });
+/** Llama a la API como un rol; si algo falla, la demo se detiene con el motivo en vez de quedar a medias. */
+async function como(rol: Rol, ruta: string, metodo = "GET", cuerpo?: unknown): Promise<Response> {
+  const r = await app.request(ruta, { method: metodo, headers: { "content-type": "application/json", "x-rol": rol }, body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo) });
+  if (!r.ok) throw new Error(`La demo no pudo preparar los datos: ${metodo} ${ruta} respondió ${r.status} ${await r.clone().text()}`);
+  return r;
+}
 const leer = async <T>(r: Response | Promise<Response>) => (await r).json() as Promise<T>;
 
 const { proyectoId } = await cargarPilotoOp164(app);
@@ -48,6 +55,33 @@ const melamina = materiales.find((m) => /melamina/i.test(m.nombre));
 if (melamina) await como("almacen", `/api/materiales/${melamina.id}/stock`, "PUT", { color: "Haya", cantidad: 3 });
 await como("coordinacion", `/api/proyectos/${proyectoId}`, "PATCH", { fechaDespacho: new Date(Date.now() + 14 * 86_400_000).toISOString() });
 
-console.log("\nDemo lista en demo.db. Entra con cualquiera de estos usuarios (clave: " + CLAVE + "):\n");
+// Puertos libres: se pide uno al sistema y se suelta, para no chocar con otras apps (3000, 5173…).
+const libre = () => { const p = Bun.serve({ port: 0, fetch: () => new Response() }); const n = p.port!; p.stop(true); return n; };
+const puertoApi = libre();
+const puertoWeb = libre();
+const origenWeb = `http://localhost:${puertoWeb}`;
+
+const auth = crearAuth(db, { secret: SECRETO_DESARROLLO, baseURL: `http://localhost:${puertoApi}`, origenesConfiables: [origenWeb] });
+const appReal = crearApp({
+  db, almacen: almacenLocal("datos/archivos"), autenticacion: auth, resolverUsuario: resolverUsuarioDeAuth(auth),
+  config: { liberacionActiva: false, diasStockVigente: 30 },
+});
+const api = Bun.serve({ port: puertoApi, fetch: appReal.fetch });
+
+const { createServer } = await import("vite");
+const vite = await createServer({
+  configFile: "vite.config.ts", logLevel: "error",
+  server: { port: puertoWeb, strictPort: true, proxy: { "/api": `http://localhost:${puertoApi}` } },
+});
+await vite.listen();
+
+console.log("\n=====================================================");
+console.log(`  Demo lista: abre  ${origenWeb}`);
+console.log("=====================================================");
+console.log(`\nEntra con cualquiera de estos usuarios (clave: ${CLAVE}):\n`);
 for (const rol of ROLES) console.log(`  ${NOMBRES[rol].padEnd(13)} ${rol}@demo.pe`);
-console.log("\nSiguiente: bun run dev:demo   (y en otra terminal)   bun run web:demo   → http://localhost:5173\n");
+console.log("\nPara apagar todo: Ctrl + C en esta terminal.\n");
+
+const apagar = async () => { api.stop(true); await vite.close(); process.exit(0); };
+process.on("SIGINT", apagar);
+process.on("SIGTERM", apagar);
