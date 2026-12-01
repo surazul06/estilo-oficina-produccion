@@ -1,5 +1,5 @@
 // Uso: bun run demo   →   crea demo.db (se borra y se rehace) con un usuario por rol y la OP Z0100-164 cargada.
-// Después: bun run dev:demo   y en otra terminal   bun run web   → http://localhost:5173
+// Después: bun run dev:demo   y en otra terminal   bun run web:demo   → http://localhost:5173
 // Solo para probar el diseño y el flujo en tu computadora: se niega a escribir en una base remota.
 import { rmSync } from "node:fs";
 import { crearApp } from "../src/api/app";
@@ -50,4 +50,4 @@ await como("coordinacion", `/api/proyectos/${proyectoId}`, "PATCH", { fechaDespa
 
 console.log("\nDemo lista en demo.db. Entra con cualquiera de estos usuarios (clave: " + CLAVE + "):\n");
 for (const rol of ROLES) console.log(`  ${NOMBRES[rol].padEnd(13)} ${rol}@demo.pe`);
-console.log("\nSiguiente: bun run dev:demo   (y en otra terminal)   bun run web   → http://localhost:5173\n");
+console.log("\nSiguiente: bun run dev:demo   (y en otra terminal)   bun run web:demo   → http://localhost:5173\n");

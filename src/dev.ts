@@ -1,4 +1,4 @@
-// Servidor de desarrollo: bun run dev  →  http://localhost:3000
+// Servidor de desarrollo: bun run dev  →  http://localhost:3000 (cambia el puerto con PORT)
 import { crearApp } from "./api/app";
 import { crearAuth, resolverUsuarioDeAuth } from "./api/auth";
 import { almacenLocal } from "./api/archivos";
@@ -20,6 +20,7 @@ const app = crearApp({
   config: { liberacionActiva: process.env.LIBERACION_ACTIVA === "true", diasStockVigente: Number(process.env.STOCK_VIGENTE_DIAS ?? 30) },
 });
 
-console.log(`API en http://localhost:3000 · base de datos: ${process.env.TURSO_DATABASE_URL ?? "file:local.db"}`);
+const puerto = Number(process.env.PORT ?? 3000);
+console.log(`API en http://localhost:${puerto} · base de datos: ${process.env.TURSO_DATABASE_URL ?? "file:local.db"}`);
 
-export default { port: 3000, fetch: app.fetch };
+export default { port: puerto, fetch: app.fetch };

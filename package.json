@@ -8,7 +8,8 @@
     "web": "vite",
     "build": "vite build",
     "demo": "bun scripts/demo.ts",
-    "dev:demo": "TURSO_DATABASE_URL=file:demo.db bun --hot src/dev.ts"
+    "dev:demo": "PORT=3100 BETTER_AUTH_URL=http://localhost:3100 TURSO_DATABASE_URL=file:demo.db bun --hot src/dev.ts",
+    "web:demo": "API_PORT=3100 vite"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
