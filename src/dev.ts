@@ -2,12 +2,13 @@
 import { crearApp } from "./api/app";
 import { crearAuth, resolverUsuarioDeAuth } from "./api/auth";
 import { almacenLocal } from "./api/archivos";
+import { SECRETO_DESARROLLO } from "./api/secreto-dev";
 import { crearDb, migrarDb } from "./db/cliente";
 
 const db = crearDb(process.env.TURSO_DATABASE_URL ?? "file:local.db", process.env.TURSO_AUTH_TOKEN);
 await migrarDb(db);
 const auth = crearAuth(db, {
-  secret: process.env.BETTER_AUTH_SECRET ?? "desarrollo-solo-local-cambia-esto-0123456789",
+  secret: process.env.BETTER_AUTH_SECRET ?? SECRETO_DESARROLLO,
   baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
   origenesConfiables: ["http://localhost:5173"], // Vite (bun run web)
 });
