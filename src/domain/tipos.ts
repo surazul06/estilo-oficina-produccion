@@ -5,6 +5,8 @@ export const CANTOS = ["delgado", "grueso"] as const;
 export const CLAVES_COLOR = ["melamina", "canto", "metal", "regaton", "asiento"] as const;
 
 export type Rol = (typeof ROLES)[number];
+/** Quien abre el enlace sin entrar es «visor»: ve todo, no cambia nada. */
+export type RolSesion = Rol | "visor";
 export type EstadoItem = (typeof ESTADOS_ITEM)[number];
 export type Area = (typeof AREAS)[number];
 export type Canto = (typeof CANTOS)[number] | null;

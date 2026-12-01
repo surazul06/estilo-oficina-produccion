@@ -31,7 +31,7 @@ export function crearApp(deps: Deps): Hono<{ Variables: VariablesApp }> {
   if (auth) app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
   // Desde aquí, todo conoce al usuario de la sesión.
-  app.use("/api/*", autenticar(deps.resolverUsuario));
+  app.use("/api/*", autenticar(deps.resolverUsuario, deps.config.accesoAbierto));
   app.get("/api/yo", requiereSesion, (c) => c.json(c.get("usuario")));
   app.route("/api/materiales", rutasMateriales(deps));
   app.route("/api/modelos", rutasModelos(deps));

@@ -1,4 +1,4 @@
-import type { Rol } from "./tipos";
+import type { Rol, RolSesion } from "./tipos";
 
 export type Accion =
   | "proyecto.crear" | "item.cargar" | "biblioteca.editar" | "checklist.editar"
@@ -18,4 +18,4 @@ const PERMITIDOS: Record<Accion, readonly Rol[]> = {
   "proyecto.fecha": ["ventas", "coordinacion", "gerencia"],
 };
 
-export const puede = (rol: Rol, accion: Accion): boolean => PERMITIDOS[accion].includes(rol);
+export const puede = (rol: RolSesion, accion: Accion): boolean => rol !== "visor" && PERMITIDOS[accion].includes(rol);

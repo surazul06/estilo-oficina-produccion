@@ -1,10 +1,10 @@
 import { ErrorDominio } from "./errores";
-import type { EstadoItem, Rol } from "./tipos";
+import type { EstadoItem, RolSesion } from "./tipos";
 
 interface Transicion {
   desde: EstadoItem[];
   hacia: EstadoItem;
-  roles: Rol[];
+  roles: RolSesion[];
   exigeMotivo: boolean;
   subeRevision: boolean;
 }
@@ -24,14 +24,14 @@ const TRANSICIONES: Transicion[] = [
 const buscar = (desde: EstadoItem, hacia: EstadoItem) =>
   TRANSICIONES.find((t) => t.hacia === hacia && t.desde.includes(desde));
 
-export function transicionPermitida(desde: EstadoItem, hacia: EstadoItem, rol: Rol): boolean {
+export function transicionPermitida(desde: EstadoItem, hacia: EstadoItem, rol: RolSesion): boolean {
   return buscar(desde, hacia)?.roles.includes(rol) ?? false;
 }
 
 export function aplicarTransicion(
   item: { estado: EstadoItem; revision: number },
   hacia: EstadoItem,
-  rol: Rol,
+  rol: RolSesion,
   motivo?: string,
 ): { estado: EstadoItem; revision: number } {
   const t = buscar(item.estado, hacia);

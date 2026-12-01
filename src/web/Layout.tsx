@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { puede } from "../domain/permisos";
 import type { Rol } from "../domain/tipos";
 import { Boton } from "./ui";
 import { useSesion } from "./sesion";
 
-export const ETIQUETA_ROL: Record<Rol, string> = {
-  ventas: "Ventas", diseno: "Diseño", coordinacion: "Coordinación", planta: "Planta", almacen: "Almacén", gerencia: "Gerencia",
+export const ETIQUETA_ROL: Record<Rol | "visor", string> = {
+  ventas: "Ventas", diseno: "Diseño", coordinacion: "Coordinación", planta: "Planta", almacen: "Almacén", gerencia: "Gerencia", visor: "Solo lectura",
 };
 
 const Icono = ({ children }: { children: ReactNode }) => (
@@ -20,7 +20,8 @@ const ICONOS = {
 };
 
 export function Layout() {
-  const { usuario, salir } = useSesion();
+  const { usuario, conSesion, salir } = useSesion();
+  const navegar = useNavigate();
   if (!usuario) return null;
   const enlaces = [
     { a: "/proyectos", texto: "Proyectos", icono: ICONOS.proyectos, ver: true },
@@ -47,7 +48,9 @@ export function Layout() {
           </nav>
           <div className="ml-auto flex items-center gap-3 py-2">
             <span className="rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-800">{ETIQUETA_ROL[usuario.rol]}</span>
-            <Boton variante="suave" onClick={() => void salir()}>Salir</Boton>
+            {conSesion
+              ? <Boton variante="suave" onClick={() => void salir()}>Salir</Boton>
+              : <Boton onClick={() => { sessionStorage.setItem("destino", window.location.pathname + window.location.search); navegar("/entrar"); }}>Entrar para editar</Boton>}
           </div>
         </div>
       </header>

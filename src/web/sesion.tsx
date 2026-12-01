@@ -1,10 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import type { Rol } from "../domain/tipos";
+import type { RolSesion } from "../domain/tipos";
 import { api, ErrorApi } from "./api";
 
-export interface Usuario { id: string; rol: Rol }
+export interface Usuario { id: string; rol: RolSesion }
 interface ContextoSesion {
   usuario: Usuario | null;
+  /** true si hay un usuario con nombre y clave; false para quien abrió el enlace sin entrar (visor). */
+  conSesion: boolean;
   cargando: boolean;
   entrar(correo: string, clave: string): Promise<void>;
   salir(): Promise<void>;
@@ -37,10 +39,10 @@ export function SesionProvider({ children }: { children: ReactNode }) {
 
   const salir = useCallback(async () => {
     await api("/api/auth/sign-out", { method: "POST", body: "{}" }).catch(() => undefined);
-    setUsuario(null);
-  }, []);
+    await leerSesion(); // con el acceso abierto, quien sale vuelve a ser visor; si no, queda sin sesión
+  }, [leerSesion]);
 
-  return <Contexto.Provider value={{ usuario, cargando, entrar, salir }}>{children}</Contexto.Provider>;
+  return <Contexto.Provider value={{ usuario, conSesion: usuario !== null && usuario.rol !== "visor", cargando, entrar, salir }}>{children}</Contexto.Provider>;
 }
 
 export function useSesion(): ContextoSesion {

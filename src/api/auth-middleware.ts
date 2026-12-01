@@ -4,8 +4,17 @@ import type { ResolverUsuario, VariablesApp } from "./tipos";
 
 type Mw = MiddlewareHandler<{ Variables: VariablesApp }>;
 
-export const autenticar = (resolver: ResolverUsuario): Mw => async (c, next) => {
-  c.set("usuario", await resolver(c));
+const LECTURA = ["GET", "HEAD", "OPTIONS"];
+
+export const autenticar = (resolver: ResolverUsuario, accesoAbierto = false): Mw => async (c, next) => {
+  const u = await resolver(c);
+  if (!u && accesoAbierto) {
+    // Sin sesión y con acceso abierto: solo lectura. Cualquier cambio exige entrar con usuario.
+    if (!LECTURA.includes(c.req.method)) return c.json({ error: "Entra con tu usuario para hacer cambios" }, 401);
+    c.set("usuario", { id: "visor", rol: "visor" });
+  } else {
+    c.set("usuario", u);
+  }
   await next();
 };
 

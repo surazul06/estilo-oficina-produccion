@@ -4,13 +4,13 @@ import { Boton, Campo, Mensaje, Tarjeta } from "../ui";
 import { useSesion } from "../sesion";
 
 export function Login() {
-  const { usuario, entrar } = useSesion();
+  const { usuario, conSesion, entrar } = useSesion();
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [verClave, setVerClave] = useState(false);
 
-  const destino = usuario ? sessionStorage.getItem("destino") ?? "/proyectos" : null;
-  useEffect(() => { if (usuario) sessionStorage.removeItem("destino"); }, [usuario]);
+  const destino = conSesion ? sessionStorage.getItem("destino") ?? "/proyectos" : null;
+  useEffect(() => { if (conSesion) sessionStorage.removeItem("destino"); }, [conSesion]);
   if (destino) return <Navigate to={destino} replace />;
 
   async function enviar(e: FormEvent) {

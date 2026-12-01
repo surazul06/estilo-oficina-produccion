@@ -20,8 +20,8 @@ export const respuesta = (cuerpo: unknown, estado = 200) =>
   new Response(JSON.stringify(cuerpo), { status: estado, headers: { "content-type": "application/json" } });
 
 /** La pantalla habla con la API real en memoria: sin red y sin simular respuestas. `rol` hace de sesión. */
-export async function entornoWeb(rol: Rol | null) {
-  const deps = await depsDePrueba();
+export async function entornoWeb(rol: Rol | null, config: { accesoAbierto?: boolean } = {}) {
+  const deps = await depsDePrueba({ config: { liberacionActiva: false, diasStockVigente: 30, ...config } });
   const app = crearApp(deps);
   globalThis.fetch = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
     // El almacén falso de las pruebas: la subida directa del archivo "funciona" sin red.

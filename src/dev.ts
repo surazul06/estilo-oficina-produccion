@@ -17,7 +17,7 @@ const app = crearApp({
   almacen: almacenLocal("datos/archivos"),
   autenticacion: auth,
   resolverUsuario: resolverUsuarioDeAuth(auth),
-  config: { liberacionActiva: process.env.LIBERACION_ACTIVA === "true", diasStockVigente: Number(process.env.STOCK_VIGENTE_DIAS ?? 30) },
+  config: { liberacionActiva: process.env.LIBERACION_ACTIVA === "true", diasStockVigente: Number(process.env.STOCK_VIGENTE_DIAS ?? 30), accesoAbierto: process.env.ACCESO_ABIERTO !== "false" },
 });
 
 const puerto = Number(process.env.PORT ?? 3000);
