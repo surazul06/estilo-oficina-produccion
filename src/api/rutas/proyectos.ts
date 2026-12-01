@@ -1,7 +1,7 @@
 import { Hono } from "hono";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { itemProyecto, proyecto, versionModelo } from "../../db/schema";
+import { archivo, itemProyecto, proyecto, versionModelo } from "../../db/schema";
 import { ErrorDominio } from "../../domain/errores";
 import { CLAVES_COLOR } from "../../domain/tipos";
 import { guardia, requiereSesion } from "../auth-middleware";
@@ -27,6 +27,11 @@ const ItemBase = z.object({
   paginaFuente: z.number().int().positive().nullish(),
 });
 export const ItemNuevo = ItemBase;
+const ImportarProyecto = z.object({
+  proyecto: ProyectoNuevo,
+  items: z.array(ItemBase).min(1).max(300),
+  archivoFuenteId: z.string().min(1).nullish(),
+});
 export const ItemCambio = ItemBase.partial();
 
 export async function verificarVersion(db: Db, versionModeloId: string | null | undefined): Promise<void> {
@@ -44,6 +49,31 @@ export function rutasProyectos({ db }: Deps) {
   });
 
   r.get("/", requiereSesion, async (c) => c.json(await db.select().from(proyecto)));
+
+  // Crea el proyecto y todos sus ítems de una vez (por ejemplo, leídos de una Orden de Pedido). Todo o nada.
+  r.post("/importar", guardia("proyecto.crear"), async (c) => {
+    const { proyecto: datos, items, archivoFuenteId } = await leerCuerpo(c, ImportarProyecto);
+    if (datos.codigoOp) {
+      const [igual] = await db.select({ id: proyecto.id }).from(proyecto).where(eq(proyecto.codigoOp, datos.codigoOp));
+      if (igual) throw new ErrorDominio(`Ya existe un proyecto con la OP ${datos.codigoOp}`, "conflicto");
+    }
+    const versiones = [...new Set(items.map((i) => i.versionModeloId).filter((v): v is string => !!v))];
+    if (versiones.length > 0) {
+      const existen = await db.select({ id: versionModelo.id }).from(versionModelo).where(inArray(versionModelo.id, versiones));
+      const faltan = versiones.filter((v) => !existen.some((e) => e.id === v));
+      if (faltan.length > 0) throw new ErrorDominio("Una de las versiones de modelo no existe");
+    }
+    if (archivoFuenteId) {
+      const [a] = await db.select({ id: archivo.id }).from(archivo).where(eq(archivo.id, archivoFuenteId));
+      if (!a) throw new ErrorDominio("El archivo de la OP no existe: súbelo primero");
+    }
+    const proyectoId = crypto.randomUUID();
+    await db.batch([
+      db.insert(proyecto).values({ ...datos, id: proyectoId }),
+      db.insert(itemProyecto).values(items.map((i) => ({ ...i, colores: i.colores ?? {}, proyectoId, archivoFuenteId: i.archivoFuenteId ?? archivoFuenteId ?? null }))),
+    ]);
+    return c.json({ proyectoId, items: items.length }, 201);
+  });
 
   // Fecha de entrega comprometida: se escribe a mano; no hay cálculo por capacidad en el piloto.
   r.patch("/:id", guardia("proyecto.fecha"), async (c) => {

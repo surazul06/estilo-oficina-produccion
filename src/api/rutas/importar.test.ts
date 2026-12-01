@@ -1,0 +1,89 @@
+import { test, expect } from "bun:test";
+import { eq } from "drizzle-orm";
+import { crearApp } from "../app";
+import { depsDePrueba, json } from "../prueba";
+import { archivo, itemProyecto, modelo, proyecto, versionModelo } from "../../db/schema";
+
+async function entorno() {
+  const deps = await depsDePrueba({ config: { liberacionActiva: false, diasStockVigente: 30, accesoAbierto: true } });
+  const [m] = await deps.db.insert(modelo).values({ codigo: "ESC-DOC", nombre: "Escritorio docente", categoria: "escritorio" }).returning();
+  const [v] = await deps.db.insert(versionModelo).values({ modeloId: m!.id, numero: 1, estado: "validada" }).returning();
+  const [a] = await deps.db.insert(archivo).values({ tipo: "application/pdf", clave: "op.pdf", nombreOriginal: "OP.pdf", tamanoBytes: 10 }).returning();
+  return { deps, app: crearApp(deps), versionId: v!.id, archivoId: a!.id };
+}
+const OP = (extra: object = {}) => ({
+  proyecto: { nombre: "CETPRO Guadalupe", cliente: "Consorcio Ejecutor A8", codigoOp: "Z0100-164", fechaDespacho: "2026-12-02", normaAplicable: "minedu_ebr" },
+  items: [
+    { descripcion: "Escritorio para docentes", cantidad: 11, colores: { melamina: "Haya", canto: "Negro" } },
+    { descripcion: "Anaquel metálico", cantidad: 6, colores: { metal: "RAL negro texturado" } },
+  ],
+  ...extra,
+});
+
+test("importar crea el proyecto con todos sus ítems por revisar, con cantidades y colores", async () => {
+  const { deps, app } = await entorno();
+  const r = await app.request("/api/proyectos/importar", json("ventas", OP()));
+  expect(r.status).toBe(201);
+  const { proyectoId, items } = (await r.json()) as { proyectoId: string; items: number };
+  expect(items).toBe(2);
+  const [p] = await deps.db.select().from(proyecto).where(eq(proyecto.id, proyectoId));
+  expect(p).toMatchObject({ nombre: "CETPRO Guadalupe", codigoOp: "Z0100-164", normaAplicable: "minedu_ebr" });
+  expect(p!.fechaDespacho!.toISOString().slice(0, 10)).toBe("2026-12-02");
+  const filas = await deps.db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, proyectoId));
+  expect(filas.map((i) => [i.descripcion, i.cantidad, i.estado]).sort()).toEqual([["Anaquel metálico", 6, "por_revisar"], ["Escritorio para docentes", 11, "por_revisar"]]);
+  expect(filas.find((i) => i.cantidad === 11)!.colores).toEqual({ melamina: "Haya", canto: "Negro" });
+});
+
+test("los ítems enlazan a la versión validada del modelo cuando se indica", async () => {
+  const { deps, app, versionId } = await entorno();
+  const cuerpo = OP();
+  cuerpo.items[0] = { ...cuerpo.items[0]!, versionModeloId: versionId } as never;
+  const { proyectoId } = (await (await app.request("/api/proyectos/importar", json("ventas", cuerpo))).json()) as { proyectoId: string };
+  const filas = await deps.db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, proyectoId));
+  expect(filas.find((i) => i.cantidad === 11)!.versionModeloId).toBe(versionId);
+  expect(filas.find((i) => i.cantidad === 6)!.versionModeloId).toBeNull();
+});
+
+test("el PDF de la OP queda como archivo fuente de todos los ítems", async () => {
+  const { deps, app, archivoId } = await entorno();
+  const { proyectoId } = (await (await app.request("/api/proyectos/importar", json("ventas", OP({ archivoFuenteId: archivoId })))).json()) as { proyectoId: string };
+  const filas = await deps.db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, proyectoId));
+  expect(filas.every((i) => i.archivoFuenteId === archivoId)).toBe(true);
+});
+
+test("importar dos veces la misma OP se rechaza (409) y no duplica nada", async () => {
+  const { deps, app } = await entorno();
+  expect((await app.request("/api/proyectos/importar", json("ventas", OP()))).status).toBe(201);
+  const r = await app.request("/api/proyectos/importar", json("ventas", OP()));
+  expect(r.status).toBe(409);
+  expect(((await r.json()) as { error: string }).error).toMatch(/Z0100-164/);
+  expect((await deps.db.select().from(proyecto)).length).toBe(1);
+  expect((await deps.db.select().from(itemProyecto)).length).toBe(2);
+});
+
+test("si algo falla (una versión que no existe) no se crea nada: ni el proyecto ni los ítems", async () => {
+  const { deps, app } = await entorno();
+  const cuerpo = OP();
+  cuerpo.items[1] = { ...cuerpo.items[1]!, versionModeloId: "no-existe" } as never;
+  expect((await app.request("/api/proyectos/importar", json("ventas", cuerpo))).status).toBe(400);
+  expect((await deps.db.select().from(proyecto)).length).toBe(0);
+  expect((await deps.db.select().from(itemProyecto)).length).toBe(0);
+});
+
+test("un archivo fuente que no existe se rechaza (400)", async () => {
+  const { app } = await entorno();
+  expect((await app.request("/api/proyectos/importar", json("ventas", OP({ archivoFuenteId: "no-existe" })))).status).toBe(400);
+});
+
+test("sin ítems, o con una cantidad inválida, se rechaza (400)", async () => {
+  const { app } = await entorno();
+  expect((await app.request("/api/proyectos/importar", json("ventas", OP({ items: [] })))).status).toBe(400);
+  expect((await app.request("/api/proyectos/importar", json("ventas", OP({ items: [{ descripcion: "X", cantidad: 0 }] })))).status).toBe(400);
+});
+
+test("solo Ventas, Diseño y Gerencia importan; Planta (403) y el visor sin entrar (401) no", async () => {
+  const { app } = await entorno();
+  expect((await app.request("/api/proyectos/importar", json("planta", OP()))).status).toBe(403);
+  expect((await app.request("/api/proyectos/importar", json(null, OP()))).status).toBe(401);
+  expect((await app.request("/api/proyectos/importar", json("diseno", OP({ proyecto: { ...OP().proyecto, codigoOp: "Z0100-999" } })))).status).toBe(201);
+});

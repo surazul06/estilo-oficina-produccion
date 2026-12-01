@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
+import { ImportarOP } from "../componentes/ImportarOP";
 import { ETIQUETA_NORMA, fechaCorta, produccionDe, textoDias, tonoEntrega } from "../formato";
 import { useSesion } from "../sesion";
 import { Boton, Campo, Celda, Fila, Mensaje, Selector, Tabla, Tarjeta } from "../ui";
@@ -52,6 +53,7 @@ function FilaProyecto({ p }: { p: ProyectoFila }) {
 
 export function Proyectos() {
   const { usuario } = useSesion();
+  const navegar = useNavigate();
   const { datos, error, cargando, recargar } = useCarga<ProyectoFila[]>("/api/proyectos");
   const [creando, setCreando] = useState(false);
   const [errorForm, setErrorForm] = useState<string | null>(null);
@@ -83,6 +85,10 @@ export function Proyectos() {
         <h1 className="text-2xl font-bold">Proyectos</h1>
         {editor && !creando && <Boton onClick={() => setCreando(true)}>Nuevo proyecto</Boton>}
       </div>
+
+      {editor && !creando && (
+        <Tarjeta><ImportarOP alCrear={(id) => navegar(`/proyectos/${id}`)} /></Tarjeta>
+      )}
 
       {creando && (
         <Tarjeta>

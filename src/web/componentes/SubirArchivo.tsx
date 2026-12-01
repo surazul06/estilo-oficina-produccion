@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent } from "react";
-import { api, ErrorApi } from "../api";
+import { subirArchivo } from "../subida";
 import { Mensaje } from "../ui";
 import { mensajeDe } from "../useApi";
 
@@ -34,20 +34,8 @@ export function SubirArchivo({ etiqueta, tipos, alSubir, id = `subir-${etiqueta.
 
     setEstado("subiendo");
     try {
-      const destino = await api<{ id: string; url: string; metodo: "PUT" | "POST" }>("/api/archivos/subida", {
-        method: "POST", body: JSON.stringify({ nombre: archivo.name, tipo: archivo.type, tamanoBytes: archivo.size }),
-      });
-      let res: Response;
-      try {
-        res = await fetch(destino.url, { method: destino.metodo, headers: { "content-type": archivo.type }, body: archivo });
-      } catch {
-        throw new ErrorApi(0, "No hay conexión con el servidor. Revisa tu conexión e inténtalo de nuevo");
-      }
-      if (!res.ok) {
-        const cuerpo = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new ErrorApi(res.status, cuerpo?.error ?? "No se pudo subir el archivo. Inténtalo de nuevo");
-      }
-      await alSubir(destino.id);
+      const id = await subirArchivo(archivo);
+      await alSubir(id);
       setEstado("listo");
     } catch (err) {
       setEstado("libre");

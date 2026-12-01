@@ -1,0 +1,139 @@
+import { test, expect } from "bun:test";
+import { fireEvent, waitFor, within } from "@testing-library/react";
+import { eq } from "drizzle-orm";
+import { opDePrueba } from "../../domain/op-fixtura";
+import { itemProyecto, modelo, proyecto, versionModelo } from "../../db/schema";
+import { usarLectorDePdf } from "../leer-pdf";
+import { entornoWeb, montar, screen, usarDom } from "../prueba";
+import type { Rol } from "../../domain/tipos";
+
+usarDom();
+
+const pdf = () => new File([new Uint8Array([37, 80, 68, 70, 45])], "OP_164.pdf", { type: "application/pdf" });
+
+async function pantalla(rol: Rol | null = "ventas", config = {}) {
+  const { deps } = await entornoWeb(rol, config);
+  const [m] = await deps.db.insert(modelo).values({ codigo: "ESC-DOC", nombre: "Escritorio para docente de melamina 120×60×80 con 2 cajones", categoria: "escritorio" }).returning();
+  const [v] = await deps.db.insert(versionModelo).values({ modeloId: m!.id, numero: 1, estado: "validada" }).returning();
+  usarLectorDePdf(async () => opDePrueba());
+  montar("/proyectos");
+  return { deps, versionId: v!.id };
+}
+const elegir = async () => fireEvent.change(await screen.findByLabelText("Importar Orden de Pedido (PDF)"), { target: { files: [pdf()] } });
+
+test("al elegir el PDF muestra lo que leyó para revisar antes de crear", async () => {
+  await pantalla();
+  await elegir();
+  await screen.findByRole("heading", { name: "Revisa lo que leí" });
+  expect((screen.getByLabelText("Nombre del proyecto") as HTMLInputElement).value).toBe("CETPRO GUADALUPE");
+  expect((screen.getByLabelText("Cliente") as HTMLInputElement).value).toBe("CONSORCIO EJECUTOR A8");
+  expect((screen.getByLabelText("Código de OP") as HTMLInputElement).value).toBe("Z0100-164");
+  expect((screen.getByLabelText("Fecha de entrega") as HTMLInputElement).value).toBe("2026-12-02");
+});
+
+test("lista cada ítem con su cantidad y colores", async () => {
+  await pantalla();
+  await elegir();
+  const tabla = within(await screen.findByRole("table"));
+  expect(tabla.getByText(/ESCRITORIO PARA DOCENTES/)).toBeTruthy();
+  expect(tabla.getByText("11")).toBeTruthy();
+  expect(tabla.getAllByText(/RAL negro texturado/).length).toBeGreaterThan(0);
+});
+
+test("empareja el ítem con el modelo de la biblioteca y lo deja preseleccionado", async () => {
+  const { versionId } = await pantalla();
+  await elegir();
+  const selector = (await screen.findByLabelText("Modelo del ítem 2")) as HTMLSelectElement;
+  expect(selector.value).toBe(versionId);
+  expect((screen.getByLabelText("Modelo del ítem 1") as HTMLSelectElement).value).toBe(""); // sin modelo parecido
+  expect(screen.getAllByText("Sin modelo: requerirá despiece").length).toBe(2); // los ítems 1 y 3 no tienen modelo parecido
+});
+
+test("muestra los avisos de la lectura, como la suma que no coincide con el total del documento", async () => {
+  await pantalla();
+  await elegir();
+  await screen.findByText(/La suma de las cantidades \(41\) no coincide con el total del documento \(217\)/);
+});
+
+test("al confirmar crea el proyecto con todos sus ítems, enlaza el modelo y abre el proyecto", async () => {
+  const { deps, versionId } = await pantalla();
+  await elegir();
+  fireEvent.click(await screen.findByRole("button", { name: "Crear proyecto con 3 ítems" }));
+  await screen.findByRole("heading", { name: "CETPRO GUADALUPE" });
+  const [p] = await deps.db.select().from(proyecto);
+  expect(p).toMatchObject({ codigoOp: "Z0100-164", normaAplicable: "minedu_ebr" });
+  const items = await deps.db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, p!.id));
+  expect(items.map((i) => i.cantidad).sort((a, b) => a - b)).toEqual([10, 11, 20]);
+  expect(items.find((i) => i.cantidad === 11)).toMatchObject({ versionModeloId: versionId, estado: "por_revisar" });
+  expect(items.find((i) => i.cantidad === 20)!.colores).toMatchObject({ melamina: "Haya" });
+  expect(items.every((i) => i.archivoFuenteId !== null)).toBe(true); // el PDF queda como fuente
+});
+
+test("se puede corregir un dato antes de crear (por ejemplo el nombre del proyecto y la norma)", async () => {
+  const { deps } = await pantalla();
+  await elegir();
+  fireEvent.change(await screen.findByLabelText("Nombre del proyecto"), { target: { value: "Aulas de innovación" } });
+  fireEvent.change(screen.getByLabelText("Norma aplicable"), { target: { value: "expediente" } });
+  fireEvent.click(screen.getByRole("button", { name: "Crear proyecto con 3 ítems" }));
+  await screen.findByRole("heading", { name: "Aulas de innovación" });
+  expect((await deps.db.select().from(proyecto))[0]!.normaAplicable).toBe("expediente");
+});
+
+test("se puede quitar el modelo sugerido de un ítem antes de crear", async () => {
+  const { deps } = await pantalla();
+  await elegir();
+  fireEvent.change(await screen.findByLabelText("Modelo del ítem 2"), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Crear proyecto con 3 ítems" }));
+  await screen.findByRole("heading", { name: "CETPRO GUADALUPE" });
+  expect((await deps.db.select().from(itemProyecto)).every((i) => i.versionModeloId === null)).toBe(true);
+});
+
+test("cancelar descarta la lectura y no crea nada", async () => {
+  const { deps } = await pantalla();
+  await elegir();
+  fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Revisa lo que leí" })).toBeNull());
+  expect((await deps.db.select().from(proyecto)).length).toBe(0);
+});
+
+test("importar dos veces la misma OP muestra el aviso y no duplica", async () => {
+  const { deps } = await pantalla();
+  await deps.db.insert(proyecto).values({ nombre: "Ya cargado", cliente: "X", codigoOp: "Z0100-164", normaAplicable: "expediente" });
+  await elegir();
+  fireEvent.click(await screen.findByRole("button", { name: "Crear proyecto con 3 ítems" }));
+  await screen.findByText(/Ya existe un proyecto con la OP Z0100-164/);
+  expect((await deps.db.select().from(proyecto)).length).toBe(1);
+});
+
+test("un PDF que no es una Orden de Pedido explica el problema en vez de quedar en blanco", async () => {
+  await pantalla();
+  usarLectorDePdf(async () => [{ texto: "Hola", x: 10, y: 10, ancho: 20, pagina: 1 }]);
+  await elegir();
+  await screen.findByText(/No encontré la tabla de ítems/);
+  expect(screen.queryByRole("heading", { name: "Revisa lo que leí" })).toBeNull();
+});
+
+test("un PDF dañado muestra un error claro", async () => {
+  await pantalla();
+  usarLectorDePdf(async () => { throw new Error("Invalid PDF structure"); });
+  await elegir();
+  await screen.findByText(/No pude leer ese PDF/);
+});
+
+test("un archivo que no es PDF se rechaza sin intentar leerlo", async () => {
+  await pantalla();
+  fireEvent.change(await screen.findByLabelText("Importar Orden de Pedido (PDF)"), { target: { files: [new File(["x"], "foto.png", { type: "image/png" })] } });
+  await screen.findByText("Elige un archivo PDF");
+});
+
+test("Planta no ve la opción de importar", async () => {
+  await pantalla("planta");
+  await screen.findByRole("heading", { name: "Proyectos" });
+  expect(screen.queryByLabelText("Importar Orden de Pedido (PDF)")).toBeNull();
+});
+
+test("quien abrió el enlace sin entrar (solo lectura) no ve la opción de importar", async () => {
+  await pantalla(null, { accesoAbierto: true });
+  await screen.findByText("Solo lectura");
+  expect(screen.queryByLabelText("Importar Orden de Pedido (PDF)")).toBeNull();
+});
