@@ -84,3 +84,32 @@ test("una ruta que no existe muestra un aviso en español", async () => {
   montar("/no-existe");
   await screen.findByText("Esta página no existe");
 });
+
+function loginRechazado(estado: number) {
+  globalThis.fetch = (async (url: RequestInfo | URL) => {
+    const u = String(url);
+    if (u === "/api/yo") return respuesta({ error: "Inicia sesión" }, 401);
+    if (u === "/api/auth/sign-in/email") return respuesta({ message: "Invalid origin", code: "INVALID_ORIGIN" }, estado);
+    return respuesta([]);
+  }) as unknown as typeof fetch;
+}
+async function intentarEntrar() {
+  montar("/proyectos");
+  fireEvent.change(await screen.findByLabelText("Correo"), { target: { value: "diseno@demo.pe" } });
+  fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: "demo-12345" } });
+  fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+}
+
+test("si el servidor rechaza el origen (403) no se acusa a la contraseña", async () => {
+  loginRechazado(403);
+  await intentarEntrar();
+  await screen.findByText(/no acepta el inicio de sesión desde esta dirección/);
+  expect(screen.queryByText("Correo o contraseña incorrectos")).toBeNull();
+});
+
+test("si el servidor falla (500) se dice que es un problema del servidor, no de la contraseña", async () => {
+  loginRechazado(500);
+  await intentarEntrar();
+  await screen.findByText(/servidor/i);
+  expect(screen.queryByText("Correo o contraseña incorrectos")).toBeNull();
+});

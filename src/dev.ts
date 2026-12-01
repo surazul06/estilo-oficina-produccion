@@ -20,4 +20,6 @@ const app = crearApp({
   config: { liberacionActiva: process.env.LIBERACION_ACTIVA === "true", diasStockVigente: Number(process.env.STOCK_VIGENTE_DIAS ?? 30) },
 });
 
+console.log(`API en http://localhost:3000 · base de datos: ${process.env.TURSO_DATABASE_URL ?? "file:local.db"}`);
+
 export default { port: 3000, fetch: app.fetch };

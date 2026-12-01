@@ -25,7 +25,11 @@ export function SesionProvider({ children }: { children: ReactNode }) {
     try {
       await api("/api/auth/sign-in/email", { method: "POST", body: JSON.stringify({ email: correo, password: clave }) });
     } catch (e) {
-      if (e instanceof ErrorApi && e.status >= 400 && e.status < 500) throw new Error("Correo o contraseña incorrectos");
+      if (e instanceof ErrorApi) {
+        if (e.status === 401 || e.status === 400 || e.status === 422) throw new Error("Correo o contraseña incorrectos");
+        // 403 aquí es el servidor rechazando el origen del navegador: la clave no tiene la culpa.
+        if (e.status === 403) throw new Error("El servidor no acepta el inicio de sesión desde esta dirección. Abre la página como http://localhost:5173");
+      }
       throw e;
     }
     await leerSesion();
