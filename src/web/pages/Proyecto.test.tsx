@@ -77,7 +77,7 @@ test("Coordinación cambia la fecha de entrega; Planta no ve el campo", async ()
   montar(`/proyectos/${proyectoId}`);
   fireEvent.change(await screen.findByLabelText("Fecha de entrega"), { target: { value: "2027-02-10" } });
   fireEvent.click(screen.getByRole("button", { name: "Guardar fecha" }));
-  await screen.findByText(/10 feb 2027/);
+  await waitFor(() => expect(screen.getAllByText(/10 feb 2027/).length).toBeGreaterThanOrEqual(1));
 });
 
 test("Planta no puede cambiar la fecha de entrega", async () => {

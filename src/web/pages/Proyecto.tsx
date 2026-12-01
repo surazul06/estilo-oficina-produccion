@@ -4,9 +4,9 @@ import { puede } from "../../domain/permisos";
 import { CLAVES_COLOR } from "../../domain/tipos";
 import { api } from "../api";
 import { SubirArchivo } from "../componentes/SubirArchivo";
-import { aInputFecha, ETIQUETA_ESTADO_ITEM, ETIQUETA_NORMA, fechaCorta } from "../formato";
+import { aInputFecha, ETIQUETA_ESTADO_ITEM, ETIQUETA_NORMA, fechaCorta, produccionDe, textoDias, TONO_ESTADO_ITEM, tonoEntrega } from "../formato";
 import { useSesion } from "../sesion";
-import { Boton, Campo, Celda, Etiqueta, Fila, Mensaje, Selector, Tabla, Tarjeta } from "../ui";
+import { Boton, Campo, Celda, Dato, EstadoGrande, Fila, Mensaje, Selector, Tabla, Tarjeta, Ubicacion, type Tono } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
 import type { ProyectoFila } from "./Proyectos";
 
@@ -36,31 +36,30 @@ const APROBADOS = ["aprobado_tecnico", "liberado"];
 export function Barra({ valor }: { valor: number }) {
   return (
     <span className="flex items-center gap-2">
-      <span className="h-2 w-20 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700" role="presentation"><span className="block h-full bg-emerald-600" style={{ width: `${valor}%` }} /></span>
-      <span className="whitespace-nowrap">{valor} %</span>
+      <span className="h-2 w-24 overflow-hidden rounded-full bg-gray-200" role="presentation"><span className="block h-full rounded-full bg-emerald-600" style={{ width: `${valor}%` }} /></span>
+      <span className="whitespace-nowrap font-medium">{valor} %</span>
     </span>
   );
 }
 
-function Indicador({ titulo, valor, detalle }: { titulo: string; valor: ReactNode; detalle?: ReactNode }) {
+function Indicador({ titulo, valor, detalle, tono }: { titulo: string; valor: ReactNode; detalle?: ReactNode; tono?: Tono }) {
+  const barra = tono ? { ok: "border-t-emerald-600", aviso: "border-t-amber-400", error: "border-t-red-600", neutro: "border-t-gray-300", info: "border-t-blue-500" }[tono] : "border-t-gray-200";
   return (
-    <Tarjeta>
-      <p className="text-sm text-stone-600 dark:text-stone-400">{titulo}</p>
-      <p className="mt-1 text-2xl font-bold">{valor}</p>
-      {detalle && <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">{detalle}</p>}
-    </Tarjeta>
+    <div className={`rounded-lg border border-gray-200 border-t-4 bg-white p-4 shadow-sm ${barra}`}>
+      <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{titulo}</p>
+      <p className="mt-1 text-2xl font-bold text-gray-900">{valor}</p>
+      {detalle && <p className="mt-1 text-sm text-gray-600">{detalle}</p>}
+    </div>
   );
 }
 
-const textoDias = (d: number | null) => d === null ? "Sin fecha de entrega" : d > 0 ? `Quedan ${d} día${d === 1 ? "" : "s"}` : d === 0 ? "Es hoy" : `Vencida hace ${-d} día${d === -1 ? "" : "s"}`;
-
-function resumenNecesidades(n: Necesidad[]): string {
-  if (n.length === 0) return "—";
+function resumenNecesidades(n: Necesidad[]): { texto: string; tono: Tono } {
+  if (n.length === 0) return { texto: "—", tono: "neutro" };
   const faltan = n.filter((x) => x.estado === "falta").length;
   const sinDato = n.filter((x) => x.estado === "sin_dato_stock").length;
   const sinCalculo = n.filter((x) => x.estado === "sin_calculo").length;
   const partes = [faltan && `Falta: ${faltan}`, sinDato && `Sin dato de stock: ${sinDato}`, sinCalculo && `Sin cálculo: ${sinCalculo}`].filter(Boolean);
-  return partes.length ? partes.join(" · ") : "Hay todo";
+  return { texto: partes.length ? partes.join(" · ") : "Hay todo", tono: faltan ? "error" : partes.length ? "aviso" : "ok" };
 }
 
 export function Proyecto() {
@@ -81,10 +80,12 @@ export function Proyecto() {
   function recargar() { proyecto.recargar(); avance.recargar(); resumen.recargar(); }
 
   if (proyecto.error) return <div className="flex flex-col gap-3"><Mensaje>{proyecto.error}</Mensaje><Link className="underline" to="/proyectos">← Proyectos</Link></div>;
-  if (!proyecto.datos) return <p className="text-stone-600">Cargando…</p>;
+  if (!proyecto.datos) return <p className="text-gray-600">Cargando…</p>;
   const p = proyecto.datos;
   const a = avance.datos;
   const aprobados = p.items.filter((i) => APROBADOS.includes(i.estado)).length;
+  const dias = a?.tiempo.diasRestantes ?? null;
+  const estadoGeneral = produccionDe(a ? a.general.porcentaje : null);
   const avanceDe = new Map((a?.items ?? []).map((i) => [i.itemId, i]));
   const versionesValidadas = (modelos.datos ?? []).flatMap((m) => {
     const v = [...m.versiones].filter((x) => x.estado === "validada").sort((x, y) => y.numero - x.numero)[0];
@@ -126,21 +127,34 @@ export function Proyecto() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Link className="text-sm underline" to="/proyectos">← Proyectos</Link>
-      <div>
-        <h1 className="text-2xl font-bold">{p.nombre}</h1>
-        <p className="text-stone-600 dark:text-stone-400">{p.cliente}{p.codigoOp ? ` · OP ${p.codigoOp}` : ""} · Norma {ETIQUETA_NORMA[p.normaAplicable]}</p>
+      <Ubicacion><Link to="/proyectos">← Proyectos</Link></Ubicacion>
+
+      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-3 p-5">
+          <div>
+            <p className="text-sm text-gray-500">Proyecto{p.codigoOp ? ` · OP ${p.codigoOp}` : ""}</p>
+            <h1 className="text-2xl font-bold text-gray-900">{p.nombre}</h1>
+          </div>
+          <EstadoGrande tono={estadoGeneral.tono}>{estadoGeneral.texto}</EstadoGrande>
+        </div>
+        <div className="grid gap-x-8 gap-y-4 border-t border-gray-200 p-5 sm:grid-cols-2 lg:grid-cols-4">
+          <Dato etiqueta="Cliente">{p.cliente}</Dato>
+          <Dato etiqueta="Norma aplicable">{ETIQUETA_NORMA[p.normaAplicable]}</Dato>
+          <Dato etiqueta="Fecha de entrega"><span className={tonoEntrega(dias) === "error" ? "text-red-600" : ""}>{fechaCorta(a?.tiempo.fechaEntrega ?? p.fechaDespacho)}</span></Dato>
+          <Dato etiqueta="Ítems">{`${p.items.length} (${p.items.reduce((s, i) => s + i.cantidad, 0)} unidades)`}</Dato>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Indicador titulo="Ítems aprobados" valor={`${aprobados} de ${p.items.length}`} detalle={p.items.length - aprobados > 0 ? `${p.items.length - aprobados} por aprobar` : "Todos aprobados"} />
-        <Indicador titulo="Avance de fabricación"
+        <Indicador titulo="Ítems aprobados" tono={aprobados === p.items.length && p.items.length > 0 ? "ok" : "aviso"}
+          valor={`${aprobados} de ${p.items.length}`} detalle={p.items.length - aprobados > 0 ? `${p.items.length - aprobados} por aprobar` : "Todos aprobados"} />
+        <Indicador titulo="Avance de fabricación" tono={estadoGeneral.tono}
           valor={a?.general.porcentaje != null ? `${a.general.porcentaje} %` : "—"}
           detalle={a ? (a.general.porcentaje === null ? "Sin ítems aprobados todavía" : `Sobre ${a.general.itemsContados} ítem(s) aprobado(s), ponderado por cantidad`) : "Calculando…"} />
-        <Indicador titulo="Materiales con faltante"
+        <Indicador titulo="Materiales con faltante" tono={!resumen.datos ? undefined : resumen.datos.materialesConFaltante > 0 ? "error" : resumen.datos.materialesSinDatoDeStock > 0 ? "aviso" : "ok"}
           valor={resumen.datos ? resumen.datos.materialesConFaltante : "—"}
           detalle={resumen.datos ? (resumen.datos.materialesSinDatoDeStock > 0 ? `Sin dato de stock en ${resumen.datos.materialesSinDatoDeStock} material${resumen.datos.materialesSinDatoDeStock === 1 ? "" : "es"}` : "Con el stock al día") : undefined} />
-        <Indicador titulo="Entrega" valor={fechaCorta(a?.tiempo.fechaEntrega ?? p.fechaDespacho)} detalle={a ? textoDias(a.tiempo.diasRestantes) : undefined} />
+        <Indicador titulo="Entrega" tono={tonoEntrega(dias) ?? "neutro"} valor={fechaCorta(a?.tiempo.fechaEntrega ?? p.fechaDespacho)} detalle={a ? textoDias(a.tiempo.diasRestantes) : undefined} />
         <Indicador titulo="Horas restantes estimadas"
           valor={a ? (a.tiempo.horasRestantes === null ? "Sin estimar" : `${a.tiempo.horasRestantes} h`) : "—"}
           detalle={a && a.tiempo.areasSinEstimar > 0 ? `Solo lo estimado · ${a.tiempo.areasSinEstimar} área${a.tiempo.areasSinEstimar === 1 ? "" : "s"} sin estimar` : undefined} />
@@ -151,15 +165,15 @@ export function Proyecto() {
           <form onSubmit={guardarFecha} className="flex flex-wrap items-end gap-3">
             <Campo etiqueta="Fecha de entrega" id="fecha" name="fecha" type="date" defaultValue={aInputFecha(p.fechaDespacho)} />
             <Boton type="submit" variante="suave">Guardar fecha</Boton>
-            <p className="text-xs text-stone-600 dark:text-stone-400">Es la fecha comprometida con el cliente; se escribe a mano.</p>
+            <p className="text-xs text-gray-600">Es la fecha comprometida con el cliente; se escribe a mano.</p>
           </form>
           {errorFecha && <div className="mt-2"><Mensaje>{errorFecha}</Mensaje></div>}
         </Tarjeta>
       )}
 
       <div className="flex flex-wrap gap-2">
-        <Link className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium dark:bg-stone-800 dark:border-stone-600" to={`/proyectos/${p.id}/requerimiento`}>Requerimiento de materiales</Link>
-        <Link className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium dark:bg-stone-800 dark:border-stone-600" to={`/proyectos/${p.id}/trabajo`}>Trabajo por área</Link>
+        <Link className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50" to={`/proyectos/${p.id}/requerimiento`}>Requerimiento de materiales</Link>
+        <Link className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50" to={`/proyectos/${p.id}/trabajo`}>Trabajo por área</Link>
         {puedeCargar && !agregando && <Boton onClick={() => setAgregando(true)}>Agregar ítem</Boton>}
       </div>
 
@@ -184,23 +198,26 @@ export function Proyecto() {
       )}
 
       {p.items.length === 0
-        ? <p className="text-stone-600">Este proyecto todavía no tiene ítems.</p>
+        ? <p className="text-gray-600">Este proyecto todavía no tiene ítems.</p>
         : (
-          <Tabla columnas={["Foto", "Ítem", "Cantidad", "Estado", "Avance", "Materiales y accesorios"]}>
+          <Tabla columnas={["Foto", "Ítem", "Cantidad", "Estado", "Avance", "Producción", "Materiales y accesorios"]}>
             {p.items.map((i) => {
               const d = avanceDe.get(i.id);
+              const prod = produccionDe(d?.aprobado ? d.porcentaje : null);
+              const mats = d?.aprobado ? resumenNecesidades(d.necesidades) : { texto: "—", tono: "neutro" as Tono };
               return (
-                <Fila key={i.id}>
+                <Fila key={i.id} borde={TONO_ESTADO_ITEM[i.estado]}>
                   <Celda etiqueta="Foto">
                     {d?.imagenUrl
-                      ? <img src={d.imagenUrl} alt={`Foto de ${d.modeloNombre ?? i.descripcion}`} className="h-12 w-12 rounded-lg border border-stone-200 object-cover dark:border-stone-700" />
-                      : <span className="grid h-12 w-12 place-items-center rounded-lg border border-dashed border-stone-300 text-[10px] text-stone-500 dark:border-stone-600">Sin foto</span>}
+                      ? <img src={d.imagenUrl} alt={`Foto de ${d.modeloNombre ?? i.descripcion}`} className="h-12 w-12 rounded-md border border-gray-200 object-cover" />
+                      : <span className="grid h-12 w-12 place-items-center rounded-md border border-dashed border-gray-300 text-[10px] text-gray-500">Sin foto</span>}
                   </Celda>
-                  <Celda etiqueta="Ítem"><Link className="font-medium text-amber-800 underline dark:text-amber-300" to={`/proyectos/${p.id}/items/${i.id}`}>{i.descripcion}</Link></Celda>
+                  <Celda etiqueta="Ítem"><Link className="font-semibold text-blue-700 hover:underline" to={`/proyectos/${p.id}/items/${i.id}`}>{i.descripcion}</Link></Celda>
                   <Celda etiqueta="Cantidad">{i.cantidad}</Celda>
-                  <Celda etiqueta="Estado"><Etiqueta tono={i.estado === "observado" ? "error" : i.estado === "por_revisar" ? "neutro" : "ok"}>{ETIQUETA_ESTADO_ITEM[i.estado]}</Etiqueta></Celda>
+                  <Celda etiqueta="Estado" tono={TONO_ESTADO_ITEM[i.estado]}>{ETIQUETA_ESTADO_ITEM[i.estado]}</Celda>
                   <Celda etiqueta="Avance">{d?.aprobado ? <Barra valor={d.porcentaje} /> : "—"}</Celda>
-                  <Celda etiqueta="Materiales y accesorios">{d?.aprobado ? resumenNecesidades(d.necesidades) : "—"}</Celda>
+                  <Celda etiqueta="Producción" tono={prod.tono}>{prod.texto}</Celda>
+                  <Celda etiqueta="Materiales y accesorios" tono={mats.tono}>{mats.texto}</Celda>
                 </Fila>
               );
             })}

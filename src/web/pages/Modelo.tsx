@@ -22,9 +22,9 @@ const AREAS = [["melamina", "Melamina"], ["metal", "Metal"], ["tercero", "Tercer
 const COLORES = [["", "Sin color"], ["melamina", "Melamina"], ["canto", "Canto"], ["metal", "Metal"], ["regaton", "Regatón"], ["asiento", "Asiento"]] as const;
 const CANTOS = [["", "Sin canto"], ["delgado", "Delgado"], ["grueso", "Grueso"]] as const;
 
-const entrada = "w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-sm text-stone-900 dark:bg-stone-800 dark:text-stone-100 dark:border-stone-600";
+const entrada = "w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900";
 function Par({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
-  return <label className="flex flex-col gap-1 text-xs font-medium text-stone-600 dark:text-stone-400">{etiqueta}{children}</label>;
+  return <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">{etiqueta}{children}</label>;
 }
 const opciones = (lista: readonly (readonly [string, string])[]) => lista.map(([v, t]) => <option key={v} value={v}>{t}</option>);
 const nombreMaterial = (materiales: MaterialMin[], id: string | null) => (id ? materiales.find((m) => m.id === id)?.nombre ?? id : "—");
@@ -35,7 +35,7 @@ const opcional = (fila: Element, n: string) => texto(fila, n) || undefined;
 
 function FilaPieza({ pieza, materiales, quitar }: { pieza: Partial<PiezaDato>; materiales: MaterialMin[]; quitar: () => void }) {
   return (
-    <div data-pieza className="grid gap-2 rounded-xl border border-stone-200 p-3 sm:grid-cols-2 lg:grid-cols-4 dark:border-stone-700">
+    <div data-pieza className="grid gap-2 rounded-xl border border-gray-200 p-3 sm:grid-cols-2 lg:grid-cols-4">
       <Par etiqueta="Nombre de la pieza"><input name="nombre" className={entrada} defaultValue={pieza.nombre ?? ""} required /></Par>
       <Par etiqueta="Área"><select name="area" className={entrada} defaultValue={pieza.area ?? "melamina"}>{opciones(AREAS)}</select></Par>
       <Par etiqueta="Material">
@@ -62,7 +62,7 @@ function FilaPieza({ pieza, materiales, quitar }: { pieza: Partial<PiezaDato>; m
 
 function FilaAccesorio({ a, materiales, quitar }: { a: Partial<AccesorioDato>; materiales: MaterialMin[]; quitar: () => void }) {
   return (
-    <div data-accesorio className="grid gap-2 rounded-xl border border-stone-200 p-3 sm:grid-cols-2 lg:grid-cols-5 dark:border-stone-700">
+    <div data-accesorio className="grid gap-2 rounded-xl border border-gray-200 p-3 sm:grid-cols-2 lg:grid-cols-5">
       <Par etiqueta="Material del accesorio">
         <select name="materialId" className={entrada} defaultValue={a.materialId ?? ""}>
           <option value="">—</option>
@@ -131,14 +131,14 @@ function EditorDespiece({ version, materiales, alGuardar }: { version: VersionDe
 }
 
 function LecturaDespiece({ version, materiales }: { version: VersionDetalle; materiales: MaterialMin[] }) {
-  if (version.piezas.length === 0 && version.accesorios.length === 0) return <p className="text-stone-600">Esta versión todavía no tiene piezas.</p>;
+  if (version.piezas.length === 0 && version.accesorios.length === 0) return <p className="text-gray-600">Esta versión todavía no tiene piezas.</p>;
   return (
     <div className="flex flex-col gap-4">
       <ul className="flex flex-col gap-2" aria-label="Piezas">
         {version.piezas.map((p) => (
-          <li key={p.id} className="rounded-xl border border-stone-200 p-3 dark:border-stone-700">
+          <li key={p.id} className="rounded-xl border border-gray-200 p-3">
             <p className="font-medium">{p.nombre}</p>
-            <p className="text-sm text-stone-600 dark:text-stone-400">
+            <p className="text-sm text-gray-600">
               {AREAS.find(([v]) => v === p.area)![1]} · {nombreMaterial(materiales, p.materialId)} · {p.cantidadPorUnidad} por unidad
               {p.largoMm && p.anchoMm ? ` · ${p.largoMm}×${p.anchoMm} mm` : ""}
               {p.consumoPorUnidad !== null ? ` · consumo ${p.consumoPorUnidad}` : " · sin consumo estimado"}
@@ -149,7 +149,7 @@ function LecturaDespiece({ version, materiales }: { version: VersionDetalle; mat
       {version.accesorios.length > 0 && (
         <ul className="flex flex-col gap-2" aria-label="Accesorios">
           {version.accesorios.map((a) => (
-            <li key={a.id} className="rounded-xl border border-stone-200 p-3 text-sm dark:border-stone-700">{nombreMaterial(materiales, a.materialId)} · {a.cantidadPorUnidad} por unidad</li>
+            <li key={a.id} className="rounded-xl border border-gray-200 p-3 text-sm">{nombreMaterial(materiales, a.materialId)} · {a.cantidadPorUnidad} por unidad</li>
           ))}
         </ul>
       )}
@@ -182,7 +182,7 @@ export function Modelo() {
   }
 
   if (modelo.error) return <div className="flex flex-col gap-3"><Mensaje>{modelo.error}</Mensaje><Link className="underline" to="/modelos">Volver a modelos</Link></div>;
-  if (!modelo.datos) return <p className="text-stone-600">Cargando…</p>;
+  if (!modelo.datos) return <p className="text-gray-600">Cargando…</p>;
   const m = modelo.datos;
   const v = version.datos && version.datos.id === versionId ? version.datos : null;
   const mats = materiales.datos ?? [];
@@ -192,14 +192,14 @@ export function Modelo() {
       <Link className="text-sm underline" to="/modelos">← Modelos</Link>
       <div>
         <h1 className="text-2xl font-bold">{m.nombre}</h1>
-        <p className="text-stone-600 dark:text-stone-400">{m.codigo} · {m.categoria}</p>
+        <p className="text-gray-600">{m.codigo} · {m.categoria}</p>
       </div>
 
       <Tarjeta>
         <div className="flex flex-wrap items-start gap-4">
           {m.imagenUrl
-            ? <img src={m.imagenUrl} alt={`Foto de ${m.nombre}`} className="h-32 w-32 rounded-xl border border-stone-200 object-cover dark:border-stone-700" />
-            : <div className="grid h-32 w-32 place-items-center rounded-xl border border-dashed border-stone-300 text-center text-xs text-stone-500 dark:border-stone-600">Sin foto referencial</div>}
+            ? <img src={m.imagenUrl} alt={`Foto de ${m.nombre}`} className="h-32 w-32 rounded-xl border border-gray-200 object-cover" />
+            : <div className="grid h-32 w-32 place-items-center rounded-xl border border-dashed border-gray-300 text-center text-xs text-gray-500">Sin foto referencial</div>}
           {editor && (
             <SubirArchivo etiqueta="Foto del mueble" tipos="imagen"
               alSubir={async (archivoId) => { await api(`/api/modelos/${m.id}/imagen`, { method: "PUT", body: JSON.stringify({ archivoId }) }); modelo.recargar(); }} />
@@ -211,9 +211,9 @@ export function Modelo() {
         <div className="flex flex-wrap items-end gap-3">
           {ordenadas.length > 0 && (
             <div className="flex flex-col gap-1">
-              <label htmlFor="version" className="text-sm font-medium text-stone-700 dark:text-stone-300">Versión</label>
+              <label htmlFor="version" className="text-sm font-medium text-gray-700">Versión</label>
               <select id="version" value={versionId ?? ""} onChange={(e) => setElegida(e.target.value)}
-                className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-base dark:bg-stone-800 dark:border-stone-600">
+                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-base">
                 {ordenadas.map((o) => <option key={o.id} value={o.id}>{`v${o.numero} · ${ETIQUETA_VERSION[o.estado]}`}</option>)}
               </select>
             </div>
@@ -222,7 +222,7 @@ export function Modelo() {
           {editor && v?.estado === "borrador" && <Boton onClick={() => void accion(`/api/versiones/${v.id}/validar`)}>Validar versión</Boton>}
           {editor && v?.estado === "validada" && <Boton variante="peligro" onClick={() => void accion(`/api/versiones/${v.id}/obsoleta`)}>Marcar como obsoleta</Boton>}
         </div>
-        {editor && v?.estado === "borrador" && <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">Guarda el despiece antes de validar. Una versión validada ya no se edita: se crea una versión nueva.</p>}
+        {editor && v?.estado === "borrador" && <p className="mt-2 text-sm text-gray-600">Guarda el despiece antes de validar. Una versión validada ya no se edita: se crea una versión nueva.</p>}
       </Tarjeta>
 
       {v && (v.planoUrl || (editor && v.estado === "borrador")) && (
@@ -231,8 +231,8 @@ export function Modelo() {
             <div>
               <p className="text-sm font-medium">Plano de la versión</p>
               {v.planoUrl
-                ? <a className="text-amber-800 underline dark:text-amber-300" href={v.planoUrl} target="_blank" rel="noreferrer">{v.planoTipo === "application/pdf" ? "Ver plano (PDF)" : "Ver plano (imagen)"}</a>
-                : <p className="text-sm text-stone-600">Todavía no hay plano.</p>}
+                ? <a className="text-blue-700 hover:underline" href={v.planoUrl} target="_blank" rel="noreferrer">{v.planoTipo === "application/pdf" ? "Ver plano (PDF)" : "Ver plano (imagen)"}</a>
+                : <p className="text-sm text-gray-600">Todavía no hay plano.</p>}
             </div>
             {editor && v.estado === "borrador" && (
               <SubirArchivo etiqueta="Subir plano (PDF o imagen)" tipos="plano"
@@ -243,7 +243,7 @@ export function Modelo() {
       )}
 
       {error && <Mensaje>{error}</Mensaje>}
-      {ordenadas.length === 0 && <p className="text-stone-600">Este modelo todavía no tiene versiones.{editor ? " Crea la primera con «Nueva versión»." : ""}</p>}
+      {ordenadas.length === 0 && <p className="text-gray-600">Este modelo todavía no tiene versiones.{editor ? " Crea la primera con «Nueva versión»." : ""}</p>}
       {version.error && <Mensaje>{version.error}</Mensaje>}
       {v && (v.estado === "borrador" && editor
         ? <EditorDespiece key={v.id} version={v} materiales={mats} alGuardar={() => version.recargar()} />

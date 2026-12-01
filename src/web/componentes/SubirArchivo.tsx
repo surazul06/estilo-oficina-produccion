@@ -58,9 +58,9 @@ export function SubirArchivo({ etiqueta, tipos, alSubir, id = `subir-${etiqueta.
 
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-medium text-stone-700 dark:text-stone-300">{etiqueta}</label>
+      <label htmlFor={id} className="text-sm font-medium text-gray-700">{etiqueta}</label>
       <input id={id} type="file" accept={permitidos.join(",")} onChange={(e) => void elegido(e)} disabled={estado === "subiendo"} className="text-sm" />
-      {estado === "subiendo" && <p role="status" className="text-sm text-stone-600">Subiendo…</p>}
+      {estado === "subiendo" && <p role="status" className="text-sm text-gray-600">Subiendo…</p>}
       {estado === "listo" && <p role="status" className="text-sm text-emerald-700">Archivo subido</p>}
       {error && <Mensaje>{error}</Mensaje>}
     </div>

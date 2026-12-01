@@ -2,14 +2,52 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
-import { ETIQUETA_NORMA, fechaCorta } from "../formato";
+import { ETIQUETA_NORMA, fechaCorta, produccionDe, textoDias, tonoEntrega } from "../formato";
 import { useSesion } from "../sesion";
 import { Boton, Campo, Celda, Fila, Mensaje, Selector, Tabla, Tarjeta } from "../ui";
+import { Barra } from "./Proyecto";
+import type { AvanceProyecto } from "./Proyecto";
 import { mensajeDe, useCarga } from "../useApi";
 
 export interface ProyectoFila {
   id: string; nombre: string; cliente: string; codigoOp: string | null; fechaDespacho: string | null;
   normaAplicable: "minedu_ebr" | "expediente"; estado: string;
+}
+
+interface ResumenFaltantes { materialesConFaltante: number; materialesSinDatoDeStock: number }
+
+/** Una fila de la lista con su avance, entrega y estado de materiales (cada fila pide sus propios datos). */
+function FilaProyecto({ p }: { p: ProyectoFila }) {
+  const avance = useCarga<AvanceProyecto>(`/api/proyectos/${p.id}/avance`);
+  const resumen = useCarga<ResumenFaltantes>(`/api/proyectos/${p.id}/resumen`);
+  const g = avance.datos?.general;
+  const prod = produccionDe(g ? g.porcentaje : null);
+  const aprobados = g ? g.itemsContados : 0;
+  const total = g ? g.itemsContados + g.itemsSinAprobar : 0;
+  const dias = avance.datos?.tiempo.diasRestantes ?? null;
+  const tonoFecha = tonoEntrega(dias);
+  const materiales = !resumen.datos || aprobados === 0
+    ? { texto: "—", tono: "neutro" as const }
+    : resumen.datos.materialesConFaltante > 0 ? { texto: `Falta: ${resumen.datos.materialesConFaltante}`, tono: "error" as const }
+    : resumen.datos.materialesSinDatoDeStock > 0 ? { texto: "Sin dato de stock", tono: "aviso" as const }
+    : { texto: "Hay todo", tono: "ok" as const };
+  return (
+    <Fila borde={prod.tono}>
+      <Celda etiqueta="OP">{p.codigoOp ?? "—"}</Celda>
+      <Celda etiqueta="Proyecto"><Link className="font-semibold text-blue-700 hover:underline" to={`/proyectos/${p.id}`}>{p.nombre}</Link></Celda>
+      <Celda etiqueta="Cliente">{p.cliente}</Celda>
+      <Celda etiqueta="Entrega">
+        <span className="flex flex-col">
+          <span className={tonoFecha === "error" ? "font-semibold text-red-600" : tonoFecha === "aviso" ? "font-semibold text-amber-700" : ""}>{fechaCorta(p.fechaDespacho)}</span>
+          {p.fechaDespacho && avance.datos && <span className="text-xs text-gray-500">{textoDias(dias)}</span>}
+        </span>
+      </Celda>
+      <Celda etiqueta="Ítems aprobados">{g ? `${aprobados} de ${total}` : "…"}</Celda>
+      <Celda etiqueta="Avance">{g && g.porcentaje !== null ? <Barra valor={g.porcentaje} /> : "—"}</Celda>
+      <Celda etiqueta="Producción" tono={prod.tono}>{prod.texto}</Celda>
+      <Celda etiqueta="Materiales" tono={materiales.tono}>{materiales.texto}</Celda>
+    </Fila>
+  );
 }
 
 export function Proyectos() {
@@ -64,19 +102,11 @@ export function Proyectos() {
       )}
 
       {error && <Mensaje>{error}</Mensaje>}
-      {cargando && !datos && <p className="text-stone-600">Cargando…</p>}
-      {datos && datos.length === 0 && <p className="text-stone-600">Todavía no hay proyectos.{editor ? " Crea el primero con «Nuevo proyecto»." : ""}</p>}
+      {cargando && !datos && <p className="text-gray-600">Cargando…</p>}
+      {datos && datos.length === 0 && <p className="text-gray-600">Todavía no hay proyectos.{editor ? " Crea el primero con «Nuevo proyecto»." : ""}</p>}
       {datos && datos.length > 0 && (
-        <Tabla columnas={["Proyecto", "Cliente", "OP", "Norma", "Entrega"]}>
-          {datos.map((p) => (
-            <Fila key={p.id}>
-              <Celda etiqueta="Proyecto"><Link className="font-medium text-amber-800 underline dark:text-amber-300" to={`/proyectos/${p.id}`}>{p.nombre}</Link></Celda>
-              <Celda etiqueta="Cliente">{p.cliente}</Celda>
-              <Celda etiqueta="OP">{p.codigoOp ?? "—"}</Celda>
-              <Celda etiqueta="Norma">{ETIQUETA_NORMA[p.normaAplicable]}</Celda>
-              <Celda etiqueta="Entrega">{fechaCorta(p.fechaDespacho)}</Celda>
-            </Fila>
-          ))}
+        <Tabla columnas={["OP", "Proyecto", "Cliente", "Entrega", "Ítems aprobados", "Avance", "Producción", "Materiales"]}>
+          {datos.map((p) => <FilaProyecto key={p.id} p={p} />)}
         </Tabla>
       )}
     </div>

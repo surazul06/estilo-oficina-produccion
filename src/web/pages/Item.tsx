@@ -5,9 +5,9 @@ import { transicionPermitida } from "../../domain/estados";
 import { CLAVES_COLOR, type EstadoItem } from "../../domain/tipos";
 import { api } from "../api";
 import { VisorPlano } from "../componentes/VisorPlano";
-import { ETIQUETA_AREA, ETIQUETA_ESTADO_AVANCE, ETIQUETA_ESTADO_ITEM, fechaCorta } from "../formato";
+import { ETIQUETA_AREA, ETIQUETA_ESTADO_AVANCE, ETIQUETA_ESTADO_ITEM, fechaCorta, TONO_AVANCE, TONO_ESTADO_ITEM } from "../formato";
 import { useSesion } from "../sesion";
-import { Boton, Campo, Celda, Etiqueta, Fila, Mensaje, Selector, Tabla, Tarjeta } from "../ui";
+import { Boton, Campo, Celda, Dato, EstadoGrande, Etiqueta, Fila, Mensaje, rellenoDe, Selector, Tabla, Tarjeta, Ubicacion, type Tono } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
 import { Barra, type AvanceProyecto, type Necesidad } from "./Proyecto";
 import type { ProyectoFila } from "./Proyectos";
@@ -87,7 +87,7 @@ export function Item() {
   function recargarTodo() { item.recargar(); historial.recargar(); avance.recargar(); version.recargar(); }
 
   if (item.error) return <div className="flex flex-col gap-3"><Mensaje>{item.error}</Mensaje><Link className="underline" to={`/proyectos/${id}`}>← Proyecto</Link></div>;
-  if (!item.datos || !rol) return <p className="text-stone-600">Cargando…</p>;
+  if (!item.datos || !rol) return <p className="text-gray-600">Cargando…</p>;
   const it = item.datos;
   const d = avance.datos?.items.find((x) => x.itemId === it.id);
   const nombreMaterial = (mid: string | null) => (mid ? materiales.datos?.find((m) => m.id === mid)?.nombre ?? "—" : "—");
@@ -163,10 +163,24 @@ export function Item() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Link className="text-sm underline" to={`/proyectos/${id}`}>← Proyecto</Link>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-bold">{it.descripcion}</h1>
-        <Etiqueta tono={it.estado === "observado" ? "error" : it.estado === "por_revisar" ? "neutro" : "ok"}>{ETIQUETA_ESTADO_ITEM[it.estado]}</Etiqueta>
+      <Ubicacion><Link to={`/proyectos/${id}`}>← Proyecto</Link></Ubicacion>
+      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-3 p-5">
+          <div className="flex items-center gap-4">
+            {d?.imagenUrl && <img src={d.imagenUrl} alt={`Foto de ${d.modeloNombre ?? it.descripcion}`} className="h-16 w-16 rounded-md border border-gray-200 object-cover" />}
+            <div>
+              <p className="text-sm text-gray-500">Ítem del proyecto</p>
+              <h1 className="text-2xl font-bold text-gray-900">{it.descripcion}</h1>
+            </div>
+          </div>
+          <EstadoGrande tono={TONO_ESTADO_ITEM[it.estado]}>{ETIQUETA_ESTADO_ITEM[it.estado]}</EstadoGrande>
+        </div>
+        <section aria-label="Datos del ítem" className="grid gap-x-8 gap-y-4 border-t border-gray-200 p-5 sm:grid-cols-2 lg:grid-cols-4">
+          <Dato etiqueta="Cantidad">{it.cantidad}</Dato>
+          <Dato etiqueta="Modelo">{version.datos ? `${d?.modeloNombre ?? "—"} (v${version.datos.numero})` : "Sin modelo enlazado todavía"}</Dato>
+          <Dato etiqueta="Revisión">{it.revision}</Dato>
+          {Object.entries(it.colores).map(([clave, valor]) => <Dato key={clave} etiqueta={ETIQUETA_COLOR[clave as keyof typeof ETIQUETA_COLOR] ?? clave}>{valor}</Dato>)}
+        </section>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -175,32 +189,20 @@ export function Item() {
         </section>
 
         <div className="flex flex-col gap-4">
-          <Tarjeta>
-            <div className="flex gap-3">
-              {d?.imagenUrl && <img src={d.imagenUrl} alt={`Foto de ${d.modeloNombre ?? it.descripcion}`} className="h-20 w-20 rounded-xl border border-stone-200 object-cover dark:border-stone-700" />}
-              <div className="flex flex-col gap-1 text-sm">
-                <p>{`Cantidad: ${it.cantidad}`}</p>
-                <p>{version.datos ? `Modelo: ${d?.modeloNombre ?? "—"} (v${version.datos.numero})` : "Sin modelo enlazado todavía"}</p>
-                {Object.entries(it.colores).map(([clave, valor]) => <p key={clave}>{`${ETIQUETA_COLOR[clave as keyof typeof ETIQUETA_COLOR] ?? clave}: ${valor}`}</p>)}
-                <p className="text-stone-600 dark:text-stone-400">{`Revisión ${it.revision}`}</p>
-              </div>
-            </div>
-          </Tarjeta>
-
           {acciones.length > 0 && (
             <Tarjeta>
               <h2 className="mb-2 text-lg font-semibold">Acciones</h2>
               <div className="flex flex-wrap gap-2">
                 {acciones.map((a) => (
-                  <Boton key={a.etiqueta} variante={a.etiqueta === "Aprobar" || a.etiqueta === "Liberar a Planta" ? "primario" : "suave"}
+                  <Boton key={a.etiqueta} variante={a.etiqueta === "Aprobar" ? "exito" : a.etiqueta === "Liberar a Planta" ? "primario" : "suave"}
                     disabled={a.hacia === "aprobado_tecnico" && revisaChecklist && (!checklist.datos || !checklistCompleto)} onClick={() => clic(a)}>{a.etiqueta}</Boton>
                 ))}
               </div>
-              {revisaChecklist && !checklistCompleto && <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">Marca todos los puntos del checklist para poder aprobar.</p>}
+              {revisaChecklist && !checklistCompleto && <p className="mt-2 text-sm text-gray-600">Marca todos los puntos del checklist para poder aprobar.</p>}
               {pendiente && (
                 <form onSubmit={confirmar} className="mt-3 flex flex-col gap-2">
                   <label htmlFor="texto" className="text-sm font-medium">Observaciones o motivo</label>
-                  <textarea id="texto" name="texto" rows={3} className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-base dark:bg-stone-800 dark:border-stone-600" />
+                  <textarea id="texto" name="texto" rows={3} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-base" />
                   <div className="flex gap-2">
                     <Boton type="submit">Confirmar</Boton>
                     <Boton type="button" variante="suave" onClick={() => { setPendiente(null); setError(null); }}>Cancelar</Boton>
@@ -215,7 +217,7 @@ export function Item() {
             <Tarjeta>
               <h2 className="mb-2 text-lg font-semibold">Checklist de la norma</h2>
               {puntos.length === 0
-                ? <p className="text-sm text-stone-600 dark:text-stone-400">No hay checklist cargado para esta norma</p>
+                ? <p className="text-sm text-gray-600">No hay checklist cargado para esta norma</p>
                 : revisaChecklist
                   ? (
                     <ul className="flex flex-col gap-2">
@@ -257,19 +259,19 @@ export function Item() {
               <div className="mb-3"><Barra valor={d.porcentaje} /></div>
               <ul className="flex flex-col gap-3">
                 {d.areas.map((a) => (
-                  <li key={a.area} className="flex flex-col gap-1 border-t border-stone-100 pt-2 first:border-0 first:pt-0 dark:border-stone-800">
+                  <li key={a.area} className="flex flex-col gap-1 border-t border-gray-100 pt-2 first:border-0 first:pt-0">
                     <div className="flex flex-wrap items-center gap-3">
                       <span className="w-20 font-medium">{ETIQUETA_AREA[a.area]}</span>
                       {puedeAvance
                         ? (
                           <select aria-label={`Estado de ${a.area}`} value={a.estado} onChange={(e) => void marcarArea(a.area, { estado: e.target.value })}
-                            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm dark:bg-stone-800 dark:border-stone-600">
+                            className={`rounded-md px-3 py-2 text-sm font-semibold ${rellenoDe(TONO_AVANCE[a.estado])}`}>
                             {Object.entries(ETIQUETA_ESTADO_AVANCE).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                           </select>
                         )
                         : <span>{ETIQUETA_ESTADO_AVANCE[a.estado]}</span>}
                     </div>
-                    <p className="text-sm text-stone-600 dark:text-stone-400">{`Horas estimadas: ${a.horasEstimadas === null ? "sin estimar" : `${numero(a.horasEstimadas)} h`}`}</p>
+                    <p className="text-sm text-gray-600">{`Horas estimadas: ${a.horasEstimadas === null ? "sin estimar" : `${numero(a.horasEstimadas)} h`}`}</p>
                     {puedeAvance && (
                       <form key={`${a.area}-${a.horasEstimadas}`} className="flex items-end gap-2" onSubmit={(e) => {
                         e.preventDefault();
@@ -288,27 +290,32 @@ export function Item() {
           )}
 
           {d?.aprobado && d.necesidades.length > 0 && (
-            <Tarjeta>
-              <h2 className="mb-2 text-lg font-semibold">Materiales y accesorios</h2>
-              <ul className="flex flex-col gap-3">
-                {d.necesidades.map((n) => (
-                  <li key={`${n.materialId}-${n.color}`} className="flex items-center gap-3">
-                    {n.imagenUrl
-                      ? <img src={n.imagenUrl} alt={`Imagen de ${n.materialNombre}`} className="h-12 w-12 rounded-lg border border-stone-200 object-cover dark:border-stone-700" />
-                      : <span className="grid h-12 w-12 place-items-center rounded-lg border border-dashed border-stone-300 text-[10px] text-stone-500 dark:border-stone-600">Sin foto</span>}
-                    <div className="flex flex-col text-sm">
-                      <span className="font-medium">{n.materialNombre}</span>
-                      {n.color && <span className="text-stone-600 dark:text-stone-400">{n.color}</span>}
-                    </div>
-                    <span className="ml-auto flex items-center gap-2 text-sm">
-                      <Etiqueta tono={n.estado === "hay" ? "ok" : n.estado === "falta" ? "error" : "aviso"}>{textoNecesidad(n)}</Etiqueta>
-                      {(n.estado === "hay" || n.estado === "falta") && n.stockDesactualizado && <Etiqueta tono="aviso">Desactualizado</Etiqueta>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-2 text-xs text-stone-600 dark:text-stone-400">El faltante es del proyecto completo: los ítems comparten el mismo stock.</p>
-            </Tarjeta>
+            <section className="flex flex-col gap-2" aria-label="Materiales y accesorios">
+              <h2 className="text-lg font-semibold">Materiales y accesorios</h2>
+              <Tabla columnas={["Foto", "Material", "Color", "Disponibilidad"]}>
+                {d.necesidades.map((n) => {
+                  const tono: Tono = n.estado === "hay" ? "ok" : n.estado === "falta" ? "error" : "aviso";
+                  return (
+                    <Fila key={`${n.materialId}-${n.color}`} borde={tono}>
+                      <Celda etiqueta="Foto">
+                        {n.imagenUrl
+                          ? <img src={n.imagenUrl} alt={`Imagen de ${n.materialNombre}`} className="h-12 w-12 rounded-md border border-gray-200 object-cover" />
+                          : <span className="grid h-12 w-12 place-items-center rounded-md border border-dashed border-gray-300 text-[10px] text-gray-500">Sin foto</span>}
+                      </Celda>
+                      <Celda etiqueta="Material"><span className="font-semibold">{n.materialNombre}</span></Celda>
+                      <Celda etiqueta="Color">{n.color ?? "—"}</Celda>
+                      <Celda etiqueta="Disponibilidad" tono={tono}>
+                        <span className="flex flex-col items-center gap-1">
+                          <span>{textoNecesidad(n)}</span>
+                          {(n.estado === "hay" || n.estado === "falta") && n.stockDesactualizado && <span className="rounded-full bg-white/70 px-2 text-xs font-semibold text-amber-900">Desactualizado</span>}
+                        </span>
+                      </Celda>
+                    </Fila>
+                  );
+                })}
+              </Tabla>
+              <p className="text-xs text-gray-600">El faltante es del proyecto completo: los ítems comparten el mismo stock.</p>
+            </section>
           )}
 
           {version.datos && (
@@ -341,11 +348,11 @@ export function Item() {
                 {historial.datos.cambios.map((c) => (
                   <li key={c.id}>
                     <p>{`${ETIQUETA_ESTADO_ITEM[c.desde]} → ${ETIQUETA_ESTADO_ITEM[c.hacia]}`}</p>
-                    <p className="text-stone-600 dark:text-stone-400">{fechaCorta(c.creadoEn)}{c.motivo ? ` · Motivo: ${c.motivo}` : ""}</p>
+                    <p className="text-gray-600">{fechaCorta(c.creadoEn)}{c.motivo ? ` · Motivo: ${c.motivo}` : ""}</p>
                   </li>
                 ))}
                 {historial.datos.revisiones.map((r) => (
-                  <li key={r.id} className="text-stone-700 dark:text-stone-300">{`Revisión ${r.numeroRevision} (${r.resultado}): ${r.observaciones || "sin observaciones"}`}</li>
+                  <li key={r.id} className="text-gray-700">{`Revisión ${r.numeroRevision} (${r.resultado}): ${r.observaciones || "sin observaciones"}`}</li>
                 ))}
               </ul>
             </Tarjeta>

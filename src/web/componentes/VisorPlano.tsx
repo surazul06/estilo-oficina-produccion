@@ -9,7 +9,7 @@ const PASOS = [50, 100, 150, 200, 300, 400];
 export function VisorPlano({ url, tipo, nombre, pagina }: Props) {
   const [zoom, setZoom] = useState(100);
   if (!url) {
-    return <div className="grid min-h-48 place-items-center rounded-xl border border-dashed border-stone-300 p-6 text-center text-stone-600 dark:border-stone-600">Este ítem no tiene plano adjunto</div>;
+    return <div className="grid min-h-48 place-items-center rounded-xl border border-dashed border-gray-300 p-6 text-center text-gray-600">Este ítem no tiene plano adjunto</div>;
   }
   const titulo = `Plano ${nombre ?? ""}`.trim();
   const esPdf = tipo === "application/pdf";
@@ -28,12 +28,12 @@ export function VisorPlano({ url, tipo, nombre, pagina }: Props) {
             <Boton variante="suave" aria-label="Restablecer zoom" onClick={() => setZoom(100)}>{zoom} %</Boton>
           </>
         )}
-        <a className="text-sm text-amber-800 underline dark:text-amber-300" href={url} target="_blank" rel="noreferrer">Abrir en otra pestaña</a>
+        <a className="text-sm text-blue-700 hover:underline" href={url} target="_blank" rel="noreferrer">Abrir en otra pestaña</a>
       </div>
       {esPdf
-        ? <iframe title={titulo} src={pagina ? `${url}#page=${pagina}` : url} className="h-[70vh] w-full rounded-xl border border-stone-200 bg-white dark:border-stone-700" />
+        ? <iframe title={titulo} src={pagina ? `${url}#page=${pagina}` : url} className="h-[70vh] w-full rounded-xl border border-gray-200 bg-white" />
         : (
-          <div className="max-h-[70vh] overflow-auto rounded-xl border border-stone-200 bg-white dark:border-stone-700">
+          <div className="max-h-[70vh] overflow-auto rounded-xl border border-gray-200 bg-white">
             <img src={url} alt={titulo} style={{ width: `${zoom}%`, maxWidth: "none" }} />
           </div>
         )}

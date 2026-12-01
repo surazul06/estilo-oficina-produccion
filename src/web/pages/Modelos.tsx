@@ -4,7 +4,7 @@ import { puede } from "../../domain/permisos";
 import { normalizarTexto } from "../../domain/texto";
 import { api } from "../api";
 import { useSesion } from "../sesion";
-import { Boton, Campo, Celda, Fila, Mensaje, Selector, Tabla, Tarjeta } from "../ui";
+import { Boton, Campo, Celda, Etiqueta, Fila, Mensaje, Selector, Tabla, Tarjeta } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
 
 export interface VersionResumen { id: string; numero: number; estado: "borrador" | "validada" | "obsoleta" }
@@ -86,20 +86,20 @@ export function Modelos() {
       </Tarjeta>
 
       {error && <Mensaje>{error}</Mensaje>}
-      {cargando && !datos && <p className="text-stone-600">Cargando…</p>}
+      {cargando && !datos && <p className="text-gray-600">Cargando…</p>}
       {datos && (visibles.length === 0
-        ? <p className="text-stone-600">No hay modelos con esos filtros.</p>
+        ? <p className="text-gray-600">No hay modelos con esos filtros.</p>
         : (
           <Tabla columnas={["Código", "Nombre", "Nivel", "Categoría", "Versiones"]}>
             {visibles.map((m) => (
               <Fila key={m.id}>
                 <Celda etiqueta="Código">{m.codigo}</Celda>
-                <Celda etiqueta="Nombre"><Link className="font-medium text-amber-800 underline dark:text-amber-300" to={`/modelos/${m.id}`}>{m.nombre}</Link></Celda>
+                <Celda etiqueta="Nombre"><Link className="font-medium text-blue-700 hover:underline" to={`/modelos/${m.id}`}>{m.nombre}</Link></Celda>
                 <Celda etiqueta="Nivel">{textoNivel(m.nivel)}</Celda>
                 <Celda etiqueta="Categoría">{m.categoria}</Celda>
                 <Celda etiqueta="Versiones">
                   {m.versiones.length === 0 ? "Sin versiones" : [...m.versiones].sort((a, b) => a.numero - b.numero).map((v) => (
-                    <span key={v.id} className="mr-2 inline-block">{`v${v.numero} · ${ETIQUETA_VERSION[v.estado]}`}</span>
+                    <span key={v.id} className="mr-2 inline-block"><Etiqueta tono={v.estado === "validada" ? "ok" : v.estado === "obsoleta" ? "error" : "neutro"}>{`v${v.numero} · ${ETIQUETA_VERSION[v.estado]}`}</Etiqueta></span>
                   ))}
                 </Celda>
               </Fila>

@@ -15,7 +15,7 @@ import { TrabajoArea } from "./pages/TrabajoArea";
 function Protegida() {
   const { usuario, cargando } = useSesion();
   const lugar = useLocation();
-  if (cargando) return <p className="p-6 text-stone-600">Cargando…</p>;
+  if (cargando) return <p className="p-6 text-gray-600">Cargando…</p>;
   if (!usuario) {
     // Se recuerda a dónde iba para volver ahí después de entrar (también con un enlace de WhatsApp).
     sessionStorage.setItem("destino", lugar.pathname + lugar.search);
@@ -40,7 +40,7 @@ export function App() {
           <Route path="/modelos/:id" element={<Modelo />} />
           <Route path="/materiales" element={<Materiales />} />
           <Route path="/checklists" element={<Checklists />} />
-          <Route path="*" element={<p className="text-stone-700">Esta página no existe</p>} />
+          <Route path="*" element={<p className="text-gray-700">Esta página no existe</p>} />
         </Route>
       </Routes>
     </SesionProvider>

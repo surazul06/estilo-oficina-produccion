@@ -4,7 +4,7 @@ import { puede } from "../../domain/permisos";
 import { api } from "../api";
 import { SubirArchivo } from "../componentes/SubirArchivo";
 import { useSesion } from "../sesion";
-import { Boton, Campo, Celda, Etiqueta, Fila, Mensaje, Selector, Tabla, Tarjeta } from "../ui";
+import { Boton, Campo, Celda, Etiqueta, Fila, Mensaje, Selector, Tabla, Tarjeta, Ubicacion, type Tono } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
 import type { ProyectoFila } from "./Proyectos";
 
@@ -24,12 +24,13 @@ const TEXTO_AVISO = {
   muy_ajustado: "Optimizado muy ajustado respecto al área de las piezas",
 } as const;
 
-function Indicador({ titulo, valor }: { titulo: string; valor: number }) {
+function Indicador({ titulo, valor, tono }: { titulo: string; valor: number; tono: Tono }) {
+  const barra = { ok: "border-t-emerald-600", aviso: "border-t-amber-400", error: "border-t-red-600", neutro: "border-t-gray-300", info: "border-t-blue-500" }[tono];
   return (
-    <Tarjeta>
-      <p className="text-sm text-stone-600 dark:text-stone-400">{titulo}</p>
+    <div className={`rounded-lg border border-gray-200 border-t-4 bg-white p-4 shadow-sm ${barra}`}>
+      <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{titulo}</p>
       <p className="mt-1 text-2xl font-bold">{valor}</p>
-    </Tarjeta>
+    </div>
   );
 }
 
@@ -74,23 +75,23 @@ export function Requerimiento() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Link className="text-sm underline" to={`/proyectos/${id}`}>← {proyecto.datos?.nombre ?? "Proyecto"}</Link>
+      <Ubicacion><Link to={`/proyectos/${id}`}>← {proyecto.datos?.nombre ?? "Proyecto"}</Link></Ubicacion>
       <h1 className="text-2xl font-bold">Requerimiento de materiales</h1>
 
       {resumen.datos && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Indicador titulo="Materiales con faltante" valor={resumen.datos.materialesConFaltante} />
-          <Indicador titulo="Sin dato de stock" valor={resumen.datos.materialesSinDatoDeStock} />
-          <Indicador titulo="Optimizados por revisar" valor={resumen.datos.optimizadosPorRevisar} />
+          <Indicador titulo="Materiales con faltante" valor={resumen.datos.materialesConFaltante} tono={resumen.datos.materialesConFaltante > 0 ? "error" : "ok"} />
+          <Indicador titulo="Sin dato de stock" valor={resumen.datos.materialesSinDatoDeStock} tono={resumen.datos.materialesSinDatoDeStock > 0 ? "aviso" : "ok"} />
+          <Indicador titulo="Optimizados por revisar" valor={resumen.datos.optimizadosPorRevisar} tono={resumen.datos.optimizadosPorRevisar > 0 ? "aviso" : "ok"} />
           <Tarjeta>
             <a className="inline-block rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800" href={resumen.datos.whatsapp} target="_blank" rel="noreferrer">Compartir por WhatsApp</a>
-            <p className="mt-2 text-xs text-stone-600 dark:text-stone-400">Abre WhatsApp con el resumen escrito; tú eliges a quién enviarlo.</p>
+            <p className="mt-2 text-xs text-gray-600">Abre WhatsApp con el resumen escrito; tú eliges a quién enviarlo.</p>
           </Tarjeta>
         </div>
       )}
 
-      {req.cargando && !req.datos && <p className="text-stone-600">Cargando…</p>}
-      {req.datos && lineas.length === 0 && terceros.length === 0 && <p className="text-stone-600">Todavía no hay ítems aprobados: el requerimiento se calcula con los ítems aprobados.</p>}
+      {req.cargando && !req.datos && <p className="text-gray-600">Cargando…</p>}
+      {req.datos && lineas.length === 0 && terceros.length === 0 && <p className="text-gray-600">Todavía no hay ítems aprobados: el requerimiento se calcula con los ítems aprobados.</p>}
 
       {lineas.length > 0 && (
         <Tabla columnas={["Material", "Necesidad", "Origen", "Stock", "Faltante", "Avisos", ""]}>
@@ -101,8 +102,8 @@ export function Requerimiento() {
               <Fila key={`${l.materialId}-${l.color}`}>
                 <Celda etiqueta="Material">
                   <span className="flex items-center gap-2">
-                    {m?.imagenUrl && <img src={m.imagenUrl} alt={`Imagen de ${l.materialNombre}`} className="h-10 w-10 rounded-lg border border-stone-200 object-cover dark:border-stone-700" />}
-                    <span className="flex flex-col"><span className="font-medium">{l.materialNombre}</span>{l.color && <span className="text-stone-600 dark:text-stone-400">{l.color}</span>}</span>
+                    {m?.imagenUrl && <img src={m.imagenUrl} alt={`Imagen de ${l.materialNombre}`} className="h-10 w-10 rounded-lg border border-gray-200 object-cover" />}
+                    <span className="flex flex-col"><span className="font-medium">{l.materialNombre}</span>{l.color && <span className="text-gray-600">{l.color}</span>}</span>
                   </span>
                 </Celda>
                 <Celda etiqueta="Necesidad">{`${numero(l.requerido)} ${u}`.trim()}</Celda>
@@ -112,22 +113,20 @@ export function Requerimiento() {
                     {l.optimizadoDesactualizado && <Etiqueta tono="aviso">Optimizado desactualizado</Etiqueta>}
                   </span>
                 </Celda>
-                <Celda etiqueta="Stock">
-                  {l.stock === null ? <Etiqueta>Sin dato</Etiqueta> : (
+                <Celda etiqueta="Stock" tono={l.stock === null ? "aviso" : undefined}>
+                  {l.stock === null ? "Sin dato" : (
                     <span className="flex flex-wrap items-center gap-1"><span>{`${numero(l.stock)} ${u}`.trim()}</span>{l.stockDesactualizado && <Etiqueta tono="aviso">Desactualizado</Etiqueta>}</span>
                   )}
                 </Celda>
-                <Celda etiqueta="Faltante">
-                  {l.faltante === null ? <Etiqueta>Sin dato</Etiqueta>
-                    : l.faltante > 0 ? <span className="font-semibold text-red-700">{numero(l.faltante)}</span>
-                    : <span className="text-emerald-700">Sin faltante</span>}
+                <Celda etiqueta="Faltante" tono={l.faltante === null ? "aviso" : l.faltante > 0 ? "error" : "ok"}>
+                  {l.faltante === null ? "Sin dato" : l.faltante > 0 ? numero(l.faltante) : "Sin faltante"}
                 </Celda>
-                <Celda etiqueta="Avisos">{l.aviso && l.aviso !== "ninguno" ? <span className="text-amber-800 dark:text-amber-300">{TEXTO_AVISO[l.aviso]}</span> : "—"}</Celda>
+                <Celda etiqueta="Avisos">{l.aviso && l.aviso !== "ninguno" ? <span className="text-amber-800">{TEXTO_AVISO[l.aviso]}</span> : "—"}</Celda>
                 <Celda etiqueta="">
                   <span className="flex flex-col items-start gap-1">
                     {puedeOptimizar && <Boton variante="suave" onClick={() => { setFormulario({ materialId: l.materialId, color: l.color ?? "" }); setError(null); }}>Registrar optimizado</Boton>}
                     {m?.tipo === "tablero" && (
-                      <a className="text-sm text-amber-800 underline dark:text-amber-300" href={`/api/proyectos/${id}/listado-corte?materialId=${encodeURIComponent(l.materialId)}${l.color ? `&color=${encodeURIComponent(l.color)}` : ""}&formato=csv`}>Descargar listado de piezas (CSV)</a>
+                      <a className="text-sm text-blue-700 hover:underline" href={`/api/proyectos/${id}/listado-corte?materialId=${encodeURIComponent(l.materialId)}${l.color ? `&color=${encodeURIComponent(l.color)}` : ""}&formato=csv`}>Descargar listado de piezas (CSV)</a>
                     )}
                   </span>
                 </Celda>
@@ -146,7 +145,7 @@ export function Requerimiento() {
             <Campo etiqueta="Color" id="color" name="color" defaultValue={formulario.color} placeholder="Vacío si no aplica" />
             <Campo etiqueta="Cantidad optimizada" id="cantidad" name="cantidad" type="number" min={0} step="any" required />
             <div className="sm:col-span-3"><SubirArchivo etiqueta="Resultado de la optimización (PDF o imagen, opcional)" tipos="plano" alSubir={async (a) => { setArchivoId(a); }} /></div>
-            <p className="text-xs text-stone-600 dark:text-stone-400 sm:col-span-3">La cantidad va en la unidad de compra (planchas, barras…). Manda sobre la estimación mientras los ítems aprobados no cambien.</p>
+            <p className="text-xs text-gray-600 sm:col-span-3">La cantidad va en la unidad de compra (planchas, barras…). Manda sobre la estimación mientras los ítems aprobados no cambien.</p>
             {error && <div className="sm:col-span-3"><Mensaje>{error}</Mensaje></div>}
             <div className="flex gap-2 sm:col-span-3">
               <Boton type="submit">Guardar optimizado</Boton>

@@ -25,7 +25,7 @@ test("por defecto muestra el trabajo de melamina con las cantidades totales del 
 
 test("al cambiar a metal se ven las piezas y accesorios de metal", async () => {
   await pantalla("planta");
-  fireEvent.change(await screen.findByLabelText("Área"), { target: { value: "metal" } });
+  fireEvent.click(await screen.findByRole("tab", { name: "Metal" }));
   await screen.findByText("Parante");
   expect(screen.getByText("Regatón de PVC")).toBeTruthy();
   expect(within(screen.getByText("Parante").closest("li")!).getByText(/40/)).toBeTruthy(); // 4 × 10
@@ -63,6 +63,22 @@ test("Ventas ve el estado del área pero no puede cambiarlo", async () => {
 test("sin ítems aprobados se explica en vez de quedar en blanco", async () => {
   const { deps, aprobado } = await pantalla("planta");
   await deps.db.update(itemProyecto).set({ estado: "por_revisar", versionCongeladaId: null }).where(eq(itemProyecto.id, aprobado));
-  fireEvent.change(await screen.findByLabelText("Área"), { target: { value: "metal" } });
+  fireEvent.click(await screen.findByRole("tab", { name: "Metal" }));
   await screen.findByText(/No hay ítems aprobados con trabajo de metal/);
+});
+
+test("Planta inicia y termina el trabajo con los botones grandes", async () => {
+  await pantalla("planta");
+  fireEvent.click(await screen.findByRole("button", { name: "Iniciar" }));
+  await screen.findByRole("button", { name: "Terminar" });
+  expect(screen.getByRole("button", { name: "Pausar" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
+  await screen.findByRole("button", { name: "Reabrir" });
+  expect(((await screen.findByLabelText("Estado de melamina de Mesa CPU aula 1")) as HTMLSelectElement).value).toBe("terminado");
+});
+
+test("Ventas no ve los botones de Iniciar ni Terminar", async () => {
+  await pantalla("ventas");
+  await screen.findByText("Mesa CPU aula 1");
+  expect(screen.queryByRole("button", { name: "Iniciar" })).toBeNull();
 });

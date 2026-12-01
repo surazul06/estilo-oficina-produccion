@@ -68,9 +68,9 @@ export function Materiales() {
       {editor && (
         <Tarjeta>
           <div className="flex flex-col gap-1">
-            <label htmlFor="csv" className="text-sm font-medium text-stone-700 dark:text-stone-300">Archivo CSV de materiales</label>
+            <label htmlFor="csv" className="text-sm font-medium text-gray-700">Archivo CSV de materiales</label>
             <input id="csv" type="file" accept=".csv,text/csv" onChange={(e) => void importar(e)} className="text-sm" />
-            <p className="text-xs text-stone-600 dark:text-stone-400">Columnas obligatorias: nombre, tipo, unidadCompra, unidadConsumo, factorConversion. Las filas válidas se importan; las demás se listan abajo para corregirlas.</p>
+            <p className="text-xs text-gray-600">Columnas obligatorias: nombre, tipo, unidadCompra, unidadConsumo, factorConversion. Las filas válidas se importan; las demás se listan abajo para corregirlas.</p>
           </div>
           {errorImport && <div className="mt-3"><Mensaje>{errorImport}</Mensaje></div>}
           {importacion && (
@@ -87,8 +87,8 @@ export function Materiales() {
       )}
 
       {error && <Mensaje>{error}</Mensaje>}
-      {cargando && !datos && <p className="text-stone-600">Cargando…</p>}
-      {datos && materiales.length === 0 && <p className="text-stone-600">Todavía no hay materiales.{editor ? " Importa un CSV para empezar." : ""}</p>}
+      {cargando && !datos && <p className="text-gray-600">Cargando…</p>}
+      {datos && materiales.length === 0 && <p className="text-gray-600">Todavía no hay materiales.{editor ? " Importa un CSV para empezar." : ""}</p>}
       {materiales.length > 0 && (
         <Tabla columnas={["Foto", "Material", "Se compra en", "Stock por color", ""]}>
           {materiales.map((m) => (
@@ -96,8 +96,8 @@ export function Materiales() {
               <Celda etiqueta="Foto">
                 <span className="flex flex-col gap-1">
                   {m.imagenUrl
-                    ? <img src={m.imagenUrl} alt={`Imagen de ${m.nombre}`} className="h-14 w-14 rounded-lg border border-stone-200 object-cover dark:border-stone-700" />
-                    : <span className="grid h-14 w-14 place-items-center rounded-lg border border-dashed border-stone-300 text-[10px] text-stone-500 dark:border-stone-600">Sin foto</span>}
+                    ? <img src={m.imagenUrl} alt={`Imagen de ${m.nombre}`} className="h-14 w-14 rounded-lg border border-gray-200 object-cover" />
+                    : <span className="grid h-14 w-14 place-items-center rounded-lg border border-dashed border-gray-300 text-[10px] text-gray-500">Sin foto</span>}
                   {editor && (
                     <SubirArchivo etiqueta={`Foto de ${m.nombre}`} tipos="imagen" id={`foto-${m.id}`}
                       alSubir={async (archivoId) => { await api(`/api/materiales/${m.id}/imagen`, { method: "PUT", body: JSON.stringify({ archivoId }) }); recargar(); }} />
@@ -134,7 +134,7 @@ export function Materiales() {
               <Campo etiqueta="Color" id="color" name="color" placeholder="Negro, Griss, Rovere… (vacío si no aplica)" />
               <Campo etiqueta="Cantidad" id="cantidad" name="cantidad" type="number" min={0} step="any" required />
             </div>
-            <p className="text-xs text-stone-600 dark:text-stone-400">{`Cantidad en ${elegido.unidadCompra}. Si ya hay stock de ese color, se actualiza (no se suma).`}</p>
+            <p className="text-xs text-gray-600">{`Cantidad en ${elegido.unidadCompra}. Si ya hay stock de ese color, se actualiza (no se suma).`}</p>
             {errorForm && <Mensaje>{errorForm}</Mensaje>}
             <div className="flex gap-2">
               <Boton type="submit">Guardar stock</Boton>

@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
-import { ETIQUETA_AREA, ETIQUETA_ESTADO_AVANCE } from "../formato";
+import { ETIQUETA_AREA, ETIQUETA_ESTADO_AVANCE, TONO_AVANCE } from "../formato";
 import { useSesion } from "../sesion";
-import { Mensaje, Selector, Tarjeta } from "../ui";
+import { Boton, Mensaje, Pestanas, rellenoDe, Ubicacion } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
 import { Barra, type AvanceProyecto } from "./Proyecto";
 
@@ -39,41 +39,51 @@ export function TrabajoArea() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Link className="text-sm underline" to={`/proyectos/${id}`}>← Proyecto</Link>
+      <Ubicacion><Link to={`/proyectos/${id}`}>← Proyecto</Link></Ubicacion>
       <h1 className="text-2xl font-bold">Trabajo por área</h1>
-      <Selector etiqueta="Área" id="area" value={area} onChange={(e) => setArea(e.target.value as "melamina" | "metal")} className="max-w-xs"
-        opciones={[{ valor: "melamina", texto: ETIQUETA_AREA.melamina }, { valor: "metal", texto: ETIQUETA_AREA.metal }]} />
+      <Pestanas etiqueta="Área" valor={area} alCambiar={setArea} opciones={[{ valor: "melamina", texto: ETIQUETA_AREA.melamina }, { valor: "metal", texto: ETIQUETA_AREA.metal }]} />
       {error && <Mensaje>{error}</Mensaje>}
       {trabajo.error && <Mensaje>{trabajo.error}</Mensaje>}
-      {trabajo.cargando && !trabajo.datos && <p className="text-stone-600">Cargando…</p>}
-      {trabajo.datos && grupos.size === 0 && <p className="text-stone-600">{`No hay ítems aprobados con trabajo de ${area}.`}</p>}
+      {trabajo.cargando && !trabajo.datos && <p className="text-gray-600">Cargando…</p>}
+      {trabajo.datos && grupos.size === 0 && <p className="text-gray-600">{`No hay ítems aprobados con trabajo de ${area}.`}</p>}
 
       {[...grupos.entries()].map(([itemId, g]) => {
         const d = avance.datos?.items.find((x) => x.itemId === itemId);
         const a = d?.areas.find((x) => x.area === area);
+        const borde = a ? { neutro: "border-l-gray-400", aviso: "border-l-amber-400", ok: "border-l-emerald-600", error: "border-l-red-600", info: "border-l-blue-500" }[TONO_AVANCE[a.estado]] : "border-l-gray-300";
         return (
-          <Tarjeta key={itemId}>
+          <article key={itemId} className={`rounded-lg border border-gray-200 border-l-4 bg-white p-4 shadow-sm ${borde}`}>
             <div className="flex flex-wrap items-start gap-3">
-              {d?.imagenUrl && <img src={d.imagenUrl} alt={`Foto de ${d.modeloNombre ?? g.descripcion}`} className="h-16 w-16 rounded-xl border border-stone-200 object-cover dark:border-stone-700" />}
+              {d?.imagenUrl && <img src={d.imagenUrl} alt={`Foto de ${d.modeloNombre ?? g.descripcion}`} className="h-16 w-16 rounded-md border border-gray-200 object-cover" />}
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <Link className="font-semibold text-amber-800 underline dark:text-amber-300" to={`/proyectos/${id}/items/${itemId}`}>{g.descripcion}</Link>
+                <Link className="font-semibold text-blue-700 hover:underline" to={`/proyectos/${id}/items/${itemId}`}>{g.descripcion}</Link>
                 {d && <Barra valor={d.porcentaje} />}
               </div>
               {a && (puedeAvance
                 ? (
                   <select aria-label={`Estado de ${area} de ${g.descripcion}`} value={a.estado} onChange={(e) => void marcar(itemId, e.target.value)}
-                    className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm dark:bg-stone-800 dark:border-stone-600">
+                    className={`rounded-md px-3 py-2 text-sm font-semibold ${rellenoDe(TONO_AVANCE[a.estado])}`}>
                     {Object.entries(ETIQUETA_ESTADO_AVANCE).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                   </select>
                 )
-                : <span className="text-sm">{ETIQUETA_ESTADO_AVANCE[a.estado]}</span>)}
+                : <span className={`rounded-md px-3 py-2 text-sm font-semibold ${rellenoDe(TONO_AVANCE[a.estado])}`}>{ETIQUETA_ESTADO_AVANCE[a.estado]}</span>)}
             </div>
-            <ul className="mt-3 flex flex-col gap-1 border-t border-stone-100 pt-2 text-sm dark:border-stone-800">
+            <ul className="mt-3 flex flex-col gap-1 border-t border-gray-100 pt-2 text-sm">
               {g.lineas.map((l, i) => (
                 <li key={i} className="flex justify-between gap-3"><span>{l.descripcion}</span><span className="font-medium">{`${numero(l.cantidadTotal)} u.`}</span></li>
               ))}
             </ul>
-          </Tarjeta>
+            {a && puedeAvance && (
+              <div className="mt-3 flex gap-2">
+                {a.estado === "pendiente" && <Boton className="flex-1 py-3 text-base" onClick={() => void marcar(itemId, "en_proceso")}>Iniciar</Boton>}
+                {a.estado === "en_proceso" && <>
+                  <Boton variante="suave" className="flex-1 py-3 text-base" onClick={() => void marcar(itemId, "pendiente")}>Pausar</Boton>
+                  <Boton variante="exito" className="flex-1 py-3 text-base" onClick={() => void marcar(itemId, "terminado")}>Terminar</Boton>
+                </>}
+                {a.estado === "terminado" && <Boton variante="suave" className="flex-1 py-3 text-base" onClick={() => void marcar(itemId, "en_proceso")}>Reabrir</Boton>}
+              </div>
+            )}
+          </article>
         );
       })}
     </div>

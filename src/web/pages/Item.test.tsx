@@ -20,9 +20,10 @@ test("la ficha muestra la descripción, cantidad, estado, modelo y colores del �
   await ficha("diseno");
   await screen.findByRole("heading", { name: "Mesa CPU aula 2" });
   expect(screen.getByText("Por revisar")).toBeTruthy();
-  await screen.findByText("Modelo: Mesa CPU 650 (v1)");
-  expect(screen.getByText("Melamina: Haya")).toBeTruthy();
-  expect(screen.getByText("Cantidad: 5")).toBeTruthy();
+  const datos = within(screen.getByRole("region", { name: "Datos del ítem" }));
+  await waitFor(() => expect(datos.getByText("Modelo").nextElementSibling!.textContent).toBe("Mesa CPU 650 (v1)"));
+  expect(datos.getByText("Melamina").nextElementSibling!.textContent).toBe("Haya");
+  expect(datos.getByText("Cantidad").nextElementSibling!.textContent).toBe("5");
 });
 
 test("el despiece muestra las piezas por unidad y del lote completo", async () => {
@@ -167,7 +168,7 @@ test("Ventas corrige los colores de un ítem por revisar", async () => {
   expect((campo as HTMLInputElement).value).toBe("Negro");
   fireEvent.change(campo, { target: { value: "Blanco" } });
   fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
-  await screen.findByText("Metal: Blanco");
+  await waitFor(() => expect(within(screen.getByRole("region", { name: "Datos del ítem" })).getByText("Metal").nextElementSibling!.textContent).toBe("Blanco"));
 });
 
 test("un ítem aprobado no se edita: no hay formulario de datos", async () => {

@@ -43,7 +43,7 @@ test("el faltante aparece en rojo y cuánto es", async () => {
   abrir();
   const fila = (await screen.findByText("Regatón de PVC")).closest("tr")!;
   const faltante = await within(fila).findByText("28");
-  expect(faltante.className).toContain("text-red");
+  expect(faltante.closest("td")!.className).toContain("bg-red"); // la celda completa va en rojo
 });
 
 test("con stock suficiente no hay faltante", async () => {

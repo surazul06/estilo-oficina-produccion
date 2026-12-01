@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { puede } from "../domain/permisos";
 import type { Rol } from "../domain/tipos";
@@ -8,35 +9,49 @@ export const ETIQUETA_ROL: Record<Rol, string> = {
   ventas: "Ventas", diseno: "Diseño", coordinacion: "Coordinación", planta: "Planta", almacen: "Almacén", gerencia: "Gerencia",
 };
 
+const Icono = ({ children }: { children: ReactNode }) => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
+);
+const ICONOS = {
+  proyectos: <Icono><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M8 4v5" /></Icono>,
+  modelos: <Icono><path d="M3 9l9-5 9 5-9 5-9-5z" /><path d="M3 14l9 5 9-5" /></Icono>,
+  materiales: <Icono><path d="M4 7l8-4 8 4v10l-8 4-8-4V7z" /><path d="M4 7l8 4 8-4M12 11v10" /></Icono>,
+  checklists: <Icono><path d="M9 6h11M9 12h11M9 18h11" /><path d="M3.5 6l1.2 1.2L6.8 5M3.5 12l1.2 1.2L6.8 11M3.5 18l1.2 1.2L6.8 17" /></Icono>,
+};
+
 export function Layout() {
   const { usuario, salir } = useSesion();
   if (!usuario) return null;
   const enlaces = [
-    { a: "/proyectos", texto: "Proyectos", ver: true },
-    { a: "/modelos", texto: "Modelos", ver: true },
-    { a: "/materiales", texto: "Materiales", ver: usuario.rol !== "ventas" },
-    { a: "/checklists", texto: "Checklists", ver: puede(usuario.rol, "checklist.editar") },
+    { a: "/proyectos", texto: "Proyectos", icono: ICONOS.proyectos, ver: true },
+    { a: "/modelos", texto: "Modelos", icono: ICONOS.modelos, ver: true },
+    { a: "/materiales", texto: "Materiales", icono: ICONOS.materiales, ver: usuario.rol !== "ventas" },
+    { a: "/checklists", texto: "Checklists", icono: ICONOS.checklists, ver: puede(usuario.rol, "checklist.editar") },
   ].filter((e) => e.ver);
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
-      <header className="sticky top-0 z-10 border-b border-stone-200 bg-white/95 backdrop-blur dark:border-stone-800 dark:bg-stone-900/95">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-          <span className="font-bold tracking-tight">Estilo Oficina</span>
-          <nav className="flex flex-wrap gap-1" aria-label="Principal">
+    <div className="min-h-screen bg-gray-100 text-gray-900">
+      <header className="sticky top-0 z-10 border-b border-gray-200 bg-white shadow-sm">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 px-4">
+          <div className="flex items-center gap-2 py-3">
+            <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-md bg-blue-600 text-sm font-bold text-white">EO</span>
+            <span className="font-bold tracking-tight">Estilo Oficina</span>
+          </div>
+          <nav className="order-last -mx-4 flex w-full overflow-x-auto px-4 md:order-none md:mx-0 md:w-auto md:px-0" aria-label="Principal">
             {enlaces.map((e) => (
-              <NavLink key={e.a} to={e.a} className={({ isActive }) => `rounded-md px-3 py-1.5 text-sm font-medium ${isActive ? "bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-100" : "text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800"}`}>
-                {e.texto}
+              <NavLink key={e.a} to={e.a}
+                className={({ isActive }) => `flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold md:py-4 ${isActive ? "border-blue-600 text-blue-700" : "border-transparent text-gray-600 hover:text-gray-900"}`}>
+                {e.icono}{e.texto}
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-3">
-            <span className="text-sm text-stone-600 dark:text-stone-400">{ETIQUETA_ROL[usuario.rol]}</span>
+          <div className="ml-auto flex items-center gap-3 py-2">
+            <span className="rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-800">{ETIQUETA_ROL[usuario.rol]}</span>
             <Boton variante="suave" onClick={() => void salir()}>Salir</Boton>
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6"><Outlet /></main>
+      <main className="mx-auto max-w-7xl px-4 py-6"><Outlet /></main>
     </div>
   );
 }
