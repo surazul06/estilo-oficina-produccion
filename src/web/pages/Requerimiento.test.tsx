@@ -1,0 +1,154 @@
+import { test, expect } from "bun:test";
+import { fireEvent, waitFor, within } from "@testing-library/react";
+import { eq } from "drizzle-orm";
+import { cambioEstadoItem, itemProyecto, optimizado, pieza, stock } from "../../db/schema";
+import { proyectoConItems } from "../fixturas";
+import { entornoWeb, montar, screen, usarDom } from "../prueba";
+import type { Rol } from "../../domain/tipos";
+
+usarDom();
+const DIA = 24 * 60 * 60 * 1000;
+
+async function pantalla(rol: Rol) {
+  const { deps } = await entornoWeb(rol);
+  const f = await proyectoConItems(deps);
+  const abrir = () => montar(`/proyectos/${f.proyectoId}/requerimiento`);
+  return { deps, ...f, abrir };
+}
+const filaDe = (texto: string) => screen.getByText(texto).closest("tr")!;
+
+test("la tabla lista cada material y color con su necesidad estimada", async () => {
+  const { abrir } = await pantalla("planta");
+  abrir();
+  await screen.findByRole("heading", { name: "Requerimiento de materiales" });
+  const mel = (await screen.findByText("Melamina 18 mm")).closest("tr")!;
+  expect(within(mel).getByText("Haya")).toBeTruthy();
+  expect(within(mel).getByText("Estimado")).toBeTruthy();
+  await within(mel).findByText(/0[.,]81 plancha/); // 10 × 0,4225 ÷ 5,246
+  expect(within(filaDe("Tubo 1 pulgada")).getByText(/^4 barra/)).toBeTruthy(); // 10 × 2,4 ÷ 6
+  expect(within(filaDe("Regatón de PVC")).getByText(/40 unidad/)).toBeTruthy();
+});
+
+test("sin stock registrado dice 'Sin dato', nunca 0", async () => {
+  const { abrir } = await pantalla("planta");
+  abrir();
+  const fila = (await screen.findByText("Regatón de PVC")).closest("tr")!;
+  expect(within(fila).getAllByText("Sin dato").length).toBeGreaterThanOrEqual(1);
+  expect(within(fila).queryByText("0")).toBeNull();
+});
+
+test("el faltante aparece en rojo y cuánto es", async () => {
+  const { deps, reg, abrir } = await pantalla("planta");
+  await deps.db.insert(stock).values({ materialId: reg, color: "Negro", cantidad: 12, actualizadoEn: new Date() });
+  abrir();
+  const fila = (await screen.findByText("Regatón de PVC")).closest("tr")!;
+  const faltante = await within(fila).findByText("28");
+  expect(faltante.className).toContain("text-red");
+});
+
+test("con stock suficiente no hay faltante", async () => {
+  const { deps, reg, abrir } = await pantalla("planta");
+  await deps.db.insert(stock).values({ materialId: reg, color: "Negro", cantidad: 100, actualizadoEn: new Date() });
+  abrir();
+  const fila = (await screen.findByText("Regatón de PVC")).closest("tr")!;
+  await within(fila).findByText("Sin faltante");
+});
+
+test("un stock viejo se marca 'Desactualizado'", async () => {
+  const { deps, reg, abrir } = await pantalla("planta");
+  await deps.db.insert(stock).values({ materialId: reg, color: "Negro", cantidad: 100, actualizadoEn: new Date(Date.now() - 45 * DIA) });
+  abrir();
+  const fila = (await screen.findByText("Regatón de PVC")).closest("tr")!;
+  await within(fila).findByText("Desactualizado");
+});
+
+test("Planta registra el optimizado y este manda sobre la estimación", async () => {
+  const { abrir } = await pantalla("planta");
+  abrir();
+  fireEvent.click((await screen.findAllByRole("button", { name: "Registrar optimizado" }))[0]!);
+  fireEvent.change(screen.getByLabelText("Cantidad optimizada"), { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar optimizado" }));
+  await waitFor(() => expect(within(screen.getByText("Melamina 18 mm").closest("tr")!).getByText("Optimizado")).toBeTruthy());
+});
+
+test("un optimizado por debajo del mínimo teórico avisa", async () => {
+  const { abrir } = await pantalla("planta");
+  abrir();
+  fireEvent.click((await screen.findAllByRole("button", { name: "Registrar optimizado" }))[0]!);
+  fireEvent.change(screen.getByLabelText("Cantidad optimizada"), { target: { value: "0.5" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar optimizado" }));
+  await screen.findAllByText(/por debajo del mínimo teórico/i);
+});
+
+test("un optimizado viejo (cambiaron los ítems aprobados después) se marca desactualizado", async () => {
+  const { deps, proyectoId, mel, aprobado, abrir } = await pantalla("planta");
+  await deps.db.insert(optimizado).values({ proyectoId, materialId: mel, color: "Haya", cantidad: 2, registradoPor: "usuario-planta", registradoEn: new Date(Date.now() - 2 * DIA) });
+  await deps.db.insert(cambioEstadoItem).values({ itemId: aprobado, desde: "por_revisar", hacia: "aprobado_tecnico", usuarioId: "usuario-diseno", creadoEn: new Date(Date.now() - DIA) });
+  abrir();
+  const fila = (await screen.findByText("Melamina 18 mm")).closest("tr")!;
+  await within(fila).findByText(/Optimizado desactualizado/);
+});
+
+test("Planta puede registrar el optimizado de un material sin cálculo (tubo a mano)", async () => {
+  const { deps, tubo, abrir } = await pantalla("planta");
+  await deps.db.update(pieza).set({ consumoPorUnidad: null }).where(eq(pieza.materialId, tubo));
+  abrir();
+  await screen.findByText("Melamina 18 mm");
+  fireEvent.click(screen.getAllByRole("button", { name: "Registrar optimizado" })[0]!);
+  fireEvent.change(screen.getByLabelText("Material"), { target: { value: tubo } });
+  fireEvent.change(screen.getByLabelText("Color"), { target: { value: "Negro" } });
+  fireEvent.change(screen.getByLabelText("Cantidad optimizada"), { target: { value: "18" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar optimizado" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Guardar optimizado" })).toBeNull()); // el formulario se cierra al guardar
+  const fila = (await screen.findByText("Tubo 1 pulgada")).closest("tr")!;
+  await within(fila).findByText("Optimizado");
+  expect(within(fila).getByText(/18 barra/)).toBeTruthy();
+});
+
+test("Ventas ve el requerimiento pero no puede registrar el optimizado", async () => {
+  const { abrir } = await pantalla("ventas");
+  abrir();
+  await screen.findByText("Melamina 18 mm");
+  expect(screen.queryByRole("button", { name: "Registrar optimizado" })).toBeNull();
+});
+
+test("las tarjetas dicen cuántos materiales faltan y cuántos no tienen dato de stock", async () => {
+  const { deps, reg, abrir } = await pantalla("planta");
+  await deps.db.insert(stock).values({ materialId: reg, color: "Negro", cantidad: 12, actualizadoEn: new Date() });
+  abrir();
+  await screen.findByText("Materiales con faltante");
+  expect((await screen.findByText("Materiales con faltante")).parentElement!.textContent).toContain("1");
+  expect(screen.getByText("Sin dato de stock").parentElement!.textContent).toContain("2");
+});
+
+test("el botón de WhatsApp abre un enlace wa.me con el resumen", async () => {
+  const { abrir } = await pantalla("planta");
+  abrir();
+  const enlace = (await screen.findByRole("link", { name: "Compartir por WhatsApp" })) as HTMLAnchorElement;
+  expect(enlace.getAttribute("href")).toStartWith("https://wa.me/?text=");
+  expect(decodeURIComponent(enlace.getAttribute("href")!)).toContain("Equipamiento CETPRO");
+  expect(enlace.getAttribute("target")).toBe("_blank");
+});
+
+test("los tableros ofrecen descargar el listado de piezas en CSV", async () => {
+  const { mel, proyectoId, abrir } = await pantalla("planta");
+  abrir();
+  const enlace = (await screen.findByRole("link", { name: "Descargar listado de piezas (CSV)" })) as HTMLAnchorElement;
+  expect(enlace.getAttribute("href")).toBe(`/api/proyectos/${proyectoId}/listado-corte?materialId=${mel}&color=Haya&formato=csv`);
+});
+
+test("las piezas de terceros salen como pedidos aparte", async () => {
+  const { deps, versionId, abrir } = await pantalla("planta");
+  await deps.db.insert(pieza).values({ versionModeloId: versionId, nombre: "Asiento polipropileno", area: "tercero", cantidadPorUnidad: 1, consumoPorUnidad: 1 });
+  abrir();
+  await screen.findByRole("heading", { name: "Pedidos a terceros" });
+  const fila = (await screen.findByText("Asiento polipropileno")).closest("tr")!;
+  expect(within(fila).getByText("10")).toBeTruthy();
+});
+
+test("sin ítems aprobados no hay tabla y se explica", async () => {
+  const { deps, aprobado, abrir } = await pantalla("planta");
+  await deps.db.update(itemProyecto).set({ estado: "por_revisar", versionCongeladaId: null }).where(eq(itemProyecto.id, aprobado));
+  abrir();
+  await screen.findByText(/Todavía no hay ítems aprobados/);
+});

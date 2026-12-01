@@ -1,3 +1,175 @@
+import { useState, type FormEvent } from "react";
+import { Link, useParams } from "react-router-dom";
+import { puede } from "../../domain/permisos";
+import { api } from "../api";
+import { SubirArchivo } from "../componentes/SubirArchivo";
+import { useSesion } from "../sesion";
+import { Boton, Campo, Celda, Etiqueta, Fila, Mensaje, Selector, Tabla, Tarjeta } from "../ui";
+import { mensajeDe, useCarga } from "../useApi";
+import type { ProyectoFila } from "./Proyectos";
+
+interface Linea {
+  materialId: string; materialNombre: string; color: string | null; estimado: number; optimizado: number | null; requerido: number;
+  origenDato: "estimado" | "optimizado"; optimizadoDesactualizado: boolean; stock: number | null; faltante: number | null;
+  stockDesactualizado: boolean; aviso: "ninguno" | "por_debajo_del_minimo" | "muy_ajustado" | null;
+}
+interface Requerimiento { lineas: Linea[]; pedidosTerceros: { itemId: string; descripcion: string; cantidad: number }[] }
+interface Resumen { materialesConFaltante: number; materialesSinDatoDeStock: number; optimizadosPorRevisar: number; whatsapp: string }
+interface MaterialDato { id: string; nombre: string; tipo: string; unidadCompra: string; imagenUrl: string | null }
+interface ItemMin { id: string; descripcion: string }
+
+const numero = (n: number) => new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 }).format(n);
+const TEXTO_AVISO = {
+  por_debajo_del_minimo: "Optimizado por debajo del mínimo teórico: revisa el cálculo",
+  muy_ajustado: "Optimizado muy ajustado respecto al área de las piezas",
+} as const;
+
+function Indicador({ titulo, valor }: { titulo: string; valor: number }) {
+  return (
+    <Tarjeta>
+      <p className="text-sm text-stone-600 dark:text-stone-400">{titulo}</p>
+      <p className="mt-1 text-2xl font-bold">{valor}</p>
+    </Tarjeta>
+  );
+}
+
 export function Requerimiento() {
-  return <h1 className="text-2xl font-bold">Requerimiento de materiales</h1>;
+  const { id } = useParams();
+  const { usuario } = useSesion();
+  const proyecto = useCarga<ProyectoFila & { items: ItemMin[] }>(`/api/proyectos/${id}`);
+  const req = useCarga<Requerimiento>(`/api/proyectos/${id}/requerimiento`);
+  const resumen = useCarga<Resumen>(`/api/proyectos/${id}/resumen`);
+  const materiales = useCarga<MaterialDato[]>("/api/materiales");
+  const [formulario, setFormulario] = useState<{ materialId: string; color: string } | null>(null);
+  const [archivoId, setArchivoId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const puedeOptimizar = usuario ? puede(usuario.rol, "optimizado.registrar") : false;
+
+  const mats = [...(materiales.datos ?? [])].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  const material = (mid: string) => mats.find((m) => m.id === mid);
+  const itemDe = (iid: string) => proyecto.datos?.items.find((i) => i.id === iid)?.descripcion ?? "—";
+
+  async function guardar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const campos = e.currentTarget.elements;
+    const leer = (n: string) => (campos.namedItem(n) as HTMLInputElement | HTMLSelectElement).value.trim();
+    const cantidad = Number(leer("cantidad"));
+    setError(null);
+    if (!Number.isFinite(cantidad) || cantidad <= 0) { setError("La cantidad optimizada debe ser mayor que 0"); return; }
+    try {
+      await api(`/api/proyectos/${id}/optimizado`, {
+        method: "PUT",
+        body: JSON.stringify({ materialId: leer("material"), color: leer("color") === "" ? null : leer("color"), cantidad, archivoId: archivoId ?? undefined }),
+      });
+      setFormulario(null); setArchivoId(null);
+      req.recargar(); resumen.recargar();
+    } catch (err) {
+      setError(mensajeDe(err));
+    }
+  }
+
+  if (req.error) return <div className="flex flex-col gap-3"><Mensaje>{req.error}</Mensaje><Link className="underline" to={`/proyectos/${id}`}>← Proyecto</Link></div>;
+  const lineas = req.datos?.lineas ?? [];
+  const terceros = req.datos?.pedidosTerceros ?? [];
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Link className="text-sm underline" to={`/proyectos/${id}`}>← {proyecto.datos?.nombre ?? "Proyecto"}</Link>
+      <h1 className="text-2xl font-bold">Requerimiento de materiales</h1>
+
+      {resumen.datos && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Indicador titulo="Materiales con faltante" valor={resumen.datos.materialesConFaltante} />
+          <Indicador titulo="Sin dato de stock" valor={resumen.datos.materialesSinDatoDeStock} />
+          <Indicador titulo="Optimizados por revisar" valor={resumen.datos.optimizadosPorRevisar} />
+          <Tarjeta>
+            <a className="inline-block rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800" href={resumen.datos.whatsapp} target="_blank" rel="noreferrer">Compartir por WhatsApp</a>
+            <p className="mt-2 text-xs text-stone-600 dark:text-stone-400">Abre WhatsApp con el resumen escrito; tú eliges a quién enviarlo.</p>
+          </Tarjeta>
+        </div>
+      )}
+
+      {req.cargando && !req.datos && <p className="text-stone-600">Cargando…</p>}
+      {req.datos && lineas.length === 0 && terceros.length === 0 && <p className="text-stone-600">Todavía no hay ítems aprobados: el requerimiento se calcula con los ítems aprobados.</p>}
+
+      {lineas.length > 0 && (
+        <Tabla columnas={["Material", "Necesidad", "Origen", "Stock", "Faltante", "Avisos", ""]}>
+          {lineas.map((l) => {
+            const m = material(l.materialId);
+            const u = m?.unidadCompra ?? "";
+            return (
+              <Fila key={`${l.materialId}-${l.color}`}>
+                <Celda etiqueta="Material">
+                  <span className="flex items-center gap-2">
+                    {m?.imagenUrl && <img src={m.imagenUrl} alt={`Imagen de ${l.materialNombre}`} className="h-10 w-10 rounded-lg border border-stone-200 object-cover dark:border-stone-700" />}
+                    <span className="flex flex-col"><span className="font-medium">{l.materialNombre}</span>{l.color && <span className="text-stone-600 dark:text-stone-400">{l.color}</span>}</span>
+                  </span>
+                </Celda>
+                <Celda etiqueta="Necesidad">{`${numero(l.requerido)} ${u}`.trim()}</Celda>
+                <Celda etiqueta="Origen">
+                  <span className="flex flex-wrap gap-1">
+                    <Etiqueta tono={l.origenDato === "optimizado" ? "ok" : "neutro"}>{l.origenDato === "optimizado" ? "Optimizado" : "Estimado"}</Etiqueta>
+                    {l.optimizadoDesactualizado && <Etiqueta tono="aviso">Optimizado desactualizado</Etiqueta>}
+                  </span>
+                </Celda>
+                <Celda etiqueta="Stock">
+                  {l.stock === null ? <Etiqueta>Sin dato</Etiqueta> : (
+                    <span className="flex flex-wrap items-center gap-1"><span>{`${numero(l.stock)} ${u}`.trim()}</span>{l.stockDesactualizado && <Etiqueta tono="aviso">Desactualizado</Etiqueta>}</span>
+                  )}
+                </Celda>
+                <Celda etiqueta="Faltante">
+                  {l.faltante === null ? <Etiqueta>Sin dato</Etiqueta>
+                    : l.faltante > 0 ? <span className="font-semibold text-red-700">{numero(l.faltante)}</span>
+                    : <span className="text-emerald-700">Sin faltante</span>}
+                </Celda>
+                <Celda etiqueta="Avisos">{l.aviso && l.aviso !== "ninguno" ? <span className="text-amber-800 dark:text-amber-300">{TEXTO_AVISO[l.aviso]}</span> : "—"}</Celda>
+                <Celda etiqueta="">
+                  <span className="flex flex-col items-start gap-1">
+                    {puedeOptimizar && <Boton variante="suave" onClick={() => { setFormulario({ materialId: l.materialId, color: l.color ?? "" }); setError(null); }}>Registrar optimizado</Boton>}
+                    {m?.tipo === "tablero" && (
+                      <a className="text-sm text-amber-800 underline dark:text-amber-300" href={`/api/proyectos/${id}/listado-corte?materialId=${encodeURIComponent(l.materialId)}${l.color ? `&color=${encodeURIComponent(l.color)}` : ""}&formato=csv`}>Descargar listado de piezas (CSV)</a>
+                    )}
+                  </span>
+                </Celda>
+              </Fila>
+            );
+          })}
+        </Tabla>
+      )}
+
+      {puedeOptimizar && !formulario && req.datos && <div><Boton variante="suave" onClick={() => setFormulario({ materialId: mats[0]?.id ?? "", color: "" })}>Registrar optimizado de otro material</Boton></div>}
+      {puedeOptimizar && formulario && (
+        <Tarjeta>
+          <form key={`${formulario.materialId}-${formulario.color}`} onSubmit={guardar} className="grid gap-3 sm:grid-cols-3">
+            <h2 className="text-lg font-semibold sm:col-span-3">Registrar el requerimiento optimizado</h2>
+            <Selector etiqueta="Material" id="material" name="material" defaultValue={formulario.materialId} opciones={mats.map((m) => ({ valor: m.id, texto: m.nombre }))} />
+            <Campo etiqueta="Color" id="color" name="color" defaultValue={formulario.color} placeholder="Vacío si no aplica" />
+            <Campo etiqueta="Cantidad optimizada" id="cantidad" name="cantidad" type="number" min={0} step="any" required />
+            <div className="sm:col-span-3"><SubirArchivo etiqueta="Resultado de la optimización (PDF o imagen, opcional)" tipos="plano" alSubir={async (a) => { setArchivoId(a); }} /></div>
+            <p className="text-xs text-stone-600 dark:text-stone-400 sm:col-span-3">La cantidad va en la unidad de compra (planchas, barras…). Manda sobre la estimación mientras los ítems aprobados no cambien.</p>
+            {error && <div className="sm:col-span-3"><Mensaje>{error}</Mensaje></div>}
+            <div className="flex gap-2 sm:col-span-3">
+              <Boton type="submit">Guardar optimizado</Boton>
+              <Boton type="button" variante="suave" onClick={() => { setFormulario(null); setError(null); }}>Cancelar</Boton>
+            </div>
+          </form>
+        </Tarjeta>
+      )}
+
+      {terceros.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-lg font-semibold">Pedidos a terceros</h2>
+          <Tabla columnas={["Pieza", "Cantidad", "Ítem"]}>
+            {terceros.map((t, i) => (
+              <Fila key={`${t.itemId}-${i}`}>
+                <Celda etiqueta="Pieza">{t.descripcion}</Celda>
+                <Celda etiqueta="Cantidad">{numero(t.cantidad)}</Celda>
+                <Celda etiqueta="Ítem">{itemDe(t.itemId)}</Celda>
+              </Fila>
+            ))}
+          </Tabla>
+        </section>
+      )}
+    </div>
+  );
 }

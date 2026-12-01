@@ -6,7 +6,7 @@ const DIA = 24 * 60 * 60 * 1000;
 
 export async function proyectoConItems(deps: Deps, opciones: { entregaEnDias?: number | null; fotoModelo?: boolean } = {}) {
   const { db } = deps;
-  const [mel] = await db.insert(material).values({ nombre: "Melamina 18 mm", tipo: "tablero", espesorMm: 18, unidadCompra: "plancha", unidadConsumo: "m2", factorConversion: 5.246 }).returning();
+  const [mel] = await db.insert(material).values({ nombre: "Melamina 18 mm", tipo: "tablero", espesorMm: 18, unidadCompra: "plancha", unidadConsumo: "m2", factorConversion: 5.246, planchaLargoMm: 2440, planchaAnchoMm: 2150 }).returning();
   const [tubo] = await db.insert(material).values({ nombre: "Tubo 1 pulgada", tipo: "tubo", unidadCompra: "barra", unidadConsumo: "m", factorConversion: 6 }).returning();
   const [reg] = await db.insert(material).values({ nombre: "Regatón de PVC", tipo: "accesorio", unidadCompra: "unidad", unidadConsumo: "unidad", factorConversion: 1 }).returning();
 

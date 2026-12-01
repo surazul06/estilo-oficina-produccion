@@ -131,3 +131,11 @@ test("un proyecto que no existe muestra el error y un enlace para volver", async
   await screen.findByText(/Proyecto no encontrado/);
   expect(screen.getByRole("link", { name: "← Proyectos" })).toBeTruthy();
 });
+
+test("la tarjeta de materiales dice cuántos faltan y cuántos no tienen dato de stock", async () => {
+  const { deps } = await entornoWeb("planta");
+  const { proyectoId } = await proyectoConItems(deps);
+  montar(`/proyectos/${proyectoId}`);
+  await screen.findByText("Materiales con faltante");
+  expect(await screen.findByText("Sin dato de stock en 3 materiales")).toBeTruthy();
+});

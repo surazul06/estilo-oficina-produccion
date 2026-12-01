@@ -69,6 +69,7 @@ export function Proyecto() {
   const proyecto = useCarga<ProyectoDetalle>(`/api/proyectos/${id}`);
   const avance = useCarga<AvanceProyecto>(`/api/proyectos/${id}/avance`);
   const modelos = useCarga<ModeloLista[]>("/api/modelos");
+  const resumen = useCarga<{ materialesConFaltante: number; materialesSinDatoDeStock: number }>(`/api/proyectos/${id}/resumen`);
   const [agregando, setAgregando] = useState(false);
   const [errorForm, setErrorForm] = useState<string | null>(null);
   const [errorFecha, setErrorFecha] = useState<string | null>(null);
@@ -77,7 +78,7 @@ export function Proyecto() {
   const puedeCargar = rol ? puede(rol, "item.cargar") : false;
   const puedeFecha = rol ? puede(rol, "proyecto.fecha") : false;
 
-  function recargar() { proyecto.recargar(); avance.recargar(); }
+  function recargar() { proyecto.recargar(); avance.recargar(); resumen.recargar(); }
 
   if (proyecto.error) return <div className="flex flex-col gap-3"><Mensaje>{proyecto.error}</Mensaje><Link className="underline" to="/proyectos">← Proyectos</Link></div>;
   if (!proyecto.datos) return <p className="text-stone-600">Cargando…</p>;
@@ -131,11 +132,14 @@ export function Proyecto() {
         <p className="text-stone-600 dark:text-stone-400">{p.cliente}{p.codigoOp ? ` · OP ${p.codigoOp}` : ""} · Norma {ETIQUETA_NORMA[p.normaAplicable]}</p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Indicador titulo="Ítems aprobados" valor={`${aprobados} de ${p.items.length}`} detalle={p.items.length - aprobados > 0 ? `${p.items.length - aprobados} por aprobar` : "Todos aprobados"} />
         <Indicador titulo="Avance de fabricación"
           valor={a?.general.porcentaje != null ? `${a.general.porcentaje} %` : "—"}
           detalle={a ? (a.general.porcentaje === null ? "Sin ítems aprobados todavía" : `Sobre ${a.general.itemsContados} ítem(s) aprobado(s), ponderado por cantidad`) : "Calculando…"} />
+        <Indicador titulo="Materiales con faltante"
+          valor={resumen.datos ? resumen.datos.materialesConFaltante : "—"}
+          detalle={resumen.datos ? (resumen.datos.materialesSinDatoDeStock > 0 ? `Sin dato de stock en ${resumen.datos.materialesSinDatoDeStock} material${resumen.datos.materialesSinDatoDeStock === 1 ? "" : "es"}` : "Con el stock al día") : undefined} />
         <Indicador titulo="Entrega" valor={fechaCorta(a?.tiempo.fechaEntrega ?? p.fechaDespacho)} detalle={a ? textoDias(a.tiempo.diasRestantes) : undefined} />
         <Indicador titulo="Horas restantes estimadas"
           valor={a ? (a.tiempo.horasRestantes === null ? "Sin estimar" : `${a.tiempo.horasRestantes} h`) : "—"}
