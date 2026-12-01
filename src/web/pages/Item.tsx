@@ -28,9 +28,9 @@ interface ChecklistDato { version: number | null; puntos: { clave: string; texto
 interface ModeloLista { id: string; codigo: string; nombre: string; versiones: { id: string; numero: number; estado: string }[] }
 interface MaterialMin { id: string; nombre: string }
 
-const ETIQUETA_COLOR = { melamina: "Melamina", canto: "Canto", metal: "Metal", regaton: "Regatón", asiento: "Asiento" } as const;
+const ETIQUETA_COLOR = { melamina: "Melamina", canto: "Canto", metal: "Metal", regaton: "Regatón", asiento: "Asiento", respaldo: "Respaldo" } as const;
 const CAMPO_COLOR: Record<(typeof CLAVES_COLOR)[number], string> = {
-  melamina: "Color de la melamina", canto: "Color del canto", metal: "Color del metal", regaton: "Color de regatones", asiento: "Color del asiento",
+  melamina: "Color de la melamina", canto: "Color del canto", metal: "Color del metal", regaton: "Color de regatones", asiento: "Color del asiento", respaldo: "Color del respaldo",
 };
 const numero = (n: number) => new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 }).format(n);
 

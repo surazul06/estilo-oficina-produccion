@@ -29,7 +29,7 @@ export interface AvanceProyecto {
 interface ModeloLista { id: string; codigo: string; nombre: string; versiones: { id: string; numero: number; estado: string }[] }
 
 const COLORES: Record<(typeof CLAVES_COLOR)[number], string> = {
-  melamina: "Color de la melamina", canto: "Color del canto", metal: "Color del metal", regaton: "Color de regatones", asiento: "Color del asiento",
+  melamina: "Color de la melamina", canto: "Color del canto", metal: "Color del metal", regaton: "Color de regatones", asiento: "Color del asiento", respaldo: "Color del respaldo",
 };
 const APROBADOS = ["aprobado_tecnico", "liberado"];
 
