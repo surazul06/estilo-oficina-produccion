@@ -6,6 +6,7 @@ import { MaterialCambioSchema, MaterialNuevoSchema, parsearCsvMateriales } from 
 import { ErrorDominio } from "../../domain/errores";
 import { normalizarTexto } from "../../domain/texto";
 import { guardia, requiereSesion } from "../auth-middleware";
+import { urlsDeArchivos, verificarImagen } from "../imagenes";
 import type { Deps, VariablesApp } from "../tipos";
 import { leerCuerpo } from "../validar";
 
@@ -14,13 +15,15 @@ const StockSchema = z.object({
   cantidad: z.number().min(0),
 });
 
-export function rutasMateriales({ db }: Deps) {
+export function rutasMateriales({ db, almacen }: Deps) {
   const r = new Hono<{ Variables: VariablesApp }>();
 
   r.get("/", requiereSesion, async (c) => {
     const [materiales, stocks] = await Promise.all([db.select().from(material), db.select().from(stock)]);
+    const urls = await urlsDeArchivos(db, almacen, materiales.map((m) => m.imagenArchivoId));
     return c.json(materiales.map((m) => ({
       ...m,
+      imagenUrl: m.imagenArchivoId ? urls.get(m.imagenArchivoId) ?? null : null,
       stock: stocks.filter((s) => s.materialId === m.id).map(({ color, cantidad, actualizadoEn }) => ({ color, cantidad, actualizadoEn })),
     })));
   });
@@ -43,6 +46,15 @@ export function rutasMateriales({ db }: Deps) {
       : await db.update(material).set(cambios).where(eq(material.id, c.req.param("id"))).returning();
     if (!m) throw new ErrorDominio("Material no encontrado", "no_encontrado");
     return c.json(m);
+  });
+
+  // Foto del material o accesorio (la sube Almacén). `null` la quita.
+  r.put("/:id/imagen", guardia("stock.editar"), async (c) => {
+    const { archivoId } = await leerCuerpo(c, z.object({ archivoId: z.string().min(1).nullable() }));
+    if (archivoId) await verificarImagen(db, archivoId);
+    const [m] = await db.update(material).set({ imagenArchivoId: archivoId }).where(eq(material.id, c.req.param("id"))).returning();
+    if (!m) throw new ErrorDominio("Material no encontrado", "no_encontrado");
+    return c.json({ id: m.id, imagenArchivoId: m.imagenArchivoId });
   });
 
   r.put("/:id/stock", guardia("stock.editar"), async (c) => {

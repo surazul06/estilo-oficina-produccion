@@ -1,0 +1,201 @@
+import { test, expect } from "bun:test";
+import { crearApp } from "../app";
+import { depsDePrueba, json } from "../prueba";
+import { archivo, material } from "../../db/schema";
+import type { Config } from "../tipos";
+
+type App = ReturnType<typeof crearApp>;
+const llamar = (app: App, ruta: string, rol: string | null, cuerpo?: unknown, metodo = "POST") => app.request(ruta, json(rol, cuerpo, metodo));
+const leer = async <T>(app: App, ruta: string, rol = "planta") => (await app.request(ruta, { headers: { "x-rol": rol } })).json() as Promise<T>;
+const DIA = 24 * 60 * 60 * 1000;
+
+interface Avance {
+  general: { porcentaje: number | null; itemsContados: number; itemsSinAprobar: number };
+  tiempo: { fechaEntrega: string | null; diasRestantes: number | null; horasRestantes: number | null; areasSinEstimar: number };
+  items: {
+    itemId: string; descripcion: string; cantidad: number; aprobado: boolean; porcentaje: number; modeloNombre: string | null; imagenUrl: string | null;
+    areas: { area: string; estado: string; horasEstimadas: number | null }[];
+    necesidades: { materialId: string; materialNombre: string; estado: string; imagenUrl: string | null; color: string | null }[];
+  }[];
+}
+
+async function entorno(config: Partial<Config> = {}) {
+  const deps = await depsDePrueba({ config: { liberacionActiva: false, diasStockVigente: 30, ...config } });
+  const app = crearApp(deps);
+  const [mel] = await deps.db.insert(material).values({ nombre: "Melamina 18 mm", tipo: "tablero", espesorMm: 18, unidadCompra: "plancha", unidadConsumo: "m2", factorConversion: 5.246 }).returning();
+  const [tubo] = await deps.db.insert(material).values({ nombre: "Tubo 1 pulgada", tipo: "tubo", unidadCompra: "barra", unidadConsumo: "m", factorConversion: 6 }).returning();
+  const [reg] = await deps.db.insert(material).values({ nombre: "Regatón", tipo: "accesorio", unidadCompra: "unidad", unidadConsumo: "unidad", factorConversion: 1 }).returning();
+
+  const crearVersion = async (codigo: string, piezas: object[], accesorios: object[] = []) => {
+    const m = ((await (await llamar(app, "/api/modelos", "diseno", { codigo, nombre: `Modelo ${codigo}`, categoria: "mesa" })).json()) as { id: string }).id;
+    const v = ((await (await llamar(app, `/api/modelos/${m}/versiones`, "diseno", {})).json()) as { id: string }).id;
+    await llamar(app, `/api/versiones/${v}/despiece`, "diseno", { piezas, accesorios }, "PUT");
+    await llamar(app, `/api/versiones/${v}/validar`, "diseno");
+    return { m, v };
+  };
+  // Mesa con melamina, metal (sin estimar) y un accesorio; y una tabla solo de melamina.
+  const mesa = await crearVersion("MESA", [
+    { nombre: "Tablero", area: "melamina", materialId: mel!.id, largoMm: 1200, anchoMm: 600, cantidadPorUnidad: 1, claveColor: "melamina" },
+    { nombre: "Pata", area: "metal", materialId: tubo!.id, consumoPorUnidad: 2.4, cantidadPorUnidad: 4, claveColor: "metal" },
+  ], [{ materialId: reg!.id, cantidadPorUnidad: 4, area: "metal", claveColor: "regaton" }]);
+  const tabla = await crearVersion("TABLA", [
+    { nombre: "Tabla", area: "melamina", materialId: mel!.id, largoMm: 800, anchoMm: 400, cantidadPorUnidad: 1, claveColor: "melamina" },
+  ]);
+
+  const proyectoId = ((await (await llamar(app, "/api/proyectos", "ventas", { nombre: "Colegio", cliente: "Cliente", normaAplicable: "expediente" })).json()) as { id: string }).id;
+  const nuevoItem = async (version: { v: string }, cantidad: number, aprobar = true) => {
+    const id = ((await (await llamar(app, `/api/proyectos/${proyectoId}/items`, "ventas", { descripcion: "Mueble", cantidad, versionModeloId: version.v, colores: { melamina: "Haya", metal: "Negro", regaton: "Negro" } })).json()) as { id: string }).id;
+    if (aprobar) await llamar(app, `/api/items/${id}/transicion`, "diseno", { hacia: "aprobado_tecnico" });
+    return id;
+  };
+  const imagen = async (clave = "foto.jpg", tipo = "image/jpeg") =>
+    (await deps.db.insert(archivo).values({ tipo, clave, nombreOriginal: clave, tamanoBytes: 10 }).returning())[0]!.id;
+  return { deps, app, proyectoId, mel: mel!.id, tubo: tubo!.id, reg: reg!.id, mesa, tabla, nuevoItem, imagen };
+}
+const avanceDe = (app: App, id: string) => leer<Avance>(app, `/api/proyectos/${id}/avance`);
+
+test("Planta marca un área terminada y el ítem avanza (una de dos áreas = 50 %)", async () => {
+  const { app, proyectoId, mesa, nuevoItem } = await entorno();
+  const item = await nuevoItem(mesa, 10);
+  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { estado: "terminado" }, "PUT")).status).toBe(200);
+  const a = await avanceDe(app, proyectoId);
+  expect(a.items[0]!.porcentaje).toBe(50);
+  expect(a.items[0]!.areas.map((x) => [x.area, x.estado])).toEqual([["melamina", "terminado"], ["metal", "pendiente"]]);
+  expect(a.general).toEqual({ porcentaje: 50, itemsContados: 1, itemsSinAprobar: 0 });
+});
+
+test("Coordinación también puede marcar avance; Ventas no (403)", async () => {
+  const { app, mesa, nuevoItem } = await entorno();
+  const item = await nuevoItem(mesa, 1);
+  expect((await llamar(app, `/api/items/${item}/avance/metal`, "coordinacion", { estado: "en_proceso" }, "PUT")).status).toBe(200);
+  expect((await llamar(app, `/api/items/${item}/avance/metal`, "ventas", { estado: "terminado" }, "PUT")).status).toBe(403);
+});
+
+test("no se registra avance de un ítem que no está aprobado (409)", async () => {
+  const { app, mesa, nuevoItem } = await entorno();
+  const item = await nuevoItem(mesa, 1, false);
+  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { estado: "terminado" }, "PUT")).status).toBe(409);
+});
+
+test("con la liberación activa solo se registra avance de ítems liberados", async () => {
+  const { app, mesa, nuevoItem } = await entorno({ liberacionActiva: true });
+  const item = await nuevoItem(mesa, 1);
+  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { estado: "terminado" }, "PUT")).status).toBe(409);
+  await llamar(app, `/api/items/${item}/transicion`, "coordinacion", { hacia: "liberado" });
+  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { estado: "terminado" }, "PUT")).status).toBe(200);
+});
+
+test("un área inexistente o que el ítem no tiene se rechaza (400)", async () => {
+  const { app, tabla, nuevoItem } = await entorno();
+  const item = await nuevoItem(tabla, 1); // solo melamina
+  expect((await llamar(app, `/api/items/${item}/avance/pintura`, "planta", { estado: "terminado" }, "PUT")).status).toBe(400);
+  expect((await llamar(app, `/api/items/${item}/avance/metal`, "planta", { estado: "terminado" }, "PUT")).status).toBe(400);
+});
+
+test("un estado inválido se rechaza (400)", async () => {
+  const { app, mesa, nuevoItem } = await entorno();
+  const item = await nuevoItem(mesa, 1);
+  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { estado: "casi" }, "PUT")).status).toBe(400);
+  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", {}, "PUT")).status).toBe(400);
+});
+
+test("el avance general se pondera por cantidad y avisa los ítems sin aprobar", async () => {
+  const { app, proyectoId, mesa, tabla, nuevoItem } = await entorno();
+  const grande = await nuevoItem(mesa, 9);
+  const chico = await nuevoItem(tabla, 1);
+  await nuevoItem(mesa, 5, false);
+  await llamar(app, `/api/items/${chico}/avance/melamina`, "planta", { estado: "terminado" }, "PUT");
+  void grande;
+  const a = await avanceDe(app, proyectoId);
+  expect(a.general).toEqual({ porcentaje: 10, itemsContados: 2, itemsSinAprobar: 1 }); // (9×0 + 1×100) / 10
+});
+
+test("un proyecto sin ítems aprobados no inventa porcentaje (null)", async () => {
+  const { app, proyectoId, mesa, nuevoItem } = await entorno();
+  await nuevoItem(mesa, 3, false);
+  expect((await avanceDe(app, proyectoId)).general.porcentaje).toBeNull();
+});
+
+test("la entrega: fecha manual, días restantes y horas solo de lo cargado; el resto 'sin estimar'", async () => {
+  const { app, proyectoId, mesa, nuevoItem } = await entorno();
+  const item = await nuevoItem(mesa, 1);
+  const fecha = new Date(Date.now() + 10 * DIA).toISOString();
+  expect((await llamar(app, `/api/proyectos/${proyectoId}`, "coordinacion", { fechaDespacho: fecha }, "PATCH")).status).toBe(200);
+  await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { horasEstimadas: 8 }, "PUT");
+  const t = (await avanceDe(app, proyectoId)).tiempo;
+  expect(t.horasRestantes).toBe(8);
+  expect(t.areasSinEstimar).toBe(1); // metal sin horas
+  expect(t.diasRestantes).toBe(10);
+});
+
+test("sin ninguna hora cargada no hay horas restantes (null, no 0)", async () => {
+  const { app, proyectoId, mesa, nuevoItem } = await entorno();
+  await nuevoItem(mesa, 1);
+  const t = (await avanceDe(app, proyectoId)).tiempo;
+  expect(t.horasRestantes).toBeNull();
+  expect(t.fechaEntrega).toBeNull();
+});
+
+test("solo Ventas, Coordinación y Gerencia cambian la fecha de entrega", async () => {
+  const { app, proyectoId } = await entorno();
+  const f = new Date(Date.now() + DIA).toISOString();
+  expect((await llamar(app, `/api/proyectos/${proyectoId}`, "planta", { fechaDespacho: f }, "PATCH")).status).toBe(403);
+  expect((await llamar(app, `/api/proyectos/${proyectoId}`, "ventas", { fechaDespacho: f }, "PATCH")).status).toBe(200);
+  expect((await llamar(app, `/api/proyectos/${proyectoId}`, "ventas", { fechaDespacho: null }, "PATCH")).status).toBe(200);
+});
+
+test("qué falta por ítem: sin stock registrado dice 'sin_dato_stock'; con stock suficiente dice 'hay'", async () => {
+  const { app, proyectoId, mel, mesa, nuevoItem } = await entorno();
+  await nuevoItem(mesa, 1);
+  let n = (await avanceDe(app, proyectoId)).items[0]!.necesidades;
+  expect(n.find((x) => x.materialId === mel)!.estado).toBe("sin_dato_stock");
+  await llamar(app, `/api/materiales/${mel}/stock`, "almacen", { color: "Haya", cantidad: 50 }, "PUT");
+  n = (await avanceDe(app, proyectoId)).items[0]!.necesidades;
+  expect(n.find((x) => x.materialId === mel)).toMatchObject({ estado: "hay", materialNombre: "Melamina 18 mm", color: "Haya" });
+});
+
+test("el accesorio aparece en lo que falta, con su faltante contra el stock", async () => {
+  const { app, proyectoId, reg, mesa, nuevoItem } = await entorno();
+  await nuevoItem(mesa, 10); // 40 regatones
+  await llamar(app, `/api/materiales/${reg}/stock`, "almacen", { color: "Negro", cantidad: 12 }, "PUT");
+  const n = (await avanceDe(app, proyectoId)).items[0]!.necesidades.find((x) => x.materialId === reg)!;
+  expect(n.estado).toBe("falta");
+});
+
+test("la foto del modelo se guarda y sale en la lista, en el modelo y en el avance del ítem", async () => {
+  const { app, proyectoId, mesa, nuevoItem, imagen } = await entorno();
+  const foto = await imagen("mesa.jpg");
+  expect((await llamar(app, `/api/modelos/${mesa.m}/imagen`, "diseno", { archivoId: foto }, "PUT")).status).toBe(200);
+  const lista = await leer<{ id: string; imagenUrl: string | null }[]>(app, "/api/modelos");
+  expect(lista.find((m) => m.id === mesa.m)!.imagenUrl).toBe("https://almacen.falso/mesa.jpg");
+  expect((await leer<{ imagenUrl: string | null }>(app, `/api/modelos/${mesa.m}`)).imagenUrl).toBe("https://almacen.falso/mesa.jpg");
+  await nuevoItem(mesa, 1);
+  expect((await avanceDe(app, proyectoId)).items[0]).toMatchObject({ modeloNombre: "Modelo MESA", imagenUrl: "https://almacen.falso/mesa.jpg" });
+});
+
+test("la foto del modelo debe ser una imagen: un PDF se rechaza (400); solo Diseño la cambia (403)", async () => {
+  const { app, mesa, imagen } = await entorno();
+  const pdf = await imagen("plano.pdf", "application/pdf");
+  expect((await llamar(app, `/api/modelos/${mesa.m}/imagen`, "diseno", { archivoId: pdf }, "PUT")).status).toBe(400);
+  const foto = await imagen("mesa.png", "image/png");
+  expect((await llamar(app, `/api/modelos/${mesa.m}/imagen`, "ventas", { archivoId: foto }, "PUT")).status).toBe(403);
+  expect((await llamar(app, `/api/modelos/${mesa.m}/imagen`, "diseno", { archivoId: "no-existe" }, "PUT")).status).toBe(400);
+});
+
+test("la foto del modelo se puede quitar con null", async () => {
+  const { app, mesa, imagen } = await entorno();
+  await llamar(app, `/api/modelos/${mesa.m}/imagen`, "diseno", { archivoId: await imagen() }, "PUT");
+  await llamar(app, `/api/modelos/${mesa.m}/imagen`, "diseno", { archivoId: null }, "PUT");
+  expect((await leer<{ imagenUrl: string | null }>(app, `/api/modelos/${mesa.m}`)).imagenUrl).toBeNull();
+});
+
+test("Almacén guarda la foto de un material o accesorio y sale en la lista y en lo que falta del ítem", async () => {
+  const { app, proyectoId, reg, mesa, nuevoItem, imagen } = await entorno();
+  const foto = await imagen("regaton.webp", "image/webp");
+  expect((await llamar(app, `/api/materiales/${reg}/imagen`, "almacen", { archivoId: foto }, "PUT")).status).toBe(200);
+  expect((await llamar(app, `/api/materiales/${reg}/imagen`, "diseno", { archivoId: foto }, "PUT")).status).toBe(403);
+  const lista = await leer<{ id: string; imagenUrl: string | null }[]>(app, "/api/materiales");
+  expect(lista.find((m) => m.id === reg)!.imagenUrl).toBe("https://almacen.falso/regaton.webp");
+  await nuevoItem(mesa, 1);
+  expect((await avanceDe(app, proyectoId)).items[0]!.necesidades.find((x) => x.materialId === reg)!.imagenUrl).toBe("https://almacen.falso/regaton.webp");
+});

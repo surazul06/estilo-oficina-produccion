@@ -6,6 +6,7 @@ import { ErrorDominio } from "../../domain/errores";
 import { normalizarTexto } from "../../domain/texto";
 import { AREAS, CANTOS, CLAVES_COLOR } from "../../domain/tipos";
 import { guardia, requiereSesion } from "../auth-middleware";
+import { urlsDeArchivos, verificarImagen } from "../imagenes";
 import type { Deps, VariablesApp } from "../tipos";
 import { leerCuerpo } from "../validar";
 
@@ -45,18 +46,19 @@ const Despiece = z.object({ piezas: z.array(PiezaEntrada), accesorios: z.array(A
 
 const noEncontrado = (que: string) => new ErrorDominio(`${que} no encontrado`, "no_encontrado");
 
-export function rutasModelos({ db }: Deps) {
+export function rutasModelos({ db, almacen }: Deps) {
   const r = new Hono<{ Variables: VariablesApp }>();
 
   r.get("/", requiereSesion, async (c) => {
     const { q, nivel, categoria } = c.req.query();
     const [modelos, versiones] = await Promise.all([db.select().from(modelo), db.select().from(versionModelo)]);
+    const urls = await urlsDeArchivos(db, almacen, modelos.map((m) => m.imagenArchivoId));
     const buscado = q ? normalizarTexto(q) : null;
     return c.json(
       modelos
         .filter((m) => (!nivel || m.nivel === nivel) && (!categoria || m.categoria === categoria))
         .filter((m) => !buscado || normalizarTexto(`${m.nombre} ${m.codigo}`).includes(buscado))
-        .map((m) => ({ ...m, versiones: versiones.filter((v) => v.modeloId === m.id).map(({ id, numero, estado }) => ({ id, numero, estado })) })),
+        .map((m) => ({ ...m, imagenUrl: m.imagenArchivoId ? urls.get(m.imagenArchivoId) ?? null : null, versiones: versiones.filter((v) => v.modeloId === m.id).map(({ id, numero, estado }) => ({ id, numero, estado })) })),
     );
   });
 
@@ -71,7 +73,17 @@ export function rutasModelos({ db }: Deps) {
   r.get("/:id", requiereSesion, async (c) => {
     const [m] = await db.select().from(modelo).where(eq(modelo.id, c.req.param("id")));
     if (!m) throw noEncontrado("Modelo");
-    return c.json({ ...m, versiones: await db.select().from(versionModelo).where(eq(versionModelo.modeloId, m.id)) });
+    const urls = await urlsDeArchivos(db, almacen, [m.imagenArchivoId]);
+    return c.json({ ...m, imagenUrl: m.imagenArchivoId ? urls.get(m.imagenArchivoId) ?? null : null, versiones: await db.select().from(versionModelo).where(eq(versionModelo.modeloId, m.id)) });
+  });
+
+  // Foto referencial del mueble (la sube Diseño). `null` la quita.
+  r.put("/:id/imagen", guardia("biblioteca.editar"), async (c) => {
+    const { archivoId } = await leerCuerpo(c, z.object({ archivoId: z.string().min(1).nullable() }));
+    if (archivoId) await verificarImagen(db, archivoId);
+    const [m] = await db.update(modelo).set({ imagenArchivoId: archivoId }).where(eq(modelo.id, c.req.param("id"))).returning();
+    if (!m) throw noEncontrado("Modelo");
+    return c.json({ id: m.id, imagenArchivoId: m.imagenArchivoId });
   });
 
   r.post("/:id/versiones", guardia("biblioteca.editar"), async (c) => {

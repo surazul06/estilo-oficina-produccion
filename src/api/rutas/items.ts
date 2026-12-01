@@ -1,10 +1,12 @@
 import { Hono } from "hono";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { cambioEstadoItem, itemProyecto, revision, versionModelo } from "../../db/schema";
+import { accesorioModelo, avanceItem, cambioEstadoItem, itemProyecto, pieza, revision, versionModelo } from "../../db/schema";
+import { areasDeItem, ESTADOS_AVANCE } from "../../domain/avance";
 import { ErrorDominio } from "../../domain/errores";
 import { aplicarTransicion } from "../../domain/estados";
-import { ESTADOS_ITEM } from "../../domain/tipos";
+import { AREAS, ESTADOS_ITEM } from "../../domain/tipos";
+import { visibleParaPlanta } from "../avance";
 import { guardia, requiereSesion } from "../auth-middleware";
 import type { Deps, VariablesApp } from "../tipos";
 import { leerCuerpo } from "../validar";
@@ -18,7 +20,12 @@ const Transicion = z.object({
   puntosMarcados: z.array(z.string()).default([]),
 });
 
-export function rutasItems({ db }: Deps) {
+const Avance = z.object({
+  estado: z.enum(ESTADOS_AVANCE).optional(),
+  horasEstimadas: z.number().min(0).nullable().optional(),
+}).refine((a) => a.estado !== undefined || a.horasEstimadas !== undefined, "Indica el estado o las horas estimadas");
+
+export function rutasItems({ db, config }: Deps) {
   const r = new Hono<{ Variables: VariablesApp }>();
   const cargar = async (id: string) => {
     const [it] = await db.select().from(itemProyecto).where(eq(itemProyecto.id, id));
@@ -27,6 +34,30 @@ export function rutasItems({ db }: Deps) {
   };
 
   r.get("/:id", requiereSesion, async (c) => c.json(await cargar(c.req.param("id"))));
+
+  // Avance de fabricación de un área del ítem: Planta y Coordinación lo marcan; sin fila = pendiente.
+  r.put("/:id/avance/:area", guardia("avance.registrar"), async (c) => {
+    const area = z.enum(AREAS).safeParse(c.req.param("area"));
+    if (!area.success) throw new ErrorDominio("El área debe ser melamina, metal o tercero");
+    const cambios = await leerCuerpo(c, Avance);
+    const it = await cargar(c.req.param("id"));
+    if (!visibleParaPlanta(it.estado, config)) {
+      throw new ErrorDominio(`Solo se registra avance de ítems ${config.liberacionActiva ? "liberados" : "aprobados"}`, "conflicto");
+    }
+    const piezas = it.versionCongeladaId ? await db.select({ origen: pieza.area }).from(pieza).where(eq(pieza.versionModeloId, it.versionCongeladaId)) : [];
+    const accesorios = it.versionCongeladaId ? await db.select({ origen: accesorioModelo.area }).from(accesorioModelo).where(eq(accesorioModelo.versionModeloId, it.versionCongeladaId)) : [];
+    if (!areasDeItem([...piezas, ...accesorios]).includes(area.data)) throw new ErrorDominio(`Este ítem no tiene piezas de ${area.data}`);
+
+    const [previo] = await db.select().from(avanceItem).where(and(eq(avanceItem.itemId, it.id), eq(avanceItem.area, area.data)));
+    const datos = {
+      estado: cambios.estado ?? previo?.estado ?? "pendiente",
+      horasEstimadas: cambios.horasEstimadas === undefined ? previo?.horasEstimadas ?? null : cambios.horasEstimadas,
+      actualizadoPor: c.get("usuario")!.id, actualizadoEn: new Date(),
+    };
+    const [fila] = await db.insert(avanceItem).values({ itemId: it.id, area: area.data, ...datos })
+      .onConflictDoUpdate({ target: [avanceItem.itemId, avanceItem.area], set: datos }).returning();
+    return c.json(fila);
+  });
 
   r.patch("/:id", guardia("item.cargar"), async (c) => {
     const it = await cargar(c.req.param("id"));

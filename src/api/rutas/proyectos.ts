@@ -45,6 +45,14 @@ export function rutasProyectos({ db }: Deps) {
 
   r.get("/", requiereSesion, async (c) => c.json(await db.select().from(proyecto)));
 
+  // Fecha de entrega comprometida: se escribe a mano; no hay cálculo por capacidad en el piloto.
+  r.patch("/:id", guardia("proyecto.fecha"), async (c) => {
+    const { fechaDespacho } = await leerCuerpo(c, z.object({ fechaDespacho: z.coerce.date().nullable() }));
+    const [p] = await db.update(proyecto).set({ fechaDespacho }).where(eq(proyecto.id, c.req.param("id"))).returning();
+    if (!p) throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
+    return c.json(p);
+  });
+
   r.get("/:id", requiereSesion, async (c) => {
     const [p] = await db.select().from(proyecto).where(eq(proyecto.id, c.req.param("id")));
     if (!p) throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");

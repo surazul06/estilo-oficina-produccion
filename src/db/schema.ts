@@ -1,5 +1,6 @@
 import { sqliteTable, text, integer, real, uniqueIndex, check } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
+import { ESTADOS_AVANCE } from "../domain/avance";
 import { ROLES, ESTADOS_ITEM, AREAS, CANTOS, CLAVES_COLOR } from "../domain/tipos";
 
 const id = () => text("id").primaryKey().$defaultFn(() => crypto.randomUUID());
@@ -28,6 +29,8 @@ export const material = sqliteTable("material", {
   merma: real("merma").notNull().default(0),
   planchaLargoMm: integer("plancha_largo_mm"),
   planchaAnchoMm: integer("plancha_ancho_mm"),
+  /** Foto del material o accesorio (la sube Almacén). */
+  imagenArchivoId: text("imagen_archivo_id").references(() => archivo.id),
 }, (t) => [
   check("material_factor_positivo", sql`${t.factorConversion} > 0`),
   check("material_merma_rango", sql`${t.merma} >= 0 AND ${t.merma} <= 1`),
@@ -48,6 +51,8 @@ export const modelo = sqliteTable("modelo", {
   nombre: text("nombre").notNull(),
   nivel: text("nivel", { enum: ["inicial", "primaria", "secundaria"] }),
   categoria: text("categoria").notNull(),
+  /** Foto referencial del mueble (la sube Diseño). */
+  imagenArchivoId: text("imagen_archivo_id").references(() => archivo.id),
 });
 
 export const archivo = sqliteTable("archivo", {
@@ -214,3 +219,18 @@ export const verification = sqliteTable("verification", {
   createdAt: fecha("created_at"),
   updatedAt: fecha("updated_at"),
 });
+
+/** Avance de fabricación por ítem y área (melamina, metal, terceros). Sin fila = pendiente. */
+export const avanceItem = sqliteTable("avance_item", {
+  id: id(),
+  itemId: text("item_id").notNull().references(() => itemProyecto.id),
+  area: text("area", { enum: AREAS }).notNull(),
+  estado: text("estado", { enum: ESTADOS_AVANCE }).notNull().default("pendiente"),
+  /** Horas que Planta estima para esta área del ítem completo; vacío = sin estimar. */
+  horasEstimadas: real("horas_estimadas"),
+  actualizadoPor: text("actualizado_por").references(() => usuario.id),
+  actualizadoEn: fecha("actualizado_en").notNull().$defaultFn(() => new Date()),
+}, (t) => [
+  uniqueIndex("avance_item_area").on(t.itemId, t.area),
+  check("avance_horas_no_negativas", sql`${t.horasEstimadas} IS NULL OR ${t.horasEstimadas} >= 0`),
+]);

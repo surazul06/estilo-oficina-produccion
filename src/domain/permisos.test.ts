@@ -23,6 +23,8 @@ test("cada acción la pueden exactamente los roles del spec", () => {
     "item.liberar": ["coordinacion", "gerencia"],
     "stock.editar": ["almacen"],
     "optimizado.registrar": ["planta"],
+    "avance.registrar": ["planta", "coordinacion"],
+    "proyecto.fecha": ["ventas", "coordinacion", "gerencia"],
   };
   for (const [accion, roles] of Object.entries(esperado) as [Accion, Rol[]][]) {
     expect(ROLES.filter((r) => puede(r, accion))).toEqual(ROLES.filter((r) => roles.includes(r)));

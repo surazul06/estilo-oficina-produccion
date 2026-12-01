@@ -2,7 +2,8 @@ import type { Rol } from "./tipos";
 
 export type Accion =
   | "proyecto.crear" | "item.cargar" | "biblioteca.editar" | "checklist.editar"
-  | "item.revisar" | "item.liberar" | "stock.editar" | "optimizado.registrar";
+  | "item.revisar" | "item.liberar" | "stock.editar" | "optimizado.registrar"
+  | "avance.registrar" | "proyecto.fecha";
 
 const PERMITIDOS: Record<Accion, readonly Rol[]> = {
   "proyecto.crear": ["ventas", "diseno", "gerencia"],
@@ -13,6 +14,8 @@ const PERMITIDOS: Record<Accion, readonly Rol[]> = {
   "item.liberar": ["coordinacion", "gerencia"],
   "stock.editar": ["almacen"],
   "optimizado.registrar": ["planta"],
+  "avance.registrar": ["planta", "coordinacion"],
+  "proyecto.fecha": ["ventas", "coordinacion", "gerencia"],
 };
 
 export const puede = (rol: Rol, accion: Accion): boolean => PERMITIDOS[accion].includes(rol);

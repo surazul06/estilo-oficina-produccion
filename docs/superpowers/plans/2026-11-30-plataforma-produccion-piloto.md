@@ -509,13 +509,13 @@ Decidido por el dueño el 2026-12-01 (spec sección 7b). Va antes de las pantall
 
 **Files:**
 - Create: `src/domain/avance.ts`, `src/domain/avance.test.ts`, `src/api/rutas/avance.ts`, `src/api/rutas/avance.test.ts`
-- Modify: `src/db/schema.ts` (tabla `avance_item`; `proyecto.fecha_entrega`; `modelo.imagen_archivo_id`; `material.imagen_archivo_id`), `src/domain/permisos.ts` (`avance.registrar`: planta y coordinación), `src/api/rutas/modelos.ts` y `materiales.ts` (imagen), `src/api/rutas/proyectos.ts` (fecha de entrega), migración nueva.
+- Modify: `src/db/schema.ts` (tabla `avance_item`; `proyecto.fecha_despacho` (ya existe; es la fecha de entrega); `modelo.imagen_archivo_id`; `material.imagen_archivo_id`), `src/domain/permisos.ts` (`avance.registrar`: planta y coordinación), `src/api/rutas/modelos.ts` y `materiales.ts` (imagen), `src/api/rutas/proyectos.ts` (fecha de entrega), migración nueva.
 
 **Interfaces:**
 - `avanceItem(areas, estados)` → porcentaje 0–100; `avanceProyecto(items)` ponderado por cantidad y excluye ítems no aprobados; `tiempoRestante({items, fechaEntrega, ahora})` → `{horasRestantes, itemsSinEstimar, diasRestantes}`.
 - `PUT /api/items/:id/avance/:area` `{estado, horasEstimadas?}`: solo ítems aprobados o liberados; rol planta o coordinación.
 - `GET /api/proyectos/:id/avance` → general, por ítem (áreas, estado, horas, `faltan` con materiales y accesorios contra el stock) y tiempo.
-- `PATCH /api/proyectos/:id` `{fechaEntrega}`; `PUT /api/modelos/:id/imagen` y `PUT /api/materiales/:id/imagen` `{archivoId}` (solo imágenes, no PDF); las listas devuelven `imagenUrl`.
+- `PATCH /api/proyectos/:id` `{fechaDespacho}`; `PUT /api/modelos/:id/imagen` y `PUT /api/materiales/:id/imagen` `{archivoId}` (solo imágenes, no PDF); las listas devuelven `imagenUrl`.
 
 - [ ] **Step 1: Pruebas que fallan** (dominio: 0 %, 50 %, 100 %; ponderado por cantidad; ítem por revisar no cuenta; horas solo de lo cargado y "sin estimar" del resto; API: planta marca, ventas 403, ítem por revisar 409, imagen PDF rechazada).
 - [ ] **Step 2: Ejecutar y ver que fallan.**

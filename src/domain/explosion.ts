@@ -170,3 +170,39 @@ export function verificarOptimizado(a: {
   const aviso = a.planchas < minimoTeorico ? "por_debajo_del_minimo" : utilizacion > (a.umbralUtilizacion ?? 0.95) ? "muy_ajustado" : "ninguno";
   return { minimoTeorico, utilizacion, aviso };
 }
+
+export interface NecesidadItem {
+  materialId: string;
+  color: string | null;
+  estado: "hay" | "falta" | "sin_dato_stock" | "sin_calculo";
+  /** Faltante de TODO el proyecto para ese material y color (la línea se comparte entre ítems). */
+  faltante: number | null;
+  stock: number | null;
+  stockDesactualizado: boolean;
+}
+
+/**
+ * Para cada ítem aprobado, los materiales y accesorios que usa y su situación contra el stock.
+ * "sin_calculo" = el material no tiene cantidad calculada todavía (metal sin estimación y sin optimizado de Planta).
+ */
+export function necesidadesPorItem(items: ItemCalculo[], lineas: LineaRequerimiento[]): Record<string, NecesidadItem[]> {
+  const porClave = new Map(lineas.map((l) => [clave(l.materialId, l.color), l]));
+  const salida: Record<string, NecesidadItem[]> = {};
+  for (const item of items.filter(entra)) {
+    const vistos = new Set<string>();
+    salida[item.itemId] = [];
+    for (const c of item.componentes) {
+      if (c.origen === "tercero" || c.materialId === null) continue;
+      const color = colorDe(item, c);
+      const k = clave(c.materialId, color);
+      if (vistos.has(k)) continue;
+      vistos.add(k);
+      const l = porClave.get(k);
+      const base = { materialId: c.materialId, color: l?.color ?? color };
+      if (!l) salida[item.itemId]!.push({ ...base, estado: "sin_calculo", faltante: null, stock: null, stockDesactualizado: false });
+      else if (l.stock === null) salida[item.itemId]!.push({ ...base, estado: "sin_dato_stock", faltante: null, stock: null, stockDesactualizado: true });
+      else salida[item.itemId]!.push({ ...base, estado: (l.faltante ?? 0) > 0 ? "falta" : "hay", faltante: l.faltante, stock: l.stock, stockDesactualizado: l.stockDesactualizado });
+    }
+  }
+  return salida;
+}

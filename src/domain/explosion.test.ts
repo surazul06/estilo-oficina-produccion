@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import {
-  explotarMateriales, piezasPorArea, areaPiezasM2, verificarOptimizado,
+  explotarMateriales, necesidadesPorItem, piezasPorArea, areaPiezasM2, verificarOptimizado,
   type ComponenteModelo, type ItemCalculo, type MaterialCalculo,
 } from "./explosion";
 import { ErrorDominio } from "./errores";
@@ -186,4 +186,36 @@ test("una pieza de metal sin consumo estimado no aporta estimación ni falla; el
     optimizados: [{ materialId: "tubo", color: "Negro", cantidad: 12 }],
   });
   expect(conOptimizado.lineas[0]).toMatchObject({ requerido: 12, origenDato: "optimizado", estimado: 0 });
+});
+
+test("necesidadesPorItem: por cada ítem aprobado dice si hay material, si falta, si no hay dato de stock o si aún no hay cálculo", () => {
+  const items = [
+    item({ itemId: "a", colores: { melamina: "Haya", metal: "Negro" }, componentes: [
+      comp({ materialId: "mel" }),
+      comp({ materialId: "reg", origen: "metal", consumoPorUnidad: 4, claveColor: "regaton", descripcion: "Regatón", cantidadPorUnidad: 4 }),
+      comp({ materialId: "tubo", origen: "metal", consumoPorUnidad: null, claveColor: "metal", descripcion: "Pata" }),
+    ] }),
+    item({ itemId: "pend", estado: "por_revisar" }),
+  ];
+  const r = explotarMateriales({
+    ...base, items,
+    stocks: [{ materialId: "mel", color: "Haya", cantidad: 3, actualizadoEn: AHORA }],
+  });
+  const n = necesidadesPorItem(items, r.lineas);
+  expect(Object.keys(n)).toEqual(["a"]); // el ítem por revisar no tiene necesidades
+  const por = Object.fromEntries(n.a!.map((x) => [x.materialId, x.estado]));
+  expect(por).toEqual({ mel: "falta", reg: "sin_dato_stock", tubo: "sin_calculo" });
+  expect(n.a!.find((x) => x.materialId === "mel")).toMatchObject({ color: "Haya", faltante: expect.any(Number), stock: 3 });
+});
+
+test("necesidadesPorItem: con stock suficiente el estado es 'hay'", () => {
+  const items = [item()];
+  const r = explotarMateriales({ ...base, items, stocks: [{ materialId: "mel", color: "Haya", cantidad: 100, actualizadoEn: AHORA }] });
+  expect(necesidadesPorItem(items, r.lineas).i1![0]).toMatchObject({ estado: "hay", faltante: 0 });
+});
+
+test("necesidadesPorItem: un stock vencido se marca, aunque alcance en cantidad", () => {
+  const items = [item()];
+  const r = explotarMateriales({ ...base, items, stocks: [{ materialId: "mel", color: "Haya", cantidad: 100, actualizadoEn: new Date(AHORA.getTime() - 60 * DIA) }] });
+  expect(necesidadesPorItem(items, r.lineas).i1![0]).toMatchObject({ estado: "hay", stockDesactualizado: true });
 });

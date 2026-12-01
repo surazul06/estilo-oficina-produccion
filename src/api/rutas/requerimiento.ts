@@ -7,6 +7,7 @@ import { piezasPorArea } from "../../domain/explosion";
 import { normalizarTexto } from "../../domain/texto";
 import { aCsv, listadoCorte, metrosCanto } from "../../domain/listado-corte";
 import { enlaceWhatsApp, resumenWhatsApp } from "../../domain/whatsapp";
+import { calcularAvance } from "../avance";
 import { avisoDe, calcularRequerimiento, cargarCalculo } from "../calculo";
 import { guardia, requiereSesion } from "../auth-middleware";
 import type { Deps, VariablesApp } from "../tipos";
@@ -21,8 +22,10 @@ const Optimizado = z.object({
 
 const redondear = (n: number) => String(Math.round(n * 100) / 100);
 
-export function rutasRequerimiento({ db, config }: Deps) {
+export function rutasRequerimiento({ db, config, almacen }: Deps) {
   const r = new Hono<{ Variables: VariablesApp }>();
+
+  r.get("/:id/avance", requiereSesion, async (c) => c.json(await calcularAvance(db, almacen, config, c.req.param("id"))));
 
   r.get("/:id/requerimiento", requiereSesion, async (c) =>
     c.json(calcularRequerimiento(await cargarCalculo(db, c.req.param("id")), config)));
