@@ -1,0 +1,185 @@
+import { test, expect } from "bun:test";
+import { fireEvent, waitFor, within } from "@testing-library/react";
+import { eq } from "drizzle-orm";
+import { archivo, itemProyecto, material } from "../../db/schema";
+import { conChecklist, proyectoConItems } from "../fixturas";
+import { entornoWeb, montar, screen, usarDom } from "../prueba";
+import type { Rol } from "../../domain/tipos";
+
+usarDom();
+
+async function ficha(rol: Rol, cual: "aprobado" | "porRevisar" = "porRevisar", opciones: Parameters<typeof proyectoConItems>[1] = {}) {
+  const { deps } = await entornoWeb(rol);
+  const f = await proyectoConItems(deps, opciones);
+  const itemId = f[cual];
+  montar(`/proyectos/${f.proyectoId}/items/${itemId}`);
+  return { deps, ...f, itemId };
+}
+
+test("la ficha muestra la descripción, cantidad, estado, modelo y colores del ítem", async () => {
+  await ficha("diseno");
+  await screen.findByRole("heading", { name: "Mesa CPU aula 2" });
+  expect(screen.getByText("Por revisar")).toBeTruthy();
+  await screen.findByText("Modelo: Mesa CPU 650 (v1)");
+  expect(screen.getByText("Melamina: Haya")).toBeTruthy();
+  expect(screen.getByText("Cantidad: 5")).toBeTruthy();
+});
+
+test("el despiece muestra las piezas por unidad y del lote completo", async () => {
+  await ficha("planta", "aprobado");
+  const fila = (await screen.findByText("Parante")).closest("tr")!;
+  expect(within(fila).getByText("4")).toBeTruthy();   // por unidad
+  expect(within(fila).getByText("40")).toBeTruthy();  // 4 × 10 del lote
+  const base = screen.getByText("Tablero superior").closest("tr")!;
+  expect(within(base).getByText("10")).toBeTruthy();
+});
+
+test("el visor muestra el plano adjunto al ítem (imagen)", async () => {
+  const { deps, itemId } = await ficha("diseno");
+  const [a] = await deps.db.insert(archivo).values({ tipo: "image/png", clave: "plano.png", nombreOriginal: "plano.png", tamanoBytes: 5 }).returning();
+  await deps.db.update(itemProyecto).set({ archivoFuenteId: a!.id }).where(eq(itemProyecto.id, itemId));
+  // se vuelve a montar para que cargue el archivo recién agregado
+  const { cleanup } = await import("@testing-library/react");
+  cleanup();
+  const it = await deps.db.select().from(itemProyecto).where(eq(itemProyecto.id, itemId));
+  montar(`/proyectos/${it[0]!.proyectoId}/items/${itemId}`);
+  const img = await screen.findByAltText("Plano plano.png");
+  expect((img as HTMLImageElement).src).toBe("https://almacen.falso/plano.png");
+});
+
+test("sin plano adjunto el visor lo dice", async () => {
+  await ficha("diseno");
+  await screen.findByText("Este ítem no tiene plano adjunto");
+});
+
+test("Diseño no puede aprobar hasta marcar todos los puntos del checklist", async () => {
+  const { deps } = await entornoWeb("diseno");
+  const f = await proyectoConItems(deps);
+  await conChecklist(deps);
+  montar(`/proyectos/${f.proyectoId}/items/${f.porRevisar}`);
+  const aprobar = (await screen.findByRole("button", { name: "Aprobar" })) as HTMLButtonElement;
+  expect(aprobar.disabled).toBe(true);
+  await screen.findByLabelText("Las medidas coinciden con la norma");
+  expect(aprobar.disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText("Las medidas coinciden con la norma"));
+  expect(aprobar.disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText("Los cantos están protegidos"));
+  expect(aprobar.disabled).toBe(false);
+  fireEvent.click(aprobar);
+  await screen.findByText("Por revisar → Aprobado técnico");
+});
+
+test("sin checklist cargado se avisa y se puede aprobar igual", async () => {
+  await ficha("diseno");
+  await screen.findByText(/No hay checklist cargado para esta norma/);
+  expect(((await screen.findByRole("button", { name: "Aprobar" })) as HTMLButtonElement).disabled).toBe(false);
+});
+
+test("Observar exige escribir las observaciones y queda en el historial", async () => {
+  await ficha("diseno");
+  fireEvent.click(await screen.findByRole("button", { name: "Observar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  await screen.findByText("Escribe las observaciones del ítem");
+  fireEvent.change(screen.getByLabelText("Observaciones o motivo"), { target: { value: "El ancho del tablero no cumple" } });
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  await screen.findByText("Por revisar → Observado");
+  expect(screen.getByText(/El ancho del tablero no cumple/)).toBeTruthy();
+});
+
+test("Ventas no ve Aprobar ni Observar", async () => {
+  await ficha("ventas");
+  await screen.findByRole("heading", { name: "Mesa CPU aula 2" });
+  expect(screen.queryByRole("button", { name: "Aprobar" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Observar" })).toBeNull();
+});
+
+test("Coordinación libera un ítem aprobado", async () => {
+  await ficha("coordinacion", "aprobado");
+  fireEvent.click(await screen.findByRole("button", { name: "Liberar a Planta" }));
+  await screen.findByText("Aprobado técnico → Liberado");
+});
+
+test("Planta no ve botones de revisión ni de liberación", async () => {
+  await ficha("planta", "aprobado");
+  await screen.findByRole("heading", { name: "Mesa CPU aula 1" });
+  expect(screen.queryByRole("button", { name: "Liberar a Planta" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Volver a revisión" })).toBeNull();
+});
+
+test("reabrir un ítem aprobado exige un motivo y deja constancia", async () => {
+  await ficha("ventas", "aprobado");
+  fireEvent.click(await screen.findByRole("button", { name: "Volver a revisión" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  await screen.findByText("Este cambio exige un motivo escrito");
+  fireEvent.change(screen.getByLabelText("Observaciones o motivo"), { target: { value: "El cliente cambió la medida" } });
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  await screen.findByText("Aprobado técnico → Por revisar");
+  expect(screen.getByText(/El cliente cambió la medida/)).toBeTruthy();
+});
+
+test("Planta marca un área terminada y el ítem avanza 50 %", async () => {
+  await ficha("planta", "aprobado");
+  fireEvent.change(await screen.findByLabelText("Estado de melamina"), { target: { value: "terminado" } });
+  await screen.findByText("50 %");
+  expect(((await screen.findByLabelText("Estado de melamina")) as HTMLSelectElement).value).toBe("terminado");
+});
+
+test("Ventas ve el avance pero no puede cambiarlo", async () => {
+  await ficha("ventas", "aprobado");
+  await screen.findByText("Avance de fabricación");
+  expect(screen.queryByLabelText("Estado de melamina")).toBeNull();
+  expect(screen.getAllByText("Pendiente").length).toBeGreaterThanOrEqual(2);
+});
+
+test("Planta carga las horas estimadas de un área", async () => {
+  await ficha("planta", "aprobado");
+  fireEvent.change(await screen.findByLabelText("Horas estimadas de melamina"), { target: { value: "8" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar horas de melamina" }));
+  await screen.findByText("Horas estimadas: 8 h");
+  expect(screen.getByText("Horas estimadas: sin estimar")).toBeTruthy(); // metal
+});
+
+test("el ítem aprobado lista sus materiales y accesorios con su situación de stock y la foto", async () => {
+  const { deps, reg } = await ficha("planta", "aprobado");
+  const [a] = await deps.db.insert(archivo).values({ tipo: "image/webp", clave: "regaton.webp", nombreOriginal: "regaton.webp", tamanoBytes: 5 }).returning();
+  await deps.db.update(material).set({ imagenArchivoId: a!.id }).where(eq(material.id, reg));
+  const { cleanup } = await import("@testing-library/react");
+  cleanup();
+  const [it] = await deps.db.select().from(itemProyecto).where(eq(itemProyecto.descripcion, "Mesa CPU aula 1"));
+  montar(`/proyectos/${it!.proyectoId}/items/${it!.id}`);
+  await screen.findByText("Regatón de PVC");
+  expect(screen.getAllByText("Sin dato de stock").length).toBe(3);
+  await waitFor(() => expect(screen.getByAltText("Imagen de Regatón de PVC")).toBeTruthy());
+});
+
+test("un ítem con stock insuficiente muestra cuánto falta", async () => {
+  const { deps, reg } = await entornoWeb("planta").then(async ({ deps }) => ({ deps, ...(await proyectoConItems(deps)) }));
+  const { stock } = await import("../../db/schema");
+  await deps.db.insert(stock).values({ materialId: reg, color: "Negro", cantidad: 12, actualizadoEn: new Date() });
+  const [it] = await deps.db.select().from(itemProyecto).where(eq(itemProyecto.descripcion, "Mesa CPU aula 1"));
+  montar(`/proyectos/${it!.proyectoId}/items/${it!.id}`);
+  await screen.findByText("Faltan 28"); // 40 regatones necesarios − 12
+});
+
+test("Ventas corrige los colores de un ítem por revisar", async () => {
+  await ficha("ventas");
+  const campo = await screen.findByLabelText("Color del metal");
+  expect((campo as HTMLInputElement).value).toBe("Negro");
+  fireEvent.change(campo, { target: { value: "Blanco" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+  await screen.findByText("Metal: Blanco");
+});
+
+test("un ítem aprobado no se edita: no hay formulario de datos", async () => {
+  await ficha("ventas", "aprobado");
+  await screen.findByRole("heading", { name: "Mesa CPU aula 1" });
+  expect(screen.queryByRole("button", { name: "Guardar cambios" })).toBeNull();
+});
+
+test("un ítem que no existe muestra el error y un enlace para volver", async () => {
+  const { deps } = await entornoWeb("planta");
+  const f = await proyectoConItems(deps);
+  montar(`/proyectos/${f.proyectoId}/items/no-existe`);
+  await screen.findByText(/Ítem no encontrado/);
+  expect(screen.getByRole("link", { name: "← Proyecto" })).toBeTruthy();
+});

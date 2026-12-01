@@ -1,0 +1,133 @@
+import { test, expect } from "bun:test";
+import { fireEvent, waitFor } from "@testing-library/react";
+import { avanceItem } from "../../db/schema";
+import { proyectoConItems } from "../fixturas";
+import { entornoWeb, montar, screen, usarDom } from "../prueba";
+
+usarDom();
+
+test("muestra el proyecto, sus ítems con cantidad y estado", async () => {
+  const { deps } = await entornoWeb("coordinacion");
+  const { proyectoId } = await proyectoConItems(deps);
+  montar(`/proyectos/${proyectoId}`);
+  await screen.findByRole("heading", { name: "Equipamiento CETPRO" });
+  expect(screen.getByText(/Constructora JRM/)).toBeTruthy();
+  expect(screen.getByText("Mesa CPU aula 1")).toBeTruthy();
+  expect(screen.getByText("Aprobado técnico")).toBeTruthy();
+  expect(screen.getByText("Por revisar")).toBeTruthy();
+});
+
+test("la tarjeta de aprobados dice cuántos ítems están aprobados de cuántos", async () => {
+  const { deps } = await entornoWeb("coordinacion");
+  const { proyectoId } = await proyectoConItems(deps);
+  montar(`/proyectos/${proyectoId}`);
+  await screen.findByText("1 de 2");
+});
+
+test("el avance general y el de cada ítem salen de lo que marcó Planta", async () => {
+  const { deps } = await entornoWeb("coordinacion");
+  const { proyectoId, aprobado } = await proyectoConItems(deps);
+  await deps.db.insert(avanceItem).values({ itemId: aprobado, area: "melamina", estado: "terminado" });
+  montar(`/proyectos/${proyectoId}`);
+  await screen.findByText("Avance de fabricación");
+  await waitFor(() => expect(screen.getAllByText("50 %").length).toBeGreaterThanOrEqual(2)); // tarjeta general + fila del ítem
+});
+
+test("sin ítems aprobados no se inventa un porcentaje", async () => {
+  const { deps } = await entornoWeb("coordinacion");
+  const { proyectoId, aprobado } = await proyectoConItems(deps);
+  await deps.db.update((await import("../../db/schema")).itemProyecto).set({ estado: "por_revisar", versionCongeladaId: null }).where((await import("drizzle-orm")).eq((await import("../../db/schema")).itemProyecto.id, aprobado));
+  montar(`/proyectos/${proyectoId}`);
+  await screen.findByText("Sin ítems aprobados todavía");
+});
+
+test("la entrega muestra la fecha y los días que quedan", async () => {
+  const { deps } = await entornoWeb("planta");
+  const { proyectoId } = await proyectoConItems(deps, { entregaEnDias: 10 });
+  montar(`/proyectos/${proyectoId}`);
+  await screen.findByText(/Quedan 10 días/);
+});
+
+test("una entrega vencida se avisa", async () => {
+  const { deps } = await entornoWeb("planta");
+  const { proyectoId } = await proyectoConItems(deps, { entregaEnDias: -3 });
+  montar(`/proyectos/${proyectoId}`);
+  await screen.findByText(/Vencida hace 3 días/);
+});
+
+test("sin horas cargadas dice 'Sin estimar', no 0 horas", async () => {
+  const { deps } = await entornoWeb("planta");
+  const { proyectoId } = await proyectoConItems(deps);
+  montar(`/proyectos/${proyectoId}`);
+  await screen.findByText("Sin estimar");
+});
+
+test("con horas cargadas se suman solo esas y se avisa lo que falta estimar", async () => {
+  const { deps } = await entornoWeb("planta");
+  const { proyectoId, aprobado } = await proyectoConItems(deps);
+  await deps.db.insert(avanceItem).values({ itemId: aprobado, area: "melamina", estado: "pendiente", horasEstimadas: 12 });
+  montar(`/proyectos/${proyectoId}`);
+  await screen.findByText("12 h");
+  expect(screen.getByText("Solo lo estimado · 1 área sin estimar")).toBeTruthy();
+});
+
+test("Coordinación cambia la fecha de entrega; Planta no ve el campo", async () => {
+  const { deps } = await entornoWeb("coordinacion");
+  const { proyectoId } = await proyectoConItems(deps);
+  montar(`/proyectos/${proyectoId}`);
+  fireEvent.change(await screen.findByLabelText("Fecha de entrega"), { target: { value: "2027-02-10" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar fecha" }));
+  await screen.findByText(/10 feb 2027/);
+});
+
+test("Planta no puede cambiar la fecha de entrega", async () => {
+  const { deps } = await entornoWeb("planta");
+  const { proyectoId } = await proyectoConItems(deps);
+  montar(`/proyectos/${proyectoId}`);
+  await screen.findByRole("heading", { name: "Equipamiento CETPRO" });
+  expect(screen.queryByLabelText("Fecha de entrega")).toBeNull();
+});
+
+test("cada ítem muestra su foto referencial si el modelo la tiene", async () => {
+  const { deps } = await entornoWeb("planta");
+  const { proyectoId } = await proyectoConItems(deps, { fotoModelo: true });
+  montar(`/proyectos/${proyectoId}`);
+  const fotos = await screen.findAllByAltText("Foto de Mesa CPU 650");
+  expect((fotos[0] as HTMLImageElement).src).toBe("https://almacen.falso/mesa.jpg");
+});
+
+test("un ítem sin datos de stock avisa que faltan datos; no dice que alcanza", async () => {
+  const { deps } = await entornoWeb("planta");
+  const { proyectoId } = await proyectoConItems(deps);
+  montar(`/proyectos/${proyectoId}`);
+  await screen.findByText(/Sin dato de stock: 3/);
+});
+
+test("ventas da de alta un ítem con su modelo y queda por revisar", async () => {
+  const { deps } = await entornoWeb("ventas");
+  const { proyectoId, versionId } = await proyectoConItems(deps);
+  montar(`/proyectos/${proyectoId}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Agregar ítem" }));
+  fireEvent.change(screen.getByLabelText("Descripción del ítem"), { target: { value: "Mesa CPU aula 3" } });
+  fireEvent.change(screen.getByLabelText("Cantidad"), { target: { value: "20" } });
+  fireEvent.change(screen.getByLabelText("Modelo"), { target: { value: versionId } });
+  fireEvent.change(screen.getByLabelText("Color de la melamina"), { target: { value: "Griss" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar ítem" }));
+  await screen.findByText("Mesa CPU aula 3");
+  expect(screen.getAllByText("Por revisar").length).toBe(2);
+});
+
+test("Planta no ve 'Agregar ítem'", async () => {
+  const { deps } = await entornoWeb("planta");
+  const { proyectoId } = await proyectoConItems(deps);
+  montar(`/proyectos/${proyectoId}`);
+  await screen.findByRole("heading", { name: "Equipamiento CETPRO" });
+  expect(screen.queryByRole("button", { name: "Agregar ítem" })).toBeNull();
+});
+
+test("un proyecto que no existe muestra el error y un enlace para volver", async () => {
+  await entornoWeb("planta");
+  montar("/proyectos/no-existe");
+  await screen.findByText(/Proyecto no encontrado/);
+  expect(screen.getByRole("link", { name: "← Proyectos" })).toBeTruthy();
+});

@@ -1,3 +1,357 @@
+import { useState, type FormEvent } from "react";
+import { Link, useParams } from "react-router-dom";
+import { puede } from "../../domain/permisos";
+import { transicionPermitida } from "../../domain/estados";
+import { CLAVES_COLOR, type EstadoItem } from "../../domain/tipos";
+import { api } from "../api";
+import { VisorPlano } from "../componentes/VisorPlano";
+import { ETIQUETA_AREA, ETIQUETA_ESTADO_AVANCE, ETIQUETA_ESTADO_ITEM, fechaCorta } from "../formato";
+import { useSesion } from "../sesion";
+import { Boton, Campo, Celda, Etiqueta, Fila, Mensaje, Selector, Tabla, Tarjeta } from "../ui";
+import { mensajeDe, useCarga } from "../useApi";
+import { Barra, type AvanceProyecto, type Necesidad } from "./Proyecto";
+import type { ProyectoFila } from "./Proyectos";
+
+interface ItemDato {
+  id: string; proyectoId: string; descripcion: string; cantidad: number; estado: EstadoItem; revision: number;
+  versionModeloId: string | null; versionCongeladaId: string | null; colores: Record<string, string>;
+  archivoFuenteId: string | null; paginaFuente: number | null;
+}
+interface PiezaDato { id: string; nombre: string; area: "melamina" | "metal" | "tercero"; materialId: string | null; cantidadPorUnidad: number; largoMm: number | null; anchoMm: number | null }
+interface AccesorioDato { id: string; materialId: string; cantidadPorUnidad: number; area: string }
+interface VersionDato { id: string; numero: number; modeloId?: string; piezas: PiezaDato[]; accesorios: AccesorioDato[]; planoUrl: string | null; planoTipo: string | null }
+interface Historial {
+  cambios: { id: string; desde: EstadoItem; hacia: EstadoItem; motivo: string | null; creadoEn: string }[];
+  revisiones: { id: string; numeroRevision: number; resultado: string; observaciones: string; puntosMarcados: string[]; creadoEn: string }[];
+}
+interface ChecklistDato { version: number | null; puntos: { clave: string; texto: string }[] }
+interface ModeloLista { id: string; codigo: string; nombre: string; versiones: { id: string; numero: number; estado: string }[] }
+interface MaterialMin { id: string; nombre: string }
+
+const ETIQUETA_COLOR = { melamina: "Melamina", canto: "Canto", metal: "Metal", regaton: "Regatón", asiento: "Asiento" } as const;
+const CAMPO_COLOR: Record<(typeof CLAVES_COLOR)[number], string> = {
+  melamina: "Color de la melamina", canto: "Color del canto", metal: "Color del metal", regaton: "Color de regatones", asiento: "Color del asiento",
+};
+const numero = (n: number) => new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 }).format(n);
+
+interface Accion { hacia: EstadoItem; etiqueta: string; pideTexto: boolean }
+/** Botones de revisión que el rol puede usar según el estado del ítem (la regla sale de la máquina de estados). */
+function accionesPara(estado: EstadoItem, rol: Parameters<typeof transicionPermitida>[2]): Accion[] {
+  const candidatas: Accion[] = estado === "por_revisar" ? [
+    { hacia: "aprobado_tecnico", etiqueta: "Aprobar", pideTexto: false },
+    { hacia: "observado", etiqueta: "Observar", pideTexto: true },
+  ] : estado === "observado" ? [
+    { hacia: "por_revisar", etiqueta: "Enviar a revisión", pideTexto: false },
+  ] : estado === "aprobado_tecnico" ? [
+    { hacia: "liberado", etiqueta: "Liberar a Planta", pideTexto: false },
+    { hacia: "observado", etiqueta: "Observar", pideTexto: true },
+    { hacia: "por_revisar", etiqueta: "Volver a revisión", pideTexto: true },
+  ] : [
+    { hacia: "aprobado_tecnico", etiqueta: "Quitar liberación", pideTexto: true },
+    { hacia: "observado", etiqueta: "Observar", pideTexto: true },
+    { hacia: "por_revisar", etiqueta: "Volver a revisión", pideTexto: true },
+  ];
+  return candidatas.filter((a) => transicionPermitida(estado, a.hacia, rol));
+}
+
+function textoNecesidad(n: Necesidad): string {
+  switch (n.estado) {
+    case "hay": return "Hay stock";
+    case "falta": return `Faltan ${numero(n.faltante ?? 0)}`;
+    case "sin_dato_stock": return "Sin dato de stock";
+    case "sin_calculo": return "Sin cálculo: falta el optimizado de Planta";
+  }
+}
+
 export function Item() {
-  return <h1 className="text-2xl font-bold">Ítem</h1>;
+  const { id, itemId } = useParams();
+  const { usuario } = useSesion();
+  const item = useCarga<ItemDato>(`/api/items/${itemId}`);
+  const proyecto = useCarga<ProyectoFila>(`/api/proyectos/${id}`);
+  const avance = useCarga<AvanceProyecto>(`/api/proyectos/${id}/avance`);
+  const historial = useCarga<Historial>(`/api/items/${itemId}/historial`);
+  const checklist = useCarga<ChecklistDato>(proyecto.datos ? `/api/checklists/${proyecto.datos.normaAplicable}` : null);
+  const versionId = item.datos ? item.datos.versionCongeladaId ?? item.datos.versionModeloId : null;
+  const version = useCarga<VersionDato>(versionId ? `/api/versiones/${versionId}` : null);
+  const archivoFuente = useCarga<{ url: string; tipo: string; nombre: string }>(item.datos?.archivoFuenteId ? `/api/archivos/${item.datos.archivoFuenteId}/url` : null);
+  const materiales = useCarga<MaterialMin[]>("/api/materiales");
+  const modelos = useCarga<ModeloLista[]>("/api/modelos");
+
+  const [pendiente, setPendiente] = useState<Accion | null>(null);
+  const [marcados, setMarcados] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [errorAvance, setErrorAvance] = useState<string | null>(null);
+  const [errorDatos, setErrorDatos] = useState<string | null>(null);
+  const rol = usuario?.rol;
+
+  function recargarTodo() { item.recargar(); historial.recargar(); avance.recargar(); version.recargar(); }
+
+  if (item.error) return <div className="flex flex-col gap-3"><Mensaje>{item.error}</Mensaje><Link className="underline" to={`/proyectos/${id}`}>← Proyecto</Link></div>;
+  if (!item.datos || !rol) return <p className="text-stone-600">Cargando…</p>;
+  const it = item.datos;
+  const d = avance.datos?.items.find((x) => x.itemId === it.id);
+  const nombreMaterial = (mid: string | null) => (mid ? materiales.datos?.find((m) => m.id === mid)?.nombre ?? "—" : "—");
+  const acciones = accionesPara(it.estado, rol);
+  const revisaChecklist = rol === "diseno" && it.estado === "por_revisar";
+  const puntos = checklist.datos?.puntos ?? [];
+  const checklistCompleto = puntos.length === 0 || puntos.every((p) => marcados.has(p.clave));
+  const puedeEditarDatos = puede(rol, "item.cargar") && (it.estado === "por_revisar" || it.estado === "observado");
+  const puedeAvance = puede(rol, "avance.registrar");
+  const ultimaRevision = historial.datos?.revisiones.at(-1);
+  const versionesValidadas = (modelos.datos ?? []).flatMap((m) => {
+    const v = [...m.versiones].filter((x) => x.estado === "validada").sort((a, b) => b.numero - a.numero)[0];
+    return v ? [{ valor: v.id, texto: `${m.codigo} · ${m.nombre} (v${v.numero})` }] : [];
+  });
+
+  async function transicionar(hacia: EstadoItem, texto: string, conChecklist: boolean) {
+    setError(null);
+    try {
+      await api(`/api/items/${it.id}/transicion`, {
+        method: "POST",
+        body: JSON.stringify({
+          hacia,
+          // Observar un ítem por revisar no pide motivo aparte: las observaciones son el registro.
+          motivo: hacia === "observado" && it.estado === "por_revisar" ? undefined : texto.trim() || undefined,
+          observaciones: hacia === "observado" ? texto.trim() || undefined : undefined,
+          puntosMarcados: conChecklist ? [...marcados] : [],
+        }),
+      });
+      setPendiente(null); setMarcados(new Set());
+      recargarTodo();
+    } catch (e) {
+      setError(mensajeDe(e));
+    }
+  }
+
+  function clic(a: Accion) {
+    if (a.pideTexto) { setPendiente(a); setError(null); } else void transicionar(a.hacia, "", a.hacia === "aprobado_tecnico" && revisaChecklist);
+  }
+
+  function confirmar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!pendiente) return;
+    void transicionar(pendiente.hacia, (e.currentTarget.elements.namedItem("texto") as HTMLTextAreaElement).value, false);
+  }
+
+  async function marcarArea(area: string, cambios: { estado?: string; horasEstimadas?: number | null }) {
+    setErrorAvance(null);
+    try {
+      await api(`/api/items/${it.id}/avance/${area}`, { method: "PUT", body: JSON.stringify(cambios) });
+      avance.recargar();
+    } catch (e) {
+      setErrorAvance(mensajeDe(e));
+    }
+  }
+
+  async function guardarDatos(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const campos = e.currentTarget.elements;
+    const leer = (n: string) => (campos.namedItem(n) as HTMLInputElement | HTMLSelectElement).value.trim();
+    const colores = Object.fromEntries(CLAVES_COLOR.map((c) => [c, leer(`color-${c}`)]).filter(([, v]) => v !== ""));
+    setErrorDatos(null);
+    try {
+      await api(`/api/items/${it.id}`, { method: "PATCH", body: JSON.stringify({ cantidad: Number(leer("cantidad")), versionModeloId: leer("modelo") || undefined, colores }) });
+      recargarTodo();
+    } catch (err) {
+      setErrorDatos(mensajeDe(err));
+    }
+  }
+
+  const planoUrl = archivoFuente.datos?.url ?? version.datos?.planoUrl ?? null;
+  const planoTipo = archivoFuente.datos?.tipo ?? version.datos?.planoTipo ?? null;
+  const planoNombre = archivoFuente.datos?.nombre ?? (version.datos?.planoUrl ? "de la versión" : null);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Link className="text-sm underline" to={`/proyectos/${id}`}>← Proyecto</Link>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-bold">{it.descripcion}</h1>
+        <Etiqueta tono={it.estado === "observado" ? "error" : it.estado === "por_revisar" ? "neutro" : "ok"}>{ETIQUETA_ESTADO_ITEM[it.estado]}</Etiqueta>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section aria-label="Plano" className="lg:sticky lg:top-20 lg:self-start">
+          <VisorPlano url={planoUrl} tipo={planoTipo} nombre={planoNombre} pagina={it.paginaFuente} />
+        </section>
+
+        <div className="flex flex-col gap-4">
+          <Tarjeta>
+            <div className="flex gap-3">
+              {d?.imagenUrl && <img src={d.imagenUrl} alt={`Foto de ${d.modeloNombre ?? it.descripcion}`} className="h-20 w-20 rounded-xl border border-stone-200 object-cover dark:border-stone-700" />}
+              <div className="flex flex-col gap-1 text-sm">
+                <p>{`Cantidad: ${it.cantidad}`}</p>
+                <p>{version.datos ? `Modelo: ${d?.modeloNombre ?? "—"} (v${version.datos.numero})` : "Sin modelo enlazado todavía"}</p>
+                {Object.entries(it.colores).map(([clave, valor]) => <p key={clave}>{`${ETIQUETA_COLOR[clave as keyof typeof ETIQUETA_COLOR] ?? clave}: ${valor}`}</p>)}
+                <p className="text-stone-600 dark:text-stone-400">{`Revisión ${it.revision}`}</p>
+              </div>
+            </div>
+          </Tarjeta>
+
+          {acciones.length > 0 && (
+            <Tarjeta>
+              <h2 className="mb-2 text-lg font-semibold">Acciones</h2>
+              <div className="flex flex-wrap gap-2">
+                {acciones.map((a) => (
+                  <Boton key={a.etiqueta} variante={a.etiqueta === "Aprobar" || a.etiqueta === "Liberar a Planta" ? "primario" : "suave"}
+                    disabled={a.hacia === "aprobado_tecnico" && revisaChecklist && (!checklist.datos || !checklistCompleto)} onClick={() => clic(a)}>{a.etiqueta}</Boton>
+                ))}
+              </div>
+              {revisaChecklist && !checklistCompleto && <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">Marca todos los puntos del checklist para poder aprobar.</p>}
+              {pendiente && (
+                <form onSubmit={confirmar} className="mt-3 flex flex-col gap-2">
+                  <label htmlFor="texto" className="text-sm font-medium">Observaciones o motivo</label>
+                  <textarea id="texto" name="texto" rows={3} className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-base dark:bg-stone-800 dark:border-stone-600" />
+                  <div className="flex gap-2">
+                    <Boton type="submit">Confirmar</Boton>
+                    <Boton type="button" variante="suave" onClick={() => { setPendiente(null); setError(null); }}>Cancelar</Boton>
+                  </div>
+                </form>
+              )}
+              {error && <div className="mt-2"><Mensaje>{error}</Mensaje></div>}
+            </Tarjeta>
+          )}
+
+          {(revisaChecklist || ultimaRevision) && (
+            <Tarjeta>
+              <h2 className="mb-2 text-lg font-semibold">Checklist de la norma</h2>
+              {puntos.length === 0
+                ? <p className="text-sm text-stone-600 dark:text-stone-400">No hay checklist cargado para esta norma</p>
+                : revisaChecklist
+                  ? (
+                    <ul className="flex flex-col gap-2">
+                      {puntos.map((p) => (
+                        <li key={p.clave}>
+                          <label className="flex items-center gap-2 text-sm">
+                            <input type="checkbox" checked={marcados.has(p.clave)}
+                              onChange={(e) => setMarcados((s) => { const n = new Set(s); if (e.target.checked) n.add(p.clave); else n.delete(p.clave); return n; })} />
+                            {p.texto}
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  )
+                  : (
+                    <ul className="flex flex-col gap-1 text-sm">
+                      {puntos.map((p) => <li key={p.clave}>{`${ultimaRevision?.puntosMarcados.includes(p.clave) ? "✓" : "○"} ${p.texto}`}</li>)}
+                    </ul>
+                  )}
+            </Tarjeta>
+          )}
+
+          {puedeEditarDatos && (
+            <Tarjeta>
+              <h2 className="mb-2 text-lg font-semibold">Datos del ítem</h2>
+              <form onSubmit={guardarDatos} className="grid gap-3 sm:grid-cols-2">
+                <Campo etiqueta="Cantidad" id="cantidad" name="cantidad" type="number" min={1} step={1} defaultValue={it.cantidad} required />
+                <Selector etiqueta="Modelo" id="modelo" name="modelo" defaultValue={it.versionModeloId ?? ""} opciones={[{ valor: "", texto: "Sin modelo todavía" }, ...versionesValidadas]} />
+                {CLAVES_COLOR.map((c) => <Campo key={c} etiqueta={CAMPO_COLOR[c]} id={`color-${c}`} name={`color-${c}`} defaultValue={it.colores[c] ?? ""} />)}
+                {errorDatos && <div className="sm:col-span-2"><Mensaje>{errorDatos}</Mensaje></div>}
+                <div className="sm:col-span-2"><Boton type="submit">Guardar cambios</Boton></div>
+              </form>
+            </Tarjeta>
+          )}
+
+          {d?.aprobado && (
+            <Tarjeta>
+              <h2 className="mb-2 text-lg font-semibold">Avance de fabricación</h2>
+              <div className="mb-3"><Barra valor={d.porcentaje} /></div>
+              <ul className="flex flex-col gap-3">
+                {d.areas.map((a) => (
+                  <li key={a.area} className="flex flex-col gap-1 border-t border-stone-100 pt-2 first:border-0 first:pt-0 dark:border-stone-800">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="w-20 font-medium">{ETIQUETA_AREA[a.area]}</span>
+                      {puedeAvance
+                        ? (
+                          <select aria-label={`Estado de ${a.area}`} value={a.estado} onChange={(e) => void marcarArea(a.area, { estado: e.target.value })}
+                            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm dark:bg-stone-800 dark:border-stone-600">
+                            {Object.entries(ETIQUETA_ESTADO_AVANCE).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                          </select>
+                        )
+                        : <span>{ETIQUETA_ESTADO_AVANCE[a.estado]}</span>}
+                    </div>
+                    <p className="text-sm text-stone-600 dark:text-stone-400">{`Horas estimadas: ${a.horasEstimadas === null ? "sin estimar" : `${numero(a.horasEstimadas)} h`}`}</p>
+                    {puedeAvance && (
+                      <form key={`${a.area}-${a.horasEstimadas}`} className="flex items-end gap-2" onSubmit={(e) => {
+                        e.preventDefault();
+                        const v = (e.currentTarget.elements.namedItem("horas") as HTMLInputElement).value.trim();
+                        void marcarArea(a.area, { horasEstimadas: v === "" ? null : Number(v) });
+                      }}>
+                        <Campo etiqueta={`Horas estimadas de ${a.area}`} id={`horas-${a.area}`} name="horas" type="number" min={0} step="any" defaultValue={a.horasEstimadas ?? ""} className="w-28" />
+                        <Boton type="submit" variante="suave" aria-label={`Guardar horas de ${a.area}`}>Guardar</Boton>
+                      </form>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {errorAvance && <div className="mt-2"><Mensaje>{errorAvance}</Mensaje></div>}
+            </Tarjeta>
+          )}
+
+          {d?.aprobado && d.necesidades.length > 0 && (
+            <Tarjeta>
+              <h2 className="mb-2 text-lg font-semibold">Materiales y accesorios</h2>
+              <ul className="flex flex-col gap-3">
+                {d.necesidades.map((n) => (
+                  <li key={`${n.materialId}-${n.color}`} className="flex items-center gap-3">
+                    {n.imagenUrl
+                      ? <img src={n.imagenUrl} alt={`Imagen de ${n.materialNombre}`} className="h-12 w-12 rounded-lg border border-stone-200 object-cover dark:border-stone-700" />
+                      : <span className="grid h-12 w-12 place-items-center rounded-lg border border-dashed border-stone-300 text-[10px] text-stone-500 dark:border-stone-600">Sin foto</span>}
+                    <div className="flex flex-col text-sm">
+                      <span className="font-medium">{n.materialNombre}</span>
+                      {n.color && <span className="text-stone-600 dark:text-stone-400">{n.color}</span>}
+                    </div>
+                    <span className="ml-auto flex items-center gap-2 text-sm">
+                      <Etiqueta tono={n.estado === "hay" ? "ok" : n.estado === "falta" ? "error" : "aviso"}>{textoNecesidad(n)}</Etiqueta>
+                      {(n.estado === "hay" || n.estado === "falta") && n.stockDesactualizado && <Etiqueta tono="aviso">Desactualizado</Etiqueta>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-stone-600 dark:text-stone-400">El faltante es del proyecto completo: los ítems comparten el mismo stock.</p>
+            </Tarjeta>
+          )}
+
+          {version.datos && (
+            <Tarjeta>
+              <h2 className="mb-2 text-lg font-semibold">Despiece</h2>
+              <Tabla columnas={["Pieza", "Área", "Material", "Por unidad", `Del lote (×${it.cantidad})`, "Medidas"]}>
+                {version.datos.piezas.map((p) => (
+                  <Fila key={p.id}>
+                    <Celda etiqueta="Pieza">{p.nombre}</Celda>
+                    <Celda etiqueta="Área">{ETIQUETA_AREA[p.area]}</Celda>
+                    <Celda etiqueta="Material">{nombreMaterial(p.materialId)}</Celda>
+                    <Celda etiqueta="Por unidad">{p.cantidadPorUnidad}</Celda>
+                    <Celda etiqueta="Del lote">{p.cantidadPorUnidad * it.cantidad}</Celda>
+                    <Celda etiqueta="Medidas">{p.largoMm && p.anchoMm ? `${p.largoMm}×${p.anchoMm} mm` : "—"}</Celda>
+                  </Fila>
+                ))}
+              </Tabla>
+              {version.datos.accesorios.length > 0 && (
+                <ul className="mt-3 flex flex-col gap-1 text-sm" aria-label="Accesorios">
+                  {version.datos.accesorios.map((a) => <li key={a.id}>{`Accesorio: ${nombreMaterial(a.materialId)} · ${numero(a.cantidadPorUnidad)} por unidad · ${numero(a.cantidadPorUnidad * it.cantidad)} del lote`}</li>)}
+                </ul>
+              )}
+            </Tarjeta>
+          )}
+
+          {historial.datos && (historial.datos.cambios.length > 0 || historial.datos.revisiones.length > 0) && (
+            <Tarjeta>
+              <h2 className="mb-2 text-lg font-semibold">Historial</h2>
+              <ul className="flex flex-col gap-2 text-sm">
+                {historial.datos.cambios.map((c) => (
+                  <li key={c.id}>
+                    <p>{`${ETIQUETA_ESTADO_ITEM[c.desde]} → ${ETIQUETA_ESTADO_ITEM[c.hacia]}`}</p>
+                    <p className="text-stone-600 dark:text-stone-400">{fechaCorta(c.creadoEn)}{c.motivo ? ` · Motivo: ${c.motivo}` : ""}</p>
+                  </li>
+                ))}
+                {historial.datos.revisiones.map((r) => (
+                  <li key={r.id} className="text-stone-700 dark:text-stone-300">{`Revisión ${r.numeroRevision} (${r.resultado}): ${r.observaciones || "sin observaciones"}`}</li>
+                ))}
+              </ul>
+            </Tarjeta>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
