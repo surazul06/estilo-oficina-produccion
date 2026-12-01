@@ -42,3 +42,15 @@ Entra **directo, sin usuario ni clave**, en modo **«Solo lectura»**: se ve tod
 - El enlace solo funciona **mientras el Mac esté encendido y `bun run demo` siga corriendo**. Para apagarlo: `Ctrl + C`.
 - Cada `bun run demo` borra y rehace `demo.db`. No toca ninguna otra base ni se conecta a internet.
 - **Quien tenga el enlace puede ver todo**, incluidos los planos. Por eso, mientras es una demo en tu red local, es razonable. Antes de publicarlo en internet hay que decidir quién puede verlo (se puede exigir entrar con `ACCESO_ABIERTO=false`).
+
+## Importar una Orden de Pedido (PDF)
+
+En **Proyectos**, con un usuario de Ventas, Diseño o Gerencia, el cuadro **«Importar Orden de Pedido (PDF)»** lee el PDF **en tu computadora, sin IA y sin costo**:
+
+1. Eliges el PDF de la OP.
+2. Ves **«Revisa lo que leí»**: nombre, cliente, OP, fecha de entrega, y la lista de ítems con cantidad, colores y el modelo de la biblioteca que se parece (si ya existe y está validado).
+3. Tocas **«Crear proyecto con N ítems»**.
+
+Los ítems quedan **por revisar**: Diseño los aprueba como siempre. Nada se aprueba solo. La suma de cantidades se compara con el total que trae el documento, y si no coincide se avisa.
+
+Funciona con PDF que tienen texto (como la OP de Estilo Oficina). Una foto o un escaneo sin texto no se puede leer así; esos se cargan ítem por ítem.

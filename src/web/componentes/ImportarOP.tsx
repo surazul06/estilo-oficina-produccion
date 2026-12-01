@@ -30,7 +30,9 @@ export function ImportarOP({ alCrear }: { alCrear: (proyectoId: string) => void 
   // Las sugerencias se calculan al mostrar (no al elegir el PDF): así no dependen de si la biblioteca ya terminó de cargar.
   const sugerido = useMemo(() => new Map((lectura?.op.items ?? []).map((i) => {
     const r = emparejarModelo(i.descripcion, biblioteca);
-    return [i.numero, r && r.versionId ? { versionId: r.versionId, texto: biblioteca.find((m) => m.modeloId === r.modeloId)!.codigo, confianza: r.confianza } : null] as const;
+    const codigo = r ? biblioteca.find((m) => m.modeloId === r.modeloId)!.codigo : null;
+    // Si el modelo existe pero su versión aún no está validada, no se enlaza: se avisa cuál hay que validar.
+    return [i.numero, r ? { versionId: r.versionId, texto: codigo!, confianza: r.confianza } : null] as const;
   })), [lectura, biblioteca]);
 
   async function elegido(e: ChangeEvent<HTMLInputElement>) {
@@ -121,8 +123,9 @@ export function ImportarOP({ alCrear }: { alCrear: (proyectoId: string) => void 
                 <Celda etiqueta="Cantidad">{i.cantidad ?? "—"}</Celda>
                 <Celda etiqueta="Modelo de la biblioteca">
                   <span className="flex flex-col gap-1">
-                    {s ? <Etiqueta tono={s.confianza === "alta" ? "ok" : "aviso"}>{`${s.texto} · ${s.confianza === "alta" ? "coincide" : "confírmalo"}`}</Etiqueta>
-                       : <Etiqueta tono="aviso">Sin modelo: requerirá despiece</Etiqueta>}
+                    {!s ? <Etiqueta tono="aviso">Sin modelo: requerirá despiece</Etiqueta>
+                      : !s.versionId ? <Etiqueta tono="aviso">{`${s.texto} existe, pero su versión no está validada`}</Etiqueta>
+                      : <Etiqueta tono={s.confianza === "alta" ? "ok" : "aviso"}>{`${s.texto} · ${s.confianza === "alta" ? "coincide" : "confírmalo"}`}</Etiqueta>}
                     <select key={s?.versionId ?? "ninguno"} aria-label={`Modelo del ítem ${i.numero}`} name={`modelo-${i.numero}`} defaultValue={s?.versionId ?? ""}
                       className="rounded-md border border-gray-300 bg-white px-2 py-1 text-sm">
                       <option value="">Sin modelo</option>

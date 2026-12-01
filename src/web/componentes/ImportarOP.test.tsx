@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { fireEvent, waitFor, within } from "@testing-library/react";
+import { cleanup as cleanupAntes, fireEvent, waitFor, within } from "@testing-library/react";
 import { eq } from "drizzle-orm";
 import { opDePrueba } from "../../domain/op-fixtura";
 import { itemProyecto, modelo, proyecto, versionModelo } from "../../db/schema";
@@ -136,4 +136,15 @@ test("quien abrió el enlace sin entrar (solo lectura) no ve la opción de impor
   await pantalla(null, { accesoAbierto: true });
   await screen.findByText("Solo lectura");
   expect(screen.queryByLabelText("Importar Orden de Pedido (PDF)")).toBeNull();
+});
+
+test("si el modelo parecido existe pero su versión no está validada, lo dice y no lo enlaza", async () => {
+  const { deps } = await pantalla();
+  await deps.db.insert(modelo).values({ codigo: "SIL-DOC-PRISMA", nombre: "Silla para docente, modelo Prisma (asiento 50 cm)", categoria: "silla" }); // sin versión validada
+  cleanupAntes();
+  usarLectorDePdf(async () => opDePrueba());
+  montar("/proyectos");
+  await elegir();
+  await screen.findByText("SIL-DOC-PRISMA existe, pero su versión no está validada");
+  expect((screen.getByLabelText("Modelo del ítem 3") as HTMLSelectElement).value).toBe("");
 });
