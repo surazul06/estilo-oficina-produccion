@@ -15,7 +15,7 @@ if (!url.startsWith("file:")) { console.error("La demo solo escribe en un archiv
 if (url === "file:local.db") { console.error("No uses local.db para la demo: se borraría. Usa el valor por defecto (file:demo.db)."); process.exit(1); }
 rmSync(url.slice(5), { force: true });
 
-const CLAVE = "demo-12345";
+const CLAVE = "demo1234";
 const NOMBRES: Record<Rol, string> = { ventas: "Ventas", diseno: "Diseño", coordinacion: "Coordinación", planta: "Planta", almacen: "Almacén", gerencia: "Gerencia" };
 
 const db = crearDb(url, undefined);

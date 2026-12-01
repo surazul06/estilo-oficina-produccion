@@ -7,6 +7,7 @@ export function Login() {
   const { usuario, entrar } = useSesion();
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [verClave, setVerClave] = useState(false);
 
   const destino = usuario ? sessionStorage.getItem("destino") ?? "/proyectos" : null;
   useEffect(() => { if (usuario) sessionStorage.removeItem("destino"); }, [usuario]);
@@ -34,7 +35,10 @@ export function Login() {
         <p className="mb-4 text-sm text-stone-600 dark:text-stone-400">Entra con el correo con el que te invitaron.</p>
         <form onSubmit={enviar} className="flex flex-col gap-3">
           <Campo etiqueta="Correo" id="correo" name="correo" type="email" autoComplete="username" required />
-          <Campo etiqueta="Contraseña" id="clave" name="clave" type="password" autoComplete="current-password" required />
+          <Campo etiqueta="Contraseña" id="clave" name="clave" type={verClave ? "text" : "password"} autoComplete="current-password" required />
+          <label className="flex items-center gap-2 text-sm text-stone-600 dark:text-stone-400">
+            <input type="checkbox" checked={verClave} onChange={(e) => setVerClave(e.target.checked)} /> Mostrar contraseña
+          </label>
           {error && <Mensaje>{error}</Mensaje>}
           <Boton type="submit" disabled={enviando}>{enviando ? "Entrando…" : "Entrar"}</Boton>
         </form>

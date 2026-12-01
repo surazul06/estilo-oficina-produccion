@@ -113,3 +113,14 @@ test("si el servidor falla (500) se dice que es un problema del servidor, no de 
   await screen.findByText(/servidor/i);
   expect(screen.queryByText("Correo o contraseña incorrectos")).toBeNull();
 });
+
+test("la contraseña se puede mostrar para ver lo que se escribe", async () => {
+  await entornoWeb(null);
+  montar("/entrar");
+  const campo = (await screen.findByLabelText("Contraseña")) as HTMLInputElement;
+  expect(campo.type).toBe("password");
+  fireEvent.click(screen.getByLabelText("Mostrar contraseña"));
+  expect(campo.type).toBe("text");
+  fireEvent.click(screen.getByLabelText("Mostrar contraseña"));
+  expect(campo.type).toBe("password");
+});

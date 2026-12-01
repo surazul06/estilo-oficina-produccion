@@ -14,7 +14,7 @@ bun install
 bun run demo
 ```
 
-Crea `demo.db` con un usuario por rol (clave `demo-12345`) y la OP Z0100-164 cargada. Un ítem ya tiene avance, stock y fecha de entrega para ver las pantallas con datos.
+Crea `demo.db` con un usuario por rol (clave `demo1234`) y la OP Z0100-164 cargada. Un ítem ya tiene avance, stock y fecha de entrega para ver las pantallas con datos.
 
 En una terminal:
 
