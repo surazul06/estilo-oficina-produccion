@@ -176,3 +176,14 @@ test("areaPiezasM2 compara el color sin distinguir mayúsculas", () => {
   const techo = comp({ cantidadPorUnidad: 1, largoMm: 400, anchoMm: 450 });
   expect(areaPiezasM2([item({ cantidad: 21, colores: { melamina: "Panela" }, componentes: [techo] })], "mel", "panela")).toBeCloseTo(3.78);
 });
+
+test("una pieza de metal sin consumo estimado no aporta estimación ni falla; el optimizado de Planta sí cuenta", () => {
+  const metal = comp({ materialId: "tubo", origen: "metal", consumoPorUnidad: null, claveColor: "metal", descripcion: "Pata" });
+  const sinOptimizado = explotarMateriales({ ...base, items: [item({ colores: { metal: "Negro" }, componentes: [metal] })] });
+  expect(sinOptimizado.lineas).toEqual([]);
+  const conOptimizado = explotarMateriales({
+    ...base, items: [item({ colores: { metal: "Negro" }, componentes: [metal] })],
+    optimizados: [{ materialId: "tubo", color: "Negro", cantidad: 12 }],
+  });
+  expect(conOptimizado.lineas[0]).toMatchObject({ requerido: 12, origenDato: "optimizado", estimado: 0 });
+});

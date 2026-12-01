@@ -59,7 +59,7 @@ test("almacenamiento local: se sube un archivo, se lee igual y su URL de lectura
   const app = crearApp(await depsDePrueba({ almacen: almacenLocal(dir) }));
   const { id, url } = (await (await app.request("/api/archivos/subida", json("diseno", subida("plano.pdf", "application/pdf", 5)))).json()) as { id: string; url: string };
   const bytes = new Uint8Array([37, 80, 68, 70, 45]);
-  const put = await app.request(url, { method: "PUT", headers: { "x-rol": "diseno", "content-type": "application/pdf" }, body: bytes });
+  const put = await app.request(url, { method: "PUT", headers: { "x-rol": "diseno", "content-type": "application/pdf" }, body: new Blob([bytes]) });
   expect(put.status).toBe(200);
   const lectura = (await (await app.request(`/api/archivos/${id}/url`, { headers: { "x-rol": "planta" } })).json()) as { url: string };
   const leido = await app.request(lectura.url, { headers: { "x-rol": "planta" } });
@@ -78,4 +78,24 @@ test("almacenamiento local: leer sin sesión → 401", async () => {
   const dir = await mkdtemp(join(tmpdir(), "archivos-"));
   const app = crearApp(await depsDePrueba({ almacen: almacenLocal(dir) }));
   expect((await app.request("/api/archivos/local/0b7d3a52-1111-2222-3333-444444444444.pdf")).status).toBe(401);
+});
+
+async function subidaLocal() {
+  const dir = await mkdtemp(join(tmpdir(), "archivos-"));
+  const app = crearApp(await depsDePrueba({ almacen: almacenLocal(dir) }));
+  const { url } = (await (await app.request("/api/archivos/subida", json("diseno", subida("plano.pdf", "application/pdf", 5)))).json()) as { url: string };
+  const subir = (bytes: Uint8Array) => app.request(url, { method: "PUT", headers: { "x-rol": "diseno", "content-type": "application/pdf" }, body: new Blob([bytes]) });
+  return { subir };
+}
+
+test("almacenamiento local: un contenido que no es un PDF real se rechaza aunque la clave termine en .pdf", async () => {
+  const { subir } = await subidaLocal();
+  expect((await subir(new TextEncoder().encode("MZ-ejecutable"))).status).toBe(400);
+});
+
+test("almacenamiento local: una clave ya usada no se puede sobrescribir", async () => {
+  const { subir } = await subidaLocal();
+  const pdf = new Uint8Array([37, 80, 68, 70, 45]);
+  expect((await subir(pdf)).status).toBe(200);
+  expect((await subir(pdf)).status).toBe(409);
 });

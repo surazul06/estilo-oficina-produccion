@@ -80,7 +80,8 @@ export const pieza = sqliteTable("pieza", {
   area: text("area", { enum: AREAS }).notNull(),
   materialId: text("material_id").references(() => material.id),
   cantidadPorUnidad: integer("cantidad_por_unidad").notNull().default(1),
-  consumoPorUnidad: real("consumo_por_unidad").notNull(),
+  /** Vacío en piezas de metal cuando Planta registra el optimizado de tubos a mano. */
+  consumoPorUnidad: real("consumo_por_unidad"),
   claveColor: text("clave_color", { enum: CLAVES_COLOR }),
   largoMm: integer("largo_mm"),
   anchoMm: integer("ancho_mm"),

@@ -146,3 +146,12 @@ test("los filtros por nivel y categoría dejan solo los modelos que coinciden", 
   expect(await por("categoria=mesa")).toBe(1);
   expect(await por("nivel=inicial&categoria=mesa")).toBe(0);
 });
+
+test("una pieza de metal sin consumo estimado se guarda (Planta ingresa el optimizado de tubos a mano)", async () => {
+  const { app, tubo } = await entorno();
+  const { v } = await modeloConVersion(app);
+  const pata = { nombre: "Pata", area: "metal", materialId: tubo, cantidadPorUnidad: 4, claveColor: "metal" };
+  expect((await app.request(`/api/versiones/${v}/despiece`, json("diseno", { piezas: [pata], accesorios: [] }, "PUT"))).status).toBe(200);
+  const lectura = (await (await app.request(`/api/versiones/${v}`, { headers: { "x-rol": "planta" } })).json()) as { piezas: { consumoPorUnidad: number | null }[] };
+  expect(lectura.piezas[0]!.consumoPorUnidad).toBeNull();
+});

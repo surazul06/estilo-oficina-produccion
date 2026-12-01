@@ -13,6 +13,15 @@ export const EXTENSION_POR_TIPO = {
 } as const;
 export const TIPOS_PERMITIDOS = Object.keys(EXTENSION_POR_TIPO);
 export const TAMANO_MAXIMO = 25 * 1024 * 1024;
+const empieza = (b: Uint8Array, ...bytes: number[]) => bytes.every((x, i) => b[i] === x);
+/** El contenido debe ser realmente del tipo que dice la clave (PDF, JPEG, PNG o WebP). */
+export function contenidoCoincide(clave: string, b: Uint8Array): boolean {
+  if (clave.endsWith(".pdf")) return empieza(b, 0x25, 0x50, 0x44, 0x46, 0x2d);
+  if (clave.endsWith(".jpg")) return empieza(b, 0xff, 0xd8, 0xff);
+  if (clave.endsWith(".png")) return empieza(b, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+  if (clave.endsWith(".webp")) return empieza(b, 0x52, 0x49, 0x46, 0x46) && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50;
+  return false;
+}
 const CLAVE_VALIDA = /^[0-9a-f-]{36}\.(pdf|jpg|png|webp)$/;
 
 export interface AlmacenArchivos {
@@ -43,8 +52,14 @@ export function almacenLocal(dir: string): AlmacenArchivos {
     const clave = claveDe(c);
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     if (bytes.length > TAMANO_MAXIMO) return c.json({ error: "El archivo es demasiado grande" }, 413);
+    if (!contenidoCoincide(clave, bytes)) return c.json({ error: "El contenido del archivo no coincide con su tipo" }, 400);
     await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, clave), bytes);
+    // flag "wx": una clave ya usada nunca se sobrescribe.
+    try { await writeFile(join(dir, clave), bytes, { flag: "wx" }); }
+    catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "EEXIST") return c.json({ error: "Ese archivo ya fue subido" }, 409);
+      throw e;
+    }
     return c.json({ ok: true });
   });
 

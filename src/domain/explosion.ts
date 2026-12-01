@@ -8,7 +8,7 @@ export interface ComponenteModelo {
   materialId: string | null;
   origen: Area;
   /** Consumo por unidad del ítem, en la unidad de consumo del material (m², m, kg o unidades). */
-  consumoPorUnidad: number;
+  consumoPorUnidad: number | null;
   claveColor: ClaveColor | null;
   descripcion: string;
   /** Piezas de este componente por unidad del ítem. */
@@ -85,10 +85,10 @@ export function explotarMateriales(a: {
   for (const item of a.items.filter(entra)) {
     for (const c of item.componentes) {
       if (c.origen === "tercero") {
-        pedidosTerceros.push({ itemId: item.itemId, descripcion: c.descripcion, cantidad: item.cantidad * c.consumoPorUnidad });
+        pedidosTerceros.push({ itemId: item.itemId, descripcion: c.descripcion, cantidad: item.cantidad * (c.consumoPorUnidad ?? c.cantidadPorUnidad) });
         continue;
       }
-      if (c.materialId === null) continue;
+      if (c.materialId === null || c.consumoPorUnidad === null) continue; // sin estimación: solo cuenta el optimizado
       const material = materiales.get(c.materialId);
       if (!material) throw new ErrorDominio(`Material desconocido: ${c.materialId}`);
       const color = colorDe(item, c);

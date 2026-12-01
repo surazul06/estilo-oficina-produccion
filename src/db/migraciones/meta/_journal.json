@@ -36,6 +36,13 @@
       "when": 1796078779105,
       "tag": "0004_mean_manta",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796130272355,
+      "tag": "0005_consumo_opcional",
+      "breakpoints": true
     }
   ]
 }

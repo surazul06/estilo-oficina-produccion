@@ -1,9 +1,10 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { eq } from "drizzle-orm";
+import { ErrorDominio } from "../domain/errores";
 import type { Db } from "../db/cliente";
 import * as schema from "../db/schema";
-import type { Rol } from "../domain/tipos";
+import { ROLES, type Rol } from "../domain/tipos";
 import type { ResolverUsuario } from "./tipos";
 
 export interface OpcionesAuth { secret: string; baseURL: string; permitirRegistro?: boolean }
@@ -34,9 +35,24 @@ export async function crearUsuarioInvitado(
   datos: { nombre: string; correo: string; clave: string; rol: Rol },
   opciones: Omit<OpcionesAuth, "permitirRegistro">,
 ): Promise<void> {
+  if (!(ROLES as readonly string[]).includes(datos.rol)) throw new ErrorDominio(`Rol no válido: ${datos.rol}`);
+  const [existente] = await db.select({ id: schema.usuario.id }).from(schema.usuario).where(eq(schema.usuario.correo, datos.correo));
+  if (existente) throw new ErrorDominio(`Ya existe un usuario con el correo ${datos.correo}`, "conflicto");
+
   const auth = crearAuth(db, { ...opciones, permitirRegistro: true });
-  await auth.api.signUpEmail({ body: { name: datos.nombre, email: datos.correo, password: datos.clave } });
-  await db.update(schema.usuario).set({ rol: datos.rol }).where(eq(schema.usuario.correo, datos.correo));
+  const { user } = await auth.api.signUpEmail({ body: { name: datos.nombre, email: datos.correo, password: datos.clave } });
+  try {
+    const [fijado] = await db.update(schema.usuario).set({ rol: datos.rol }).where(eq(schema.usuario.id, user.id)).returning({ id: schema.usuario.id });
+    if (!fijado) throw new Error("No se pudo asignar el rol");
+  } catch (e) {
+    // Sin el rol pedido la cuenta no debe quedar creada (con rol "ventas" por defecto).
+    await db.batch([
+      db.delete(schema.session).where(eq(schema.session.userId, user.id)),
+      db.delete(schema.account).where(eq(schema.account.userId, user.id)),
+      db.delete(schema.usuario).where(eq(schema.usuario.id, user.id)),
+    ]);
+    throw e;
+  }
 }
 
 export const resolverUsuarioDeAuth = (auth: Auth): ResolverUsuario => async (c) => {

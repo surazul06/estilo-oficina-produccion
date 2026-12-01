@@ -5,6 +5,7 @@ import { autenticar, guardia } from "./auth-middleware";
 import { crearAuth, crearUsuarioInvitado, resolverUsuarioDeAuth } from "./auth";
 import { depsDePrueba } from "./prueba";
 import type { VariablesApp } from "./tipos";
+import { eq } from "drizzle-orm";
 import { usuario } from "../db/schema";
 
 test("una ruta protegida sin sesión responde 401", async () => {
@@ -97,4 +98,20 @@ test("un usuario con sesión no puede cambiarse el rol", async () => {
 
   const yo = await app.request("http://localhost/api/yo", { headers: { cookie } });
   expect(await yo.json()).toMatchObject({ rol: "diseno" });
+});
+
+test("la invitación con un rol inválido falla sin dejar una cuenta creada", async () => {
+  const deps = await depsDePrueba();
+  const antes = (await deps.db.select().from(usuario)).length;
+  await expect(crearUsuarioInvitado(deps.db, { nombre: "X", correo: "x@x.pe", clave: "clave-larga-123", rol: "root" as never }, { secret: "v".repeat(32), baseURL: "http://localhost" })).rejects.toThrow();
+  expect((await deps.db.select().from(usuario)).length).toBe(antes);
+});
+
+test("invitar dos veces el mismo correo falla con un error claro y no cambia el rol del primero", async () => {
+  const deps = await depsDePrueba();
+  const o = { secret: "u".repeat(32), baseURL: "http://localhost" };
+  await crearUsuarioInvitado(deps.db, { nombre: "Bruno", correo: "bruno@x.pe", clave: "clave-larga-123", rol: "diseno" }, o);
+  await expect(crearUsuarioInvitado(deps.db, { nombre: "Otro", correo: "bruno@x.pe", clave: "otra-clave-123", rol: "gerencia" }, o)).rejects.toThrow();
+  const [u] = await deps.db.select().from(usuario).where(eq(usuario.correo, "bruno@x.pe"));
+  expect(u!.rol).toBe("diseno");
 });

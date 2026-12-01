@@ -120,8 +120,9 @@ export function rutasVersiones({ db }: Deps) {
       const consumo = p.consumoPorUnidad
         ?? (p.area === "melamina" ? (p.cantidadPorUnidad * p.largoMm! * p.anchoMm!) / 1_000_000
           : p.area === "tercero" ? p.cantidadPorUnidad : undefined);
-      if (consumo === undefined) throw new ErrorDominio(`La pieza ${p.nombre} necesita consumoPorUnidad`);
-      return { ...p, versionModeloId: v.id, consumoPorUnidad: consumo, ranuras: p.ranuras ?? null };
+      // El metal puede quedar sin estimación: Planta ingresa a mano el requerimiento optimizado de tubos.
+      if (consumo === undefined && p.area !== "metal") throw new ErrorDominio(`La pieza ${p.nombre} necesita consumoPorUnidad`);
+      return { ...p, versionModeloId: v.id, consumoPorUnidad: consumo ?? null, ranuras: p.ranuras ?? null };
     });
 
     await db.batch([
