@@ -155,3 +155,41 @@ test("una pieza de metal sin consumo estimado se guarda (Planta ingresa el optim
   const lectura = (await (await app.request(`/api/versiones/${v}`, { headers: { "x-rol": "planta" } })).json()) as { piezas: { consumoPorUnidad: number | null }[] };
   expect(lectura.piezas[0]!.consumoPorUnidad).toBeNull();
 });
+
+import { archivo } from "../../db/schema";
+
+async function archivoDe(app: ReturnType<typeof crearApp>, deps: Awaited<ReturnType<typeof depsDePrueba>>, tipo: string, clave: string) {
+  void app;
+  return (await deps.db.insert(archivo).values({ tipo, clave, nombreOriginal: clave, tamanoBytes: 10 }).returning())[0]!.id;
+}
+
+test("el plano de una versión en borrador se guarda (PDF o imagen) y se lee con su URL", async () => {
+  const deps = await depsDePrueba();
+  const app = crearApp(deps);
+  const { v } = await modeloConVersion(app);
+  const pdf = await archivoDe(app, deps, "application/pdf", "plano.pdf");
+  expect((await app.request(`/api/versiones/${v}/plano`, json("diseno", { archivoId: pdf }, "PUT"))).status).toBe(200);
+  const lectura = (await (await app.request(`/api/versiones/${v}`, { headers: { "x-rol": "planta" } })).json()) as { planoUrl: string | null; planoTipo: string | null };
+  expect(lectura).toMatchObject({ planoUrl: "https://almacen.falso/plano.pdf", planoTipo: "application/pdf" });
+  const foto = await archivoDe(app, deps, "image/png", "plano.png");
+  expect((await app.request(`/api/versiones/${v}/plano`, json("diseno", { archivoId: foto }, "PUT"))).status).toBe(200);
+});
+
+test("el plano se puede quitar con null; un archivo inexistente se rechaza (400)", async () => {
+  const deps = await depsDePrueba();
+  const app = crearApp(deps);
+  const { v } = await modeloConVersion(app);
+  expect((await app.request(`/api/versiones/${v}/plano`, json("diseno", { archivoId: "no-existe" }, "PUT"))).status).toBe(400);
+  expect((await app.request(`/api/versiones/${v}/plano`, json("diseno", { archivoId: null }, "PUT"))).status).toBe(200);
+});
+
+test("solo Diseño cambia el plano (403) y una versión validada ya no lo cambia (409)", async () => {
+  const deps = await depsDePrueba();
+  const app = crearApp(deps);
+  const { v } = await modeloConVersion(app);
+  const pdf = await archivoDe(app, deps, "application/pdf", "plano.pdf");
+  expect((await app.request(`/api/versiones/${v}/plano`, json("planta", { archivoId: pdf }, "PUT"))).status).toBe(403);
+  await app.request(`/api/versiones/${v}/despiece`, json("diseno", { piezas: [{ nombre: "Tabla", area: "tercero", cantidadPorUnidad: 1 }], accesorios: [] }, "PUT"));
+  await app.request(`/api/versiones/${v}/validar`, json("diseno"));
+  expect((await app.request(`/api/versiones/${v}/plano`, json("diseno", { archivoId: pdf }, "PUT"))).status).toBe(409);
+});

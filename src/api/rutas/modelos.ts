@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { and, eq, inArray, max, sql } from "drizzle-orm";
 import { z } from "zod";
-import { accesorioModelo, material, modelo, pieza, versionModelo } from "../../db/schema";
+import { accesorioModelo, archivo, material, modelo, pieza, versionModelo } from "../../db/schema";
 import { ErrorDominio } from "../../domain/errores";
 import { normalizarTexto } from "../../domain/texto";
 import { AREAS, CANTOS, CLAVES_COLOR } from "../../domain/tipos";
@@ -99,7 +99,7 @@ export function rutasModelos({ db, almacen }: Deps) {
   return r;
 }
 
-export function rutasVersiones({ db }: Deps) {
+export function rutasVersiones({ db, almacen }: Deps) {
   const r = new Hono<{ Variables: VariablesApp }>();
   const cargar = async (id: string) => {
     const [v] = await db.select().from(versionModelo).where(eq(versionModelo.id, id));
@@ -113,7 +113,21 @@ export function rutasVersiones({ db }: Deps) {
       db.select().from(pieza).where(eq(pieza.versionModeloId, v.id)),
       db.select().from(accesorioModelo).where(eq(accesorioModelo.versionModeloId, v.id)),
     ]);
-    return c.json({ ...v, piezas, accesorios });
+    const [plano] = v.planoArchivoId ? await db.select().from(archivo).where(eq(archivo.id, v.planoArchivoId)) : [];
+    return c.json({ ...v, piezas, accesorios, planoUrl: plano ? await almacen.urlLectura(plano.clave) : null, planoTipo: plano?.tipo ?? null });
+  });
+
+  // Plano o documento de la versión (PDF o imagen). Solo mientras es borrador; `null` lo quita.
+  r.put("/:id/plano", guardia("biblioteca.editar"), async (c) => {
+    const v = await cargar(c.req.param("id"));
+    if (v.estado !== "borrador") throw new ErrorDominio("Solo se cambia el plano de una versión en borrador. Crea una versión nueva.", "conflicto");
+    const { archivoId } = await leerCuerpo(c, z.object({ archivoId: z.string().min(1).nullable() }));
+    if (archivoId) {
+      const [a] = await db.select({ id: archivo.id }).from(archivo).where(eq(archivo.id, archivoId));
+      if (!a) throw new ErrorDominio("El archivo no existe: súbelo primero");
+    }
+    await db.update(versionModelo).set({ planoArchivoId: archivoId }).where(eq(versionModelo.id, v.id));
+    return c.json({ id: v.id, planoArchivoId: archivoId });
   });
 
   r.put("/:id/despiece", guardia("biblioteca.editar"), async (c) => {

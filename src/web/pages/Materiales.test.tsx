@@ -81,3 +81,21 @@ test("la importación CSV muestra las filas con error", async () => {
   expect(screen.getByText(/fila 4/i)).toBeTruthy();
   await waitFor(() => expect(screen.getByText("Plancha Haya")).toBeTruthy());
 });
+
+test("Almacén sube la foto de un accesorio y se ve en la tabla", async () => {
+  await conMateriales("almacen");
+  montar("/materiales");
+  await screen.findByText("Melamina 18 mm");
+  const foto = new File([new Uint8Array([255, 216, 255])], "melamina.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Foto de Melamina 18 mm"), { target: { files: [foto] } });
+  const img = await screen.findByAltText("Imagen de Melamina 18 mm");
+  expect((img as HTMLImageElement).src).toContain("https://almacen.falso/");
+});
+
+test("Planta ve 'Sin foto' pero no puede subirla", async () => {
+  await conMateriales("planta");
+  montar("/materiales");
+  await screen.findByText("Melamina 18 mm");
+  expect(screen.getAllByText("Sin foto").length).toBe(2);
+  expect(screen.queryByLabelText("Foto de Melamina 18 mm")).toBeNull();
+});

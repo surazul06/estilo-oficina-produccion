@@ -1,0 +1,62 @@
+import { test, expect } from "bun:test";
+import { fireEvent, render, waitFor } from "@testing-library/react";
+import { entornoWeb, respuesta, screen, usarDom } from "../prueba";
+import { SubirArchivo } from "./SubirArchivo";
+
+usarDom();
+
+const pdf = () => new File([new Uint8Array([37, 80, 68, 70, 45])], "plano.pdf", { type: "application/pdf" });
+const foto = () => new File([new Uint8Array([255, 216, 255])], "mesa.jpg", { type: "image/jpeg" });
+const elegir = (archivo: File) => fireEvent.change(screen.getByLabelText("Archivo"), { target: { files: [archivo] } });
+
+test("sube la foto y entrega el id del archivo", async () => {
+  await entornoWeb("diseno");
+  const recibidos: string[] = [];
+  render(<SubirArchivo etiqueta="Archivo" tipos="imagen" alSubir={async (id) => { recibidos.push(id); }} />);
+  elegir(foto());
+  await screen.findByText("Archivo subido");
+  expect(recibidos.length).toBe(1);
+  expect(recibidos[0]).toMatch(/[0-9a-f-]{36}/);
+});
+
+test("un PDF no se acepta donde se pide una imagen", async () => {
+  await entornoWeb("diseno");
+  render(<SubirArchivo etiqueta="Archivo" tipos="imagen" alSubir={async () => {}} />);
+  elegir(pdf());
+  await screen.findByText(/Solo se aceptan imágenes JPEG, PNG o WebP/);
+});
+
+test("un PDF sí se acepta donde se piden planos", async () => {
+  await entornoWeb("diseno");
+  render(<SubirArchivo etiqueta="Archivo" tipos="plano" alSubir={async () => {}} />);
+  elegir(pdf());
+  await screen.findByText("Archivo subido");
+});
+
+test("un archivo de más de 25 MB se rechaza sin llamar al servidor", async () => {
+  await entornoWeb("diseno");
+  let llamadas = 0;
+  const antes = globalThis.fetch;
+  globalThis.fetch = (async (...a: Parameters<typeof fetch>) => { llamadas++; return antes(...a); }) as unknown as typeof fetch;
+  render(<SubirArchivo etiqueta="Archivo" tipos="plano" alSubir={async () => {}} />);
+  const grande = new File([new Uint8Array(1)], "grande.pdf", { type: "application/pdf" });
+  Object.defineProperty(grande, "size", { value: 26 * 1024 * 1024 });
+  elegir(grande);
+  await screen.findByText("El archivo supera el máximo de 25 MB");
+  expect(llamadas).toBe(0);
+});
+
+test("si el servidor rechaza la subida se muestra el motivo en español", async () => {
+  await entornoWeb("diseno");
+  globalThis.fetch = (async () => respuesta({ error: "No tienes permiso para hacer esto" }, 403)) as unknown as typeof fetch;
+  render(<SubirArchivo etiqueta="Archivo" tipos="imagen" alSubir={async () => {}} />);
+  elegir(foto());
+  await screen.findByText("No tienes permiso para hacer esto");
+});
+
+test("si alSubir falla (por ejemplo al vincular la foto) se muestra ese error", async () => {
+  await entornoWeb("diseno");
+  render(<SubirArchivo etiqueta="Archivo" tipos="imagen" alSubir={async () => { throw new Error("No se pudo vincular la foto"); }} />);
+  elegir(foto());
+  await waitFor(() => expect(screen.getByText("No se pudo vincular la foto")).toBeTruthy());
+});

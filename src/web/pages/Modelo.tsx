@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
 import { useSesion } from "../sesion";
+import { SubirArchivo } from "../componentes/SubirArchivo";
 import { Boton, Mensaje, Tarjeta } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
 import { ETIQUETA_VERSION, type VersionResumen } from "./Modelos";
@@ -13,8 +14,8 @@ interface PiezaDato {
   respetarVeta: boolean; cantoL1: string | null; cantoL2: string | null; cantoA1: string | null; cantoA2: string | null;
 }
 interface AccesorioDato { id?: string; materialId: string; cantidadPorUnidad: number; area: "melamina" | "metal"; claveColor: string | null }
-interface ModeloDetalle { id: string; codigo: string; nombre: string; nivel: string | null; categoria: string; versiones: VersionResumen[] }
-interface VersionDetalle extends VersionResumen { piezas: PiezaDato[]; accesorios: AccesorioDato[] }
+interface ModeloDetalle { id: string; codigo: string; nombre: string; nivel: string | null; categoria: string; imagenUrl: string | null; versiones: VersionResumen[] }
+interface VersionDetalle extends VersionResumen { piezas: PiezaDato[]; accesorios: AccesorioDato[]; planoUrl: string | null; planoTipo: string | null }
 interface MaterialMin { id: string; nombre: string }
 
 const AREAS = [["melamina", "Melamina"], ["metal", "Metal"], ["tercero", "Tercero"]] as const;
@@ -195,6 +196,18 @@ export function Modelo() {
       </div>
 
       <Tarjeta>
+        <div className="flex flex-wrap items-start gap-4">
+          {m.imagenUrl
+            ? <img src={m.imagenUrl} alt={`Foto de ${m.nombre}`} className="h-32 w-32 rounded-xl border border-stone-200 object-cover dark:border-stone-700" />
+            : <div className="grid h-32 w-32 place-items-center rounded-xl border border-dashed border-stone-300 text-center text-xs text-stone-500 dark:border-stone-600">Sin foto referencial</div>}
+          {editor && (
+            <SubirArchivo etiqueta="Foto del mueble" tipos="imagen"
+              alSubir={async (archivoId) => { await api(`/api/modelos/${m.id}/imagen`, { method: "PUT", body: JSON.stringify({ archivoId }) }); modelo.recargar(); }} />
+          )}
+        </div>
+      </Tarjeta>
+
+      <Tarjeta>
         <div className="flex flex-wrap items-end gap-3">
           {ordenadas.length > 0 && (
             <div className="flex flex-col gap-1">
@@ -211,6 +224,23 @@ export function Modelo() {
         </div>
         {editor && v?.estado === "borrador" && <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">Guarda el despiece antes de validar. Una versión validada ya no se edita: se crea una versión nueva.</p>}
       </Tarjeta>
+
+      {v && (v.planoUrl || (editor && v.estado === "borrador")) && (
+        <Tarjeta>
+          <div className="flex flex-wrap items-end gap-4">
+            <div>
+              <p className="text-sm font-medium">Plano de la versión</p>
+              {v.planoUrl
+                ? <a className="text-amber-800 underline dark:text-amber-300" href={v.planoUrl} target="_blank" rel="noreferrer">{v.planoTipo === "application/pdf" ? "Ver plano (PDF)" : "Ver plano (imagen)"}</a>
+                : <p className="text-sm text-stone-600">Todavía no hay plano.</p>}
+            </div>
+            {editor && v.estado === "borrador" && (
+              <SubirArchivo etiqueta="Subir plano (PDF o imagen)" tipos="plano"
+                alSubir={async (archivoId) => { await api(`/api/versiones/${v.id}/plano`, { method: "PUT", body: JSON.stringify({ archivoId }) }); version.recargar(); }} />
+            )}
+          </div>
+        </Tarjeta>
+      )}
 
       {error && <Mensaje>{error}</Mensaje>}
       {ordenadas.length === 0 && <p className="text-stone-600">Este modelo todavía no tiene versiones.{editor ? " Crea la primera con «Nueva versión»." : ""}</p>}

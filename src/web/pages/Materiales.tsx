@@ -2,6 +2,7 @@ import { useState, type ChangeEvent, type FormEvent } from "react";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
 import { useSesion } from "../sesion";
+import { SubirArchivo } from "../componentes/SubirArchivo";
 import { Boton, Campo, Celda, Etiqueta, Fila, Mensaje, Tabla, Tarjeta } from "../ui";
 import { leerTexto, mensajeDe, useCarga } from "../useApi";
 
@@ -12,7 +13,7 @@ const DIA_MS = 24 * 60 * 60 * 1000;
 interface StockFila { color: string | null; cantidad: number; actualizadoEn: string }
 interface MaterialLista {
   id: string; nombre: string; tipo: string; espesorMm: number | null; unidadCompra: string; unidadConsumo: string;
-  factorConversion: number; merma: number; stock: StockFila[];
+  factorConversion: number; merma: number; stock: StockFila[]; imagenUrl: string | null;
 }
 interface ResultadoImportacion { importados: number; errores: { fila: number; mensaje: string }[] }
 
@@ -89,9 +90,20 @@ export function Materiales() {
       {cargando && !datos && <p className="text-stone-600">Cargando…</p>}
       {datos && materiales.length === 0 && <p className="text-stone-600">Todavía no hay materiales.{editor ? " Importa un CSV para empezar." : ""}</p>}
       {materiales.length > 0 && (
-        <Tabla columnas={["Material", "Se compra en", "Stock por color", ""]}>
+        <Tabla columnas={["Foto", "Material", "Se compra en", "Stock por color", ""]}>
           {materiales.map((m) => (
             <Fila key={m.id}>
+              <Celda etiqueta="Foto">
+                <span className="flex flex-col gap-1">
+                  {m.imagenUrl
+                    ? <img src={m.imagenUrl} alt={`Imagen de ${m.nombre}`} className="h-14 w-14 rounded-lg border border-stone-200 object-cover dark:border-stone-700" />
+                    : <span className="grid h-14 w-14 place-items-center rounded-lg border border-dashed border-stone-300 text-[10px] text-stone-500 dark:border-stone-600">Sin foto</span>}
+                  {editor && (
+                    <SubirArchivo etiqueta={`Foto de ${m.nombre}`} tipos="imagen" id={`foto-${m.id}`}
+                      alSubir={async (archivoId) => { await api(`/api/materiales/${m.id}/imagen`, { method: "PUT", body: JSON.stringify({ archivoId }) }); recargar(); }} />
+                  )}
+                </span>
+              </Celda>
               <Celda etiqueta="Material">{m.nombre}</Celda>
               <Celda etiqueta="Se compra en">{m.unidadCompra}</Celda>
               <Celda etiqueta="Stock por color">

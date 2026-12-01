@@ -24,6 +24,8 @@ export async function entornoWeb(rol: Rol | null) {
   const deps = await depsDePrueba();
   const app = crearApp(deps);
   globalThis.fetch = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
+    // El almacén falso de las pruebas: la subida directa del archivo "funciona" sin red.
+    if (String(entrada).startsWith("https://almacen.falso/subida/")) return new Response(null, { status: 200 });
     const cabeceras = new Headers(init?.headers);
     if (rol) cabeceras.set("x-rol", rol);
     return app.request(String(entrada), { ...init, headers: cabeceras });

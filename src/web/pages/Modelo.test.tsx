@@ -74,3 +74,37 @@ test("agregar una pieza de metal sin consumo es válido", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Guardar despiece" }));
   await screen.findByText("Despiece guardado");
 });
+
+test("Diseño sube la foto del mueble y se ve en la pantalla", async () => {
+  const { m } = await conVersion("diseno", "borrador");
+  montar(`/modelos/${m}`);
+  await screen.findByText("Sin foto referencial");
+  const foto = new File([new Uint8Array([255, 216, 255])], "mesa.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Foto del mueble"), { target: { files: [foto] } });
+  const img = await screen.findByAltText("Foto de Mesa CPU 650");
+  expect((img as HTMLImageElement).src).toContain("https://almacen.falso/");
+});
+
+test("Diseño sube el plano de una versión en borrador (PDF) y aparece el enlace", async () => {
+  const { m } = await conVersion("diseno", "borrador");
+  montar(`/modelos/${m}`);
+  await screen.findByText("Todavía no hay plano.");
+  const plano = new File([new Uint8Array([37, 80, 68, 70, 45])], "plano.pdf", { type: "application/pdf" });
+  fireEvent.change(screen.getByLabelText("Subir plano (PDF o imagen)"), { target: { files: [plano] } });
+  await screen.findByText("Ver plano (PDF)");
+});
+
+test("Planta no ve los campos para subir foto ni plano", async () => {
+  const { m } = await conVersion("planta", "borrador");
+  montar(`/modelos/${m}`);
+  await screen.findByText("Tablero superior");
+  expect(screen.queryByLabelText("Foto del mueble")).toBeNull();
+  expect(screen.queryByLabelText("Subir plano (PDF o imagen)")).toBeNull();
+});
+
+test("en una versión validada no se puede cambiar el plano", async () => {
+  const { m } = await conVersion("diseno", "validada");
+  montar(`/modelos/${m}`);
+  await screen.findByText("Tablero superior");
+  expect(screen.queryByLabelText("Subir plano (PDF o imagen)")).toBeNull();
+});
