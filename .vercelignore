@@ -1,8 +1,6 @@
 datos/
 *.db
 docs/
-src/
-scripts/
 .superpowers/
 .env
 .env.*
