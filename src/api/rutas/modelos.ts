@@ -6,7 +6,7 @@ import { ErrorDominio } from "../../domain/errores";
 import { normalizarTexto } from "../../domain/texto";
 import { AREAS, CANTOS, CLAVES_COLOR } from "../../domain/tipos";
 import { guardia, requiereSesion } from "../auth-middleware";
-import { urlsDeArchivos, verificarImagen } from "../imagenes";
+import { urlDeArchivo, urlsDeArchivos, verificarImagen } from "../imagenes";
 import type { Deps, VariablesApp } from "../tipos";
 import { leerCuerpo } from "../validar";
 
@@ -114,7 +114,7 @@ export function rutasVersiones({ db, almacen }: Deps) {
       db.select().from(accesorioModelo).where(eq(accesorioModelo.versionModeloId, v.id)),
     ]);
     const [plano] = v.planoArchivoId ? await db.select().from(archivo).where(eq(archivo.id, v.planoArchivoId)) : [];
-    return c.json({ ...v, piezas, accesorios, planoUrl: plano ? await almacen.urlLectura(plano.clave) : null, planoTipo: plano?.tipo ?? null });
+    return c.json({ ...v, piezas, accesorios, planoUrl: plano ? await urlDeArchivo(almacen, plano) : null, planoTipo: plano?.tipo ?? null });
   });
 
   // Plano o documento de la versión (PDF o imagen). Solo mientras es borrador; `null` lo quita.

@@ -50,6 +50,13 @@
       "when": 1796136437145,
       "tag": "0006_avance_e_imagenes",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796155984424,
+      "tag": "0007_archivo_url",
+      "breakpoints": true
     }
   ]
 }

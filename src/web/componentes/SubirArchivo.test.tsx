@@ -60,3 +60,33 @@ test("si alSubir falla (por ejemplo al vincular la foto) se muestra ese error", 
   elegir(foto());
   await waitFor(() => expect(screen.getByText("No se pudo vincular la foto")).toBeTruthy());
 });
+
+import { eq } from "drizzle-orm";
+import { almacenBlob } from "../../api/archivos";
+import { archivo } from "../../db/schema";
+import { usarSubidaABlob } from "../subida";
+
+const conBlob = (db: Parameters<typeof almacenBlob>[0]) => almacenBlob(db, { token: "t" });
+
+test("con Vercel Blob sube directo con el cliente de Blob y confirma la dirección en la API", async () => {
+  const { deps } = await entornoWeb("diseno", {}, conBlob);
+  const llamadas: { pathname: string; tipo: string; id: string }[] = [];
+  usarSubidaABlob(async (pathname, a, id) => { llamadas.push({ pathname, tipo: a.type, id }); return { url: `https://tienda.public.blob.vercel-storage.com/${pathname}` }; });
+  let recibido = "";
+  render(<SubirArchivo etiqueta="Archivo" tipos="plano" alSubir={async (id) => { recibido = id; }} />);
+  elegir(pdf());
+  await screen.findByText("Archivo subido");
+  expect(llamadas).toHaveLength(1);
+  expect(llamadas[0]).toMatchObject({ tipo: "application/pdf", id: recibido });
+  const [fila] = await deps.db.select().from(archivo).where(eq(archivo.id, recibido));
+  expect(fila!.url).toBe(`https://tienda.public.blob.vercel-storage.com/${llamadas[0]!.pathname}`);
+});
+
+test("si falla la subida a Blob se muestra un error claro y no se confirma nada", async () => {
+  const { deps } = await entornoWeb("diseno", {}, conBlob);
+  usarSubidaABlob(async () => { throw new Error("network"); });
+  render(<SubirArchivo etiqueta="Archivo" tipos="plano" alSubir={async () => {}} />);
+  elegir(pdf());
+  await screen.findByText(/No se pudo subir el archivo/);
+  expect((await deps.db.select().from(archivo))[0]!.url).toBeNull();
+});

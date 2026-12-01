@@ -59,3 +59,13 @@ test("cargar dos veces falla con un mensaje claro y no duplica", async () => {
   await expect(cargarPilotoOp164(app)).rejects.toThrow("ya están cargados");
   expect((await get<unknown[]>(app, "/api/modelos")).length).toBe(6);
 });
+
+test("con sinProyecto carga solo la biblioteca (materiales y modelos) y la OP se puede importar después", async () => {
+  const deps = await depsDePrueba();
+  const app = crearApp(deps);
+  const r = await cargarPilotoOp164(app, { sinProyecto: true });
+  expect(r.proyectoId).toBe("");
+  expect(Object.keys(r.modelos).length).toBe(6);
+  const proyectos = (await (await app.request("/api/proyectos", { headers: { "x-rol": "ventas" } })).json()) as unknown[];
+  expect(proyectos.length).toBe(0);
+});

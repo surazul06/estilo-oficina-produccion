@@ -37,6 +37,7 @@ export function crearApp(deps: Deps): Hono<{ Variables: VariablesApp }> {
   app.route("/api/modelos", rutasModelos(deps));
   app.route("/api/versiones", rutasVersiones(deps));
   if (deps.almacen.rutasLocales) app.route("/api/archivos/local", deps.almacen.rutasLocales);
+  if (deps.almacen.rutasBlob) app.route("/api/archivos/blob", deps.almacen.rutasBlob);
   app.route("/api/archivos", rutasArchivos(deps));
   app.route("/api/checklists", rutasChecklists(deps));
   app.route("/api/proyectos", rutasProyectos(deps));

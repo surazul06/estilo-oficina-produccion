@@ -1,6 +1,10 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
+import type { Db } from "../db/cliente";
+import { archivo } from "../db/schema";
 import { ErrorDominio } from "../domain/errores";
 import { requiereSesion } from "./auth-middleware";
 import type { VariablesApp } from "./tipos";
@@ -24,10 +28,18 @@ export function contenidoCoincide(clave: string, b: Uint8Array): boolean {
 }
 const CLAVE_VALIDA = /^[0-9a-f-]{36}\.(pdf|jpg|png|webp)$/;
 
+/** Cómo sube el navegador un archivo: a una URL (PUT/POST) o con el cliente de Vercel Blob. */
+export type DestinoSubida = { url: string; metodo: "PUT" | "POST" } | { modo: "blob"; pathname: string };
+
 export interface AlmacenArchivos {
-  /** URL a la que el navegador sube el archivo directamente (sin pasar por la API). */
-  urlSubida(clave: string, tipo: string): Promise<{ url: string; metodo: "PUT" | "POST" }>;
-  urlLectura(clave: string): Promise<string>;
+  /** Dónde sube el navegador el archivo directamente (sin pasar por la API). */
+  urlSubida(clave: string, tipo: string): Promise<DestinoSubida>;
+  /** `urlGuardada` es la dirección que el almacén entregó al terminar la subida (solo Blob). */
+  urlLectura(clave: string, urlGuardada?: string | null): Promise<string>;
+  /** Solo Blob: rutas que entregan el token de subida directa, montadas en /api/archivos/blob. */
+  rutasBlob?: Hono<{ Variables: VariablesApp }>;
+  /** Solo Blob: ¿esta URL es de verdad el archivo `clave` en el almacén? */
+  urlValida?(clave: string, url: string): boolean;
   /** Solo el almacenamiento local: rutas que reciben y sirven los bytes, montadas en /api/archivos/local. */
   rutasLocales?: Hono<{ Variables: VariablesApp }>;
 }
@@ -75,4 +87,59 @@ export function almacenLocal(dir: string): AlmacenArchivos {
     urlLectura: async (clave) => `/api/archivos/local/${clave}`,
     rutasLocales: rutas,
   };
+}
+
+export interface OpcionesBlob {
+  token: string;
+  /** Solo para pruebas: reemplaza a `handleUpload` de Vercel Blob. */
+  manejador?: typeof handleUpload;
+}
+
+/**
+ * Archivos en Vercel Blob. El navegador sube directo a Blob (no hay límite de 4,5 MB de las funciones):
+ * la API solo reserva el nombre, entrega un token acotado a ese archivo y luego guarda su dirección.
+ */
+export function almacenBlob(db: Db, opciones: OpcionesBlob): AlmacenArchivos {
+  const manejar = opciones.manejador ?? handleUpload;
+  const rutas = new Hono<{ Variables: VariablesApp }>();
+
+  rutas.post("/", requiereSesion, async (c) => {
+    const cuerpo = (await c.req.json().catch(() => null)) as { type?: unknown } | null;
+    if (!cuerpo || typeof cuerpo.type !== "string") throw new ErrorDominio("Pedido de subida no válido");
+    const r = await manejar({
+      token: opciones.token,
+      request: c.req.raw,
+      body: cuerpo as HandleUploadBody,
+      onBeforeGenerateToken: async (pathname, clientPayload) => {
+        let archivoId: unknown;
+        try { archivoId = (JSON.parse(clientPayload ?? "{}") as { archivoId?: unknown }).archivoId; } catch { /* queda sin id */ }
+        const [fila] = typeof archivoId === "string" ? await db.select().from(archivo).where(eq(archivo.id, archivoId)) : [];
+        // El token vale solo para el archivo reservado: ese nombre, ese tipo, ese tamaño máximo, sin sobrescribir.
+        if (!fila || fila.clave !== pathname) throw new ErrorDominio("Ese archivo no fue reservado para esta subida");
+        return { allowedContentTypes: [fila.tipo], maximumSizeInBytes: TAMANO_MAXIMO, addRandomSuffix: false, allowOverwrite: false };
+      },
+    });
+    return c.json(r);
+  });
+
+  return {
+    urlSubida: async (clave) => ({ modo: "blob", pathname: clave }),
+    urlLectura: async (_clave, urlGuardada) => {
+      if (!urlGuardada) throw new ErrorDominio("El archivo todavía no terminó de subirse", "conflicto");
+      return urlGuardada;
+    },
+    urlValida: (clave, url) => {
+      try {
+        const u = new URL(url);
+        return u.protocol === "https:" && u.hostname.endsWith(".blob.vercel-storage.com") && u.pathname === `/${clave}`;
+      } catch { return false; }
+    },
+    rutasBlob: rutas,
+  };
+}
+
+/** Sin almacén configurado (falta el token de Blob): todo lo demás funciona; subir archivos explica qué falta. */
+export function almacenSinConfigurar(): AlmacenArchivos {
+  const falta = () => { throw new ErrorDominio("Falta configurar el almacén de archivos (BLOB_READ_WRITE_TOKEN en Vercel)", "conflicto"); };
+  return { urlSubida: async () => falta(), urlLectura: async () => falta() };
 }

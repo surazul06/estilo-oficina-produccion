@@ -61,6 +61,8 @@ export const archivo = sqliteTable("archivo", {
   clave: text("clave").notNull(),
   nombreOriginal: text("nombre_original").notNull(),
   tamanoBytes: integer("tamano_bytes").notNull(),
+  /** Dirección de lectura cuando el almacén la entrega al terminar la subida (Vercel Blob). Vacía en el almacén local. */
+  url: text("url"),
   subidoPor: text("subido_por").references(() => usuario.id),
   creadoEn: creadoEn(),
 });

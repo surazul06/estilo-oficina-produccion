@@ -7,10 +7,16 @@
     "test": "bun test",
     "web": "vite",
     "build": "vite build",
-    "demo": "bun scripts/demo.ts"
+    "demo": "bun scripts/demo.ts",
+    "empacar": "bun scripts/empacar.ts",
+    "migrar": "bun scripts/migrar.ts",
+    "usuarios": "bun scripts/crear-usuarios-equipo.ts",
+    "biblioteca": "bun scripts/cargar-piloto.ts --solo-biblioteca"
   },
   "dependencies": {
+    "@hono/node-server": "^2.1.11",
     "@libsql/client": "^0.18.0",
+    "@vercel/blob": "^2.9.0",
     "better-auth": "^1.7.29",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",

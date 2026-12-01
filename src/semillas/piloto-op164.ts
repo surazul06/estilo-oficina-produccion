@@ -113,7 +113,7 @@ async function pedir<T>(app: Hono<any>, ruta: string, cabeceras: Record<string, 
 }
 
 /** `app` debe resolver el rol desde el encabezado x-rol (como la app de pruebas o el script de carga). */
-export async function cargarPilotoOp164(app: Hono<any>): Promise<{ proyectoId: string; modelos: Record<string, string> }> {
+export async function cargarPilotoOp164(app: Hono<any>, opciones: { sinProyecto?: boolean } = {}): Promise<{ proyectoId: string; modelos: Record<string, string> }> {
   const existentes = await (await app.request("/api/modelos", { headers: DISENO })).json() as { codigo: string }[];
   if (existentes.some((m) => MODELOS.some((s) => s.codigo === m.codigo))) throw new Error("Los modelos del piloto ya están cargados");
 
@@ -133,6 +133,9 @@ export async function cargarPilotoOp164(app: Hono<any>): Promise<{ proyectoId: s
     }, "PUT");
     versiones[m.codigo] = version.id;
   }
+
+  // Con `sinProyecto` solo queda la biblioteca (materiales y modelos en borrador): el proyecto se importa después desde el PDF de la OP.
+  if (opciones.sinProyecto) return { proyectoId: "", modelos: versiones };
 
   const proyecto = await pedir<{ id: string }>(app, "/api/proyectos", DISENO, {
     nombre: "CETPRO Guadalupe", cliente: "Consorcio Ejecutor A8", codigoOp: "Z0100-164",

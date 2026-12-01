@@ -32,7 +32,19 @@ export function rutasArchivos({ db, almacen }: Deps) {
   r.get("/:id/url", requiereSesion, async (c) => {
     const [fila] = await db.select().from(archivo).where(eq(archivo.id, c.req.param("id")));
     if (!fila) throw new ErrorDominio("Archivo no encontrado", "no_encontrado");
-    return c.json({ url: await almacen.urlLectura(fila.clave), tipo: fila.tipo, nombre: fila.nombreOriginal });
+    return c.json({ url: await almacen.urlLectura(fila.clave, fila.url), tipo: fila.tipo, nombre: fila.nombreOriginal });
+  });
+
+  // Con Vercel Blob, al terminar de subir el navegador entrega aquí la dirección del archivo para guardarla.
+  r.post("/:id/confirmar", requiereSesion, async (c) => {
+    if (!almacen.urlValida) throw new ErrorDominio("Este almacén no usa confirmación de subida");
+    const { url } = await leerCuerpo(c, z.object({ url: z.string().min(1) }));
+    const [fila] = await db.select().from(archivo).where(eq(archivo.id, c.req.param("id")));
+    if (!fila) throw new ErrorDominio("Archivo no encontrado", "no_encontrado");
+    if (fila.url) throw new ErrorDominio("Este archivo ya fue confirmado", "conflicto");
+    if (!almacen.urlValida(fila.clave, url)) throw new ErrorDominio("La dirección no corresponde a este archivo");
+    await db.update(archivo).set({ url }).where(eq(archivo.id, fila.id));
+    return c.json({ ok: true });
   });
 
   return r;
