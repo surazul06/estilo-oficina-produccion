@@ -7,13 +7,15 @@ import * as schema from "../db/schema";
 import { ROLES, type Rol } from "../domain/tipos";
 import type { ResolverUsuario } from "./tipos";
 
-export interface OpcionesAuth { secret: string; baseURL: string; permitirRegistro?: boolean }
+export interface OpcionesAuth { secret: string; baseURL: string; permitirRegistro?: boolean; origenesConfiables?: string[] }
 
 /** Better Auth sobre la tabla `usuario`. El registro público está cerrado: solo se invita. */
 export function crearAuth(db: Db, o: OpcionesAuth) {
   return betterAuth({
     secret: o.secret,
     baseURL: o.baseURL,
+    // En desarrollo el navegador entra por Vite (otro puerto); en producción todo es del mismo origen.
+    trustedOrigins: o.origenesConfiables ?? [],
     database: drizzleAdapter(db, {
       provider: "sqlite",
       schema: { usuario: schema.usuario, session: schema.session, account: schema.account, verification: schema.verification },

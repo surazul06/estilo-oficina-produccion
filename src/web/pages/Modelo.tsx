@@ -1,3 +1,223 @@
+import { useState, type FormEvent } from "react";
+import { Link, useParams } from "react-router-dom";
+import { puede } from "../../domain/permisos";
+import { api } from "../api";
+import { useSesion } from "../sesion";
+import { Boton, Mensaje, Tarjeta } from "../ui";
+import { mensajeDe, useCarga } from "../useApi";
+import { ETIQUETA_VERSION, type VersionResumen } from "./Modelos";
+
+interface PiezaDato {
+  id?: string; nombre: string; area: "melamina" | "metal" | "tercero"; materialId: string | null; cantidadPorUnidad: number;
+  consumoPorUnidad: number | null; claveColor: string | null; largoMm: number | null; anchoMm: number | null;
+  respetarVeta: boolean; cantoL1: string | null; cantoL2: string | null; cantoA1: string | null; cantoA2: string | null;
+}
+interface AccesorioDato { id?: string; materialId: string; cantidadPorUnidad: number; area: "melamina" | "metal"; claveColor: string | null }
+interface ModeloDetalle { id: string; codigo: string; nombre: string; nivel: string | null; categoria: string; versiones: VersionResumen[] }
+interface VersionDetalle extends VersionResumen { piezas: PiezaDato[]; accesorios: AccesorioDato[] }
+interface MaterialMin { id: string; nombre: string }
+
+const AREAS = [["melamina", "Melamina"], ["metal", "Metal"], ["tercero", "Tercero"]] as const;
+const COLORES = [["", "Sin color"], ["melamina", "Melamina"], ["canto", "Canto"], ["metal", "Metal"], ["regaton", "Regatón"], ["asiento", "Asiento"]] as const;
+const CANTOS = [["", "Sin canto"], ["delgado", "Delgado"], ["grueso", "Grueso"]] as const;
+
+const entrada = "w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-sm text-stone-900 dark:bg-stone-800 dark:text-stone-100 dark:border-stone-600";
+function Par({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
+  return <label className="flex flex-col gap-1 text-xs font-medium text-stone-600 dark:text-stone-400">{etiqueta}{children}</label>;
+}
+const opciones = (lista: readonly (readonly [string, string])[]) => lista.map(([v, t]) => <option key={v} value={v}>{t}</option>);
+const nombreMaterial = (materiales: MaterialMin[], id: string | null) => (id ? materiales.find((m) => m.id === id)?.nombre ?? id : "—");
+
+const texto = (fila: Element, n: string) => (fila.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${n}"]`)?.value ?? "").trim();
+const numero = (fila: Element, n: string) => { const t = texto(fila, n); return t === "" ? undefined : Number(t); };
+const opcional = (fila: Element, n: string) => texto(fila, n) || undefined;
+
+function FilaPieza({ pieza, materiales, quitar }: { pieza: Partial<PiezaDato>; materiales: MaterialMin[]; quitar: () => void }) {
+  return (
+    <div data-pieza className="grid gap-2 rounded-xl border border-stone-200 p-3 sm:grid-cols-2 lg:grid-cols-4 dark:border-stone-700">
+      <Par etiqueta="Nombre de la pieza"><input name="nombre" className={entrada} defaultValue={pieza.nombre ?? ""} required /></Par>
+      <Par etiqueta="Área"><select name="area" className={entrada} defaultValue={pieza.area ?? "melamina"}>{opciones(AREAS)}</select></Par>
+      <Par etiqueta="Material">
+        <select name="materialId" className={entrada} defaultValue={pieza.materialId ?? ""}>
+          <option value="">—</option>
+          {materiales.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+        </select>
+      </Par>
+      <Par etiqueta="Cantidad por unidad"><input name="cantidadPorUnidad" type="number" min={1} step={1} className={entrada} defaultValue={pieza.cantidadPorUnidad ?? 1} /></Par>
+      <Par etiqueta="Largo (mm)"><input name="largoMm" type="number" min={1} className={entrada} defaultValue={pieza.largoMm ?? ""} /></Par>
+      <Par etiqueta="Ancho (mm)"><input name="anchoMm" type="number" min={1} className={entrada} defaultValue={pieza.anchoMm ?? ""} /></Par>
+      <Par etiqueta="Consumo estimado (opcional en metal)"><input name="consumoPorUnidad" type="number" min={0} step="any" className={entrada} defaultValue={pieza.consumoPorUnidad ?? ""} /></Par>
+      <Par etiqueta="Clave de color"><select name="claveColor" className={entrada} defaultValue={pieza.claveColor ?? ""}>{opciones(COLORES)}</select></Par>
+      {(["cantoL1", "cantoL2", "cantoA1", "cantoA2"] as const).map((c) => (
+        <Par key={c} etiqueta={`Canto ${c.slice(5)} (${c[5] === "L" ? "largo" : "ancho"})`}>
+          <select name={c} className={entrada} defaultValue={pieza[c] ?? ""}>{opciones(CANTOS)}</select>
+        </Par>
+      ))}
+      <label className="flex items-center gap-2 text-sm"><input name="respetarVeta" type="checkbox" defaultChecked={pieza.respetarVeta ?? false} /> Respetar veta</label>
+      <div className="flex items-end"><Boton type="button" variante="suave" onClick={quitar}>Quitar pieza</Boton></div>
+    </div>
+  );
+}
+
+function FilaAccesorio({ a, materiales, quitar }: { a: Partial<AccesorioDato>; materiales: MaterialMin[]; quitar: () => void }) {
+  return (
+    <div data-accesorio className="grid gap-2 rounded-xl border border-stone-200 p-3 sm:grid-cols-2 lg:grid-cols-5 dark:border-stone-700">
+      <Par etiqueta="Material del accesorio">
+        <select name="materialId" className={entrada} defaultValue={a.materialId ?? ""}>
+          <option value="">—</option>
+          {materiales.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+        </select>
+      </Par>
+      <Par etiqueta="Cantidad del accesorio"><input name="cantidadPorUnidad" type="number" min={0} step="any" className={entrada} defaultValue={a.cantidadPorUnidad ?? 1} /></Par>
+      <Par etiqueta="Área del accesorio"><select name="area" className={entrada} defaultValue={a.area ?? "metal"}>{opciones(AREAS.filter(([v]) => v !== "tercero"))}</select></Par>
+      <Par etiqueta="Color del accesorio"><select name="claveColor" className={entrada} defaultValue={a.claveColor ?? ""}>{opciones(COLORES)}</select></Par>
+      <div className="flex items-end"><Boton type="button" variante="suave" onClick={quitar}>Quitar accesorio</Boton></div>
+    </div>
+  );
+}
+
+let contador = 0;
+const nuevaClave = () => `n${++contador}`;
+
+function EditorDespiece({ version, materiales, alGuardar }: { version: VersionDetalle; materiales: MaterialMin[]; alGuardar: () => void }) {
+  const [piezas, setPiezas] = useState(() => version.piezas.map((p) => ({ clave: p.id ?? nuevaClave(), datos: p as Partial<PiezaDato> })));
+  const [accesorios, setAccesorios] = useState(() => version.accesorios.map((a) => ({ clave: a.id ?? nuevaClave(), datos: a as Partial<AccesorioDato> })));
+  const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+
+  async function guardar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    setError(null); setAviso(null);
+    const cuerpo = {
+      piezas: [...form.querySelectorAll("[data-pieza]")].map((f) => ({
+        nombre: texto(f, "nombre"), area: texto(f, "area"), materialId: opcional(f, "materialId"),
+        cantidadPorUnidad: numero(f, "cantidadPorUnidad") ?? 1, largoMm: numero(f, "largoMm"), anchoMm: numero(f, "anchoMm"),
+        consumoPorUnidad: numero(f, "consumoPorUnidad"), claveColor: opcional(f, "claveColor"),
+        respetarVeta: f.querySelector<HTMLInputElement>('[name="respetarVeta"]')?.checked ?? false,
+        cantoL1: opcional(f, "cantoL1"), cantoL2: opcional(f, "cantoL2"), cantoA1: opcional(f, "cantoA1"), cantoA2: opcional(f, "cantoA2"),
+      })),
+      accesorios: [...form.querySelectorAll("[data-accesorio]")].map((f) => ({
+        materialId: texto(f, "materialId"), cantidadPorUnidad: numero(f, "cantidadPorUnidad") ?? 1, area: texto(f, "area"), claveColor: opcional(f, "claveColor"),
+      })),
+    };
+    try {
+      await api(`/api/versiones/${version.id}/despiece`, { method: "PUT", body: JSON.stringify(cuerpo) });
+      setAviso("Despiece guardado");
+      alGuardar();
+    } catch (err) {
+      setError(mensajeDe(err));
+    }
+  }
+
+  return (
+    <form onSubmit={guardar} className="flex flex-col gap-4">
+      <section className="flex flex-col gap-3" aria-label="Piezas">
+        <h2 className="text-lg font-semibold">Piezas</h2>
+        {piezas.map((p) => <FilaPieza key={p.clave} pieza={p.datos} materiales={materiales} quitar={() => setPiezas((l) => l.filter((x) => x.clave !== p.clave))} />)}
+        <div><Boton type="button" variante="suave" onClick={() => setPiezas((l) => [...l, { clave: nuevaClave(), datos: {} }])}>Agregar pieza</Boton></div>
+      </section>
+      <section className="flex flex-col gap-3" aria-label="Accesorios">
+        <h2 className="text-lg font-semibold">Accesorios</h2>
+        {accesorios.map((a) => <FilaAccesorio key={a.clave} a={a.datos} materiales={materiales} quitar={() => setAccesorios((l) => l.filter((x) => x.clave !== a.clave))} />)}
+        <div><Boton type="button" variante="suave" onClick={() => setAccesorios((l) => [...l, { clave: nuevaClave(), datos: {} }])}>Agregar accesorio</Boton></div>
+      </section>
+      {error && <Mensaje>{error}</Mensaje>}
+      {aviso && <Mensaje tono="aviso">{aviso}</Mensaje>}
+      <div><Boton type="submit">Guardar despiece</Boton></div>
+    </form>
+  );
+}
+
+function LecturaDespiece({ version, materiales }: { version: VersionDetalle; materiales: MaterialMin[] }) {
+  if (version.piezas.length === 0 && version.accesorios.length === 0) return <p className="text-stone-600">Esta versión todavía no tiene piezas.</p>;
+  return (
+    <div className="flex flex-col gap-4">
+      <ul className="flex flex-col gap-2" aria-label="Piezas">
+        {version.piezas.map((p) => (
+          <li key={p.id} className="rounded-xl border border-stone-200 p-3 dark:border-stone-700">
+            <p className="font-medium">{p.nombre}</p>
+            <p className="text-sm text-stone-600 dark:text-stone-400">
+              {AREAS.find(([v]) => v === p.area)![1]} · {nombreMaterial(materiales, p.materialId)} · {p.cantidadPorUnidad} por unidad
+              {p.largoMm && p.anchoMm ? ` · ${p.largoMm}×${p.anchoMm} mm` : ""}
+              {p.consumoPorUnidad !== null ? ` · consumo ${p.consumoPorUnidad}` : " · sin consumo estimado"}
+            </p>
+          </li>
+        ))}
+      </ul>
+      {version.accesorios.length > 0 && (
+        <ul className="flex flex-col gap-2" aria-label="Accesorios">
+          {version.accesorios.map((a) => (
+            <li key={a.id} className="rounded-xl border border-stone-200 p-3 text-sm dark:border-stone-700">{nombreMaterial(materiales, a.materialId)} · {a.cantidadPorUnidad} por unidad</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function Modelo() {
-  return <h1 className="text-2xl font-bold">Modelo</h1>;
+  const { id } = useParams();
+  const { usuario } = useSesion();
+  const modelo = useCarga<ModeloDetalle>(`/api/modelos/${id}`);
+  const materiales = useCarga<MaterialMin[]>("/api/materiales");
+  const [elegida, setElegida] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const ordenadas = [...(modelo.datos?.versiones ?? [])].sort((a, b) => a.numero - b.numero);
+  const versionId = elegida ?? ordenadas[ordenadas.length - 1]?.id ?? null;
+  const version = useCarga<VersionDetalle>(versionId ? `/api/versiones/${versionId}` : null);
+  const editor = usuario ? puede(usuario.rol, "biblioteca.editar") : false;
+
+  async function accion(ruta: string, despues?: (r: { id?: string }) => void) {
+    setError(null);
+    try {
+      const r = await api<{ id?: string }>(ruta, { method: "POST", body: "{}" });
+      despues?.(r);
+      modelo.recargar(); version.recargar();
+    } catch (e) {
+      setError(mensajeDe(e));
+    }
+  }
+
+  if (modelo.error) return <div className="flex flex-col gap-3"><Mensaje>{modelo.error}</Mensaje><Link className="underline" to="/modelos">Volver a modelos</Link></div>;
+  if (!modelo.datos) return <p className="text-stone-600">Cargando…</p>;
+  const m = modelo.datos;
+  const v = version.datos && version.datos.id === versionId ? version.datos : null;
+  const mats = materiales.datos ?? [];
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Link className="text-sm underline" to="/modelos">← Modelos</Link>
+      <div>
+        <h1 className="text-2xl font-bold">{m.nombre}</h1>
+        <p className="text-stone-600 dark:text-stone-400">{m.codigo} · {m.categoria}</p>
+      </div>
+
+      <Tarjeta>
+        <div className="flex flex-wrap items-end gap-3">
+          {ordenadas.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <label htmlFor="version" className="text-sm font-medium text-stone-700 dark:text-stone-300">Versión</label>
+              <select id="version" value={versionId ?? ""} onChange={(e) => setElegida(e.target.value)}
+                className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-base dark:bg-stone-800 dark:border-stone-600">
+                {ordenadas.map((o) => <option key={o.id} value={o.id}>{`v${o.numero} · ${ETIQUETA_VERSION[o.estado]}`}</option>)}
+              </select>
+            </div>
+          )}
+          {editor && <Boton variante="suave" onClick={() => void accion(`/api/modelos/${m.id}/versiones`, (r) => r.id && setElegida(r.id))}>Nueva versión</Boton>}
+          {editor && v?.estado === "borrador" && <Boton onClick={() => void accion(`/api/versiones/${v.id}/validar`)}>Validar versión</Boton>}
+          {editor && v?.estado === "validada" && <Boton variante="peligro" onClick={() => void accion(`/api/versiones/${v.id}/obsoleta`)}>Marcar como obsoleta</Boton>}
+        </div>
+        {editor && v?.estado === "borrador" && <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">Guarda el despiece antes de validar. Una versión validada ya no se edita: se crea una versión nueva.</p>}
+      </Tarjeta>
+
+      {error && <Mensaje>{error}</Mensaje>}
+      {ordenadas.length === 0 && <p className="text-stone-600">Este modelo todavía no tiene versiones.{editor ? " Crea la primera con «Nueva versión»." : ""}</p>}
+      {version.error && <Mensaje>{version.error}</Mensaje>}
+      {v && (v.estado === "borrador" && editor
+        ? <EditorDespiece key={v.id} version={v} materiales={mats} alGuardar={() => version.recargar()} />
+        : <LecturaDespiece version={v} materiales={mats} />)}
+    </div>
+  );
 }

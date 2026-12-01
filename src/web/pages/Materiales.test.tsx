@@ -1,0 +1,83 @@
+import { test, expect } from "bun:test";
+import { fireEvent, waitFor } from "@testing-library/react";
+import { material, stock } from "../../db/schema";
+import { entornoWeb, montar, screen, usarDom } from "../prueba";
+
+usarDom();
+
+const DIA = 24 * 60 * 60 * 1000;
+async function conMateriales(rol: "almacen" | "planta" = "almacen") {
+  const { deps } = await entornoWeb(rol);
+  const [mel] = await deps.db.insert(material).values({ nombre: "Melamina 18 mm", tipo: "tablero", espesorMm: 18, unidadCompra: "plancha", unidadConsumo: "m2", factorConversion: 5.246 }).returning();
+  const [tubo] = await deps.db.insert(material).values({ nombre: "Tubo 2x2", tipo: "tubo", unidadCompra: "barra", unidadConsumo: "m", factorConversion: 6 }).returning();
+  return { deps, mel: mel!.id, tubo: tubo!.id };
+}
+
+test("el stock se muestra por material y color", async () => {
+  const { deps, mel } = await conMateriales();
+  await deps.db.insert(stock).values([
+    { materialId: mel, color: "Negro", cantidad: 5, actualizadoEn: new Date() },
+    { materialId: mel, color: "Griss", cantidad: 10, actualizadoEn: new Date() },
+    { materialId: mel, color: "Rovere", cantidad: 3, actualizadoEn: new Date() },
+  ]);
+  montar("/materiales");
+  await screen.findByText("Melamina 18 mm");
+  expect(screen.getByText(/Negro/)).toBeTruthy();
+  expect(screen.getByText(/Griss/)).toBeTruthy();
+  expect(screen.getByText(/Rovere/)).toBeTruthy();
+});
+
+test("stock de hace más de 30 días muestra 'Desactualizado'", async () => {
+  const { deps, mel } = await conMateriales();
+  await deps.db.insert(stock).values({ materialId: mel, color: "Negro", cantidad: 5, actualizadoEn: new Date(Date.now() - 45 * DIA) });
+  montar("/materiales");
+  await screen.findByText("Desactualizado");
+});
+
+test("stock reciente no muestra 'Desactualizado'", async () => {
+  const { deps, mel } = await conMateriales();
+  await deps.db.insert(stock).values({ materialId: mel, color: "Negro", cantidad: 5, actualizadoEn: new Date() });
+  montar("/materiales");
+  await screen.findByText(/Negro/);
+  expect(screen.queryByText("Desactualizado")).toBeNull();
+});
+
+test("un material sin registro de stock muestra 'Sin dato', no 0", async () => {
+  await conMateriales();
+  montar("/materiales");
+  await screen.findByText("Melamina 18 mm");
+  expect(screen.getAllByText("Sin dato").length).toBe(2);
+});
+
+test("almacén registra stock y queda guardado con la cantidad", async () => {
+  const { mel } = await conMateriales("almacen");
+  montar("/materiales");
+  await screen.findByText("Melamina 18 mm");
+  fireEvent.click(screen.getAllByRole("button", { name: "Registrar stock" })[0]!);
+  fireEvent.change(screen.getByLabelText("Color"), { target: { value: "Negro" } });
+  fireEvent.change(screen.getByLabelText("Cantidad"), { target: { value: "5" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar stock" }));
+  await screen.findByText(/Negro/);
+  const lista = (await (await fetch("/api/materiales")).json()) as { id: string; stock: { color: string; cantidad: number }[] }[];
+  expect(lista.find((m) => m.id === mel)!.stock).toMatchObject([{ color: "Negro", cantidad: 5 }]);
+});
+
+test("planta ve el stock pero no puede registrarlo ni importar materiales", async () => {
+  await conMateriales("planta");
+  montar("/materiales");
+  await screen.findByText("Melamina 18 mm");
+  expect(screen.queryByRole("button", { name: "Registrar stock" })).toBeNull();
+  expect(screen.queryByLabelText("Archivo CSV de materiales")).toBeNull();
+});
+
+test("la importación CSV muestra las filas con error", async () => {
+  await conMateriales();
+  montar("/materiales");
+  await screen.findByText("Melamina 18 mm");
+  const csv = "nombre,tipo,unidadCompra,unidadConsumo,factorConversion\nPlancha Haya,tablero,plancha,m2,5.2\nMala,tablero,plancha,m2,-1\nOtra,raro,plancha,m2,2\n";
+  const archivo = new File([csv], "materiales.csv", { type: "text/csv" });
+  fireEvent.change(screen.getByLabelText("Archivo CSV de materiales"), { target: { files: [archivo] } });
+  await screen.findByText(/fila 3/i);
+  expect(screen.getByText(/fila 4/i)).toBeTruthy();
+  await waitFor(() => expect(screen.getByText("Plancha Haya")).toBeTruthy());
+});

@@ -9,6 +9,7 @@ await migrarDb(db);
 const auth = crearAuth(db, {
   secret: process.env.BETTER_AUTH_SECRET ?? "desarrollo-solo-local-cambia-esto-0123456789",
   baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
+  origenesConfiables: ["http://localhost:5173"], // Vite (bun run web)
 });
 const app = crearApp({
   db,
