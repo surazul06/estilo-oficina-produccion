@@ -32,7 +32,7 @@ export function Layout() {
 
   return (
     <div className="min-h-screen bg-gray-100 text-gray-900">
-      <header className="sticky top-0 z-10 border-b border-gray-200 bg-white shadow-sm">
+      <header className="sticky top-0 z-10 border-b border-gray-200 bg-white shadow-sm print:hidden">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 px-4">
           <div className="flex items-center gap-2 py-3">
             <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-md bg-blue-600 text-sm font-bold text-white">EO</span>
@@ -54,7 +54,7 @@ export function Layout() {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-4 py-6"><Outlet /></main>
+      <main className="mx-auto max-w-7xl px-4 py-6 print:max-w-none print:p-0"><Outlet /></main>
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Layout } from "./Layout";
 import { SesionProvider, useSesion } from "./sesion";
 import { Checklists } from "./pages/Checklists";
+import { Etiquetas } from "./pages/Etiquetas";
 import { Item } from "./pages/Item";
 import { Login } from "./pages/Login";
 import { Materiales } from "./pages/Materiales";
@@ -36,6 +37,7 @@ export function App() {
           <Route path="/proyectos/:id/items/:itemId" element={<Item />} />
           <Route path="/proyectos/:id/requerimiento" element={<Requerimiento />} />
           <Route path="/proyectos/:id/trabajo" element={<TrabajoArea />} />
+          <Route path="/proyectos/:id/etiquetas" element={<Etiquetas />} />
           <Route path="/modelos" element={<Modelos />} />
           <Route path="/modelos/:id" element={<Modelo />} />
           <Route path="/materiales" element={<Materiales />} />

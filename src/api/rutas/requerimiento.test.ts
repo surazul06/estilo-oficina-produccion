@@ -299,3 +299,34 @@ test("la lista de compras se descarga en CSV", async () => {
   expect(res.headers.get("content-disposition")).toContain("lista-de-compras");
   expect(await res.text()).toContain("Melamina 18 mm,panela,plancha,5.65,6");
 });
+
+type RespEtiquetas = { proyecto: { nombre: string; codigoOp: string | null }; items: { id: string; descripcion: string; etiquetas: number }[]; etiquetas: { itemId: string; itemDescripcion: string; descripcion: string; mueble: number; totalMuebles: number }[]; recortado: boolean };
+
+test("las etiquetas: una por pieza física de cada ítem aprobado, con el ítem al que pertenecen", async () => {
+  const e = await entorno();
+  const aprobado = await e.nuevoItem(2, true); // 8 piezas distintas en 21 filas por unidad (ver PIEZAS_MEL)
+  await e.nuevoItem(5, false); // por revisar: sin etiquetas
+  const r = await leer<RespEtiquetas>(e.app, `/api/proyectos/${e.proyectoId}/etiquetas`);
+  const porUnidad = PIEZAS_MEL.reduce((s, p) => s + p[3], 0); // 21
+  expect(r.etiquetas.length).toBe(porUnidad * 2);
+  expect(r.items).toEqual([{ id: aprobado, descripcion: "Cajonera", etiquetas: porUnidad * 2 }]);
+  expect(r.etiquetas[0]).toMatchObject({ itemId: aprobado, itemDescripcion: "Cajonera", mueble: 1, totalMuebles: 2 });
+  expect(r.proyecto.nombre).toBe("JRM Cajoneras");
+});
+
+test("las etiquetas se pueden pedir de un solo ítem", async () => {
+  const e = await entorno();
+  const a = await e.nuevoItem(1, true);
+  await e.nuevoItem(3, true);
+  const r = await leer<RespEtiquetas>(e.app, `/api/proyectos/${e.proyectoId}/etiquetas?itemId=${a}`);
+  expect(new Set(r.etiquetas.map((x) => x.itemId))).toEqual(new Set([a]));
+  expect(r.items.length).toBe(2); // la lista de ítems siempre trae todos para poder elegir
+});
+
+test("con demasiadas etiquetas se recorta y se avisa", async () => {
+  const e = await entorno();
+  await e.nuevoItem(200, true); // 21 × 200 = 4200
+  const r = await leer<RespEtiquetas>(e.app, `/api/proyectos/${e.proyectoId}/etiquetas`);
+  expect(r.etiquetas.length).toBe(2000);
+  expect(r.recortado).toBe(true);
+});

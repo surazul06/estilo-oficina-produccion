@@ -6,6 +6,7 @@ import { ErrorDominio } from "../../domain/errores";
 import { piezasPorArea } from "../../domain/explosion";
 import { normalizarTexto } from "../../domain/texto";
 import { aCsv, listadoCorte, metrosCanto } from "../../domain/listado-corte";
+import { etiquetasDeItem } from "../../domain/etiquetas";
 import { aCsvCompras, listaDeCompras, textoCompras } from "../../domain/compras";
 import { enlaceWhatsApp, resumenWhatsApp } from "../../domain/whatsapp";
 import { calcularAvance } from "../avance";
@@ -85,6 +86,21 @@ export function rutasRequerimiento({ db, config, almacen }: Deps) {
       return new Response(aCsvCompras(lista), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="lista-de-compras.csv"' } });
     }
     return c.json({ ...lista, whatsapp: enlaceWhatsApp(textoCompras(calculo.proyecto.nombre, lista)) });
+  });
+
+  // Etiquetas para pegar en cada pieza cortada. Se recorta a 2000 por pedido: imprimir más de una vez es mejor que colgar la pantalla.
+  r.get("/:id/etiquetas", requiereSesion, async (c) => {
+    const LIMITE = 2000;
+    const calculo = await cargarCalculo(db, c.req.param("id"));
+    const descripcion = new Map(calculo.items.map((i) => [i.id, i.descripcion]));
+    const porItem = calculo.itemsCorte.map((i) => ({ id: i.itemId, etiquetas: etiquetasDeItem(i, calculo.nombreDe) })).filter((x) => x.etiquetas.length > 0);
+    const pedido = c.req.query("itemId");
+    const todas = porItem.filter((x) => !pedido || x.id === pedido).flatMap((x) => x.etiquetas.map((e) => ({ ...e, itemDescripcion: descripcion.get(x.id) ?? "" })));
+    return c.json({
+      proyecto: { nombre: calculo.proyecto.nombre, codigoOp: calculo.proyecto.codigoOp },
+      items: porItem.map((x) => ({ id: x.id, descripcion: descripcion.get(x.id) ?? "", etiquetas: x.etiquetas.length })),
+      etiquetas: todas.slice(0, LIMITE), recortado: todas.length > LIMITE,
+    });
   });
 
   r.get("/:id/resumen", requiereSesion, async (c) => {

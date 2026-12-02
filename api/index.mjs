@@ -65714,6 +65714,37 @@ function aCsv(filas) {
 `;
 }
 
+// src/domain/etiquetas.ts
+function textoCantos(p) {
+  const lados = [["L1", p.cantoL1], ["L2", p.cantoL2], ["A1", p.cantoA1], ["A2", p.cantoA2]];
+  const partes = ["grueso", "delgado"].map((tipo) => ({ tipo, nombres: lados.filter(([, c]) => c === tipo).map(([n]) => n) })).filter((x) => x.nombres.length > 0).map((x) => `${x.nombres.join(", ")} ${x.tipo}`);
+  return partes.length > 0 ? partes.join(" · ") : "Sin canto";
+}
+function etiquetasDeItem(item, nombreMaterial) {
+  if (item.estado !== "aprobado_tecnico" && item.estado !== "liberado")
+    return [];
+  const porMueble = item.piezas.flatMap((p) => Array.from({ length: p.cantidadPorUnidad }, () => p));
+  const salida = [];
+  for (let mueble = 1;mueble <= item.cantidad; mueble++) {
+    porMueble.forEach((p, i) => {
+      salida.push({
+        itemId: item.itemId,
+        descripcion: p.descripcion,
+        largoMm: p.largoMm,
+        anchoMm: p.anchoMm,
+        material: nombreMaterial(p.materialId),
+        color: p.claveColor ? item.colores[p.claveColor] ?? null : null,
+        cantos: textoCantos(p),
+        mueble,
+        totalMuebles: item.cantidad,
+        piezaNumero: i + 1,
+        totalPiezas: porMueble.length
+      });
+    });
+  }
+  return salida;
+}
+
 // src/domain/compras.ts
 var EPSILON = 0.000000001;
 var redondear = (n) => Math.round(n * 100) / 100;
@@ -65840,6 +65871,20 @@ function rutasRequerimiento({ db, config, almacen }) {
       return new Response(aCsvCompras(lista), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="lista-de-compras.csv"' } });
     }
     return c.json({ ...lista, whatsapp: enlaceWhatsApp(textoCompras(calculo.proyecto.nombre, lista)) });
+  });
+  r.get("/:id/etiquetas", requiereSesion, async (c) => {
+    const LIMITE = 2000;
+    const calculo = await cargarCalculo(db, c.req.param("id"));
+    const descripcion = new Map(calculo.items.map((i) => [i.id, i.descripcion]));
+    const porItem = calculo.itemsCorte.map((i) => ({ id: i.itemId, etiquetas: etiquetasDeItem(i, calculo.nombreDe) })).filter((x) => x.etiquetas.length > 0);
+    const pedido = c.req.query("itemId");
+    const todas = porItem.filter((x) => !pedido || x.id === pedido).flatMap((x) => x.etiquetas.map((e) => ({ ...e, itemDescripcion: descripcion.get(x.id) ?? "" })));
+    return c.json({
+      proyecto: { nombre: calculo.proyecto.nombre, codigoOp: calculo.proyecto.codigoOp },
+      items: porItem.map((x) => ({ id: x.id, descripcion: descripcion.get(x.id) ?? "", etiquetas: x.etiquetas.length })),
+      etiquetas: todas.slice(0, LIMITE),
+      recortado: todas.length > LIMITE
+    });
   });
   r.get("/:id/resumen", requiereSesion, async (c) => {
     const calculo = await cargarCalculo(db, c.req.param("id"));
