@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
+import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { ControlUnidades } from "../componentes/ControlUnidades";
 import { ETIQUETA_AREA, TONO_AVANCE } from "../formato";
 import { useSesion } from "../sesion";
@@ -55,7 +56,7 @@ export function TrabajoArea() {
         return (
           <article key={itemId} className={`rounded-lg border border-gray-200 border-l-4 bg-white p-4 shadow-sm ${borde}`}>
             <div className="flex flex-wrap items-start gap-3">
-              {d?.imagenUrl && <img src={d.imagenUrl} alt={`Foto de ${d.modeloNombre ?? g.descripcion}`} className="h-16 w-16 rounded-md border border-gray-200 object-cover" />}
+              {d?.imagenUrl && <ImagenAmpliable src={d.imagenUrl} alt={`Foto de ${d.modeloNombre ?? g.descripcion}`} className="h-16 w-24 rounded-md border border-gray-200 bg-white object-contain" />}
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <Link className="font-semibold text-blue-700 hover:underline" to={`/proyectos/${id}/items/${itemId}`}>{g.descripcion}</Link>
                 {d && <Barra valor={d.porcentaje} />}

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
+import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { nombreDeTipo } from "../../domain/tipo-mueble";
 import { SubirArchivo } from "../componentes/SubirArchivo";
 import { useSesion } from "../sesion";
@@ -111,7 +112,7 @@ export function Requerimiento() {
                 {i.necesidades.map((n) => (
                   <li key={`${n.materialId}-${n.color}`} className="flex items-center justify-between gap-3 py-1.5">
                     <span className="flex items-center gap-2">
-                      {n.imagenUrl && <img src={n.imagenUrl} alt={`Imagen de ${n.materialNombre}`} className="h-8 w-8 rounded-md border border-gray-200 object-cover" />}
+                      {n.imagenUrl && <ImagenAmpliable src={n.imagenUrl} alt={`Imagen de ${n.materialNombre}`} className="h-8 w-8 rounded-md border border-gray-200 object-cover" />}
                       <span>{`${n.materialNombre}${n.color ? ` · ${n.color}` : ""}`}</span>
                     </span>
                     <span className="font-medium">{n.estimado === null ? "Sin estimar" : `${numero(n.estimado)} ${material(n.materialId)?.unidadCompra ?? ""}`.trim()}</span>
@@ -133,7 +134,7 @@ export function Requerimiento() {
               <Fila key={`${l.materialId}-${l.color}`}>
                 <Celda etiqueta="Material">
                   <span className="flex items-center gap-2">
-                    {m?.imagenUrl && <img src={m.imagenUrl} alt={`Imagen de ${l.materialNombre}`} className="h-10 w-10 rounded-lg border border-gray-200 object-cover" />}
+                    {m?.imagenUrl && <ImagenAmpliable src={m.imagenUrl} alt={`Imagen de ${l.materialNombre}`} className="h-10 w-10 rounded-lg border border-gray-200 object-cover" />}
                     <span className="flex flex-col"><span className="font-medium">{l.materialNombre}</span>{l.color && <span className="text-gray-600">{l.color}</span>}</span>
                   </span>
                 </Celda>

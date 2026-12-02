@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { CLAVES_COLOR } from "../../domain/tipos";
 import { api } from "../api";
+import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { nombreDeTipo, resumenPorTipo, textoResumenPorTipo, type TipoMueble } from "../../domain/tipo-mueble";
 import { SubirArchivo } from "../componentes/SubirArchivo";
 import { aInputFecha, ETIQUETA_AREA, ETIQUETA_ESTADO_ITEM, ETIQUETA_NORMA, fechaCorta, produccionDe, textoDias, TONO_ESTADO_ITEM, tonoEntrega } from "../formato";
@@ -18,7 +19,7 @@ export interface Necesidad {
   estado: "hay" | "falta" | "sin_dato_stock" | "sin_calculo"; estimado: number | null; faltante: number | null; stock: number | null; stockDesactualizado: boolean;
 }
 export interface AvanceItemDato {
-  itemId: string; descripcion: string; cantidad: number; aprobado: boolean; porcentaje: number; modeloNombre: string | null; imagenUrl: string | null;
+  itemId: string; descripcion: string; cantidad: number; aprobado: boolean; porcentaje: number; modeloNombre: string | null; imagenUrl: string | null; fichaUrl: string | null;
   areas: { area: "melamina" | "metal" | "tercero"; estado: "pendiente" | "en_proceso" | "terminado"; terminadas: number; cantidad: number; horasEstimadas: number | null }[];
   tipo: TipoMueble; areasModelo: ("melamina" | "metal" | "tercero")[]; aviso: string | null;
   necesidades: Necesidad[];
@@ -248,7 +249,7 @@ export function Proyecto() {
                 <Fila key={i.id} borde={TONO_ESTADO_ITEM[i.estado]}>
                   <Celda etiqueta="Foto">
                     {d?.imagenUrl
-                      ? <img src={d.imagenUrl} alt={`Foto de ${d.modeloNombre ?? i.descripcion}`} className="h-12 w-12 rounded-md border border-gray-200 object-cover" />
+                      ? <ImagenAmpliable src={d.imagenUrl} alt={`Foto de ${d.modeloNombre ?? i.descripcion}`} className="h-12 w-16 rounded-md border border-gray-200 bg-white object-contain" />
                       : <span className="grid h-12 w-12 place-items-center rounded-md border border-dashed border-gray-300 text-[10px] text-gray-500">Sin foto</span>}
                   </Celda>
                   <Celda etiqueta="Ítem">

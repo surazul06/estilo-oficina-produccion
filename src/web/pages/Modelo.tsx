@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
+import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { useSesion } from "../sesion";
 import { SubirArchivo } from "../componentes/SubirArchivo";
 import { Boton, Mensaje, Tarjeta } from "../ui";
@@ -198,7 +199,7 @@ export function Modelo() {
       <Tarjeta>
         <div className="flex flex-wrap items-start gap-4">
           {m.imagenUrl
-            ? <img src={m.imagenUrl} alt={`Foto de ${m.nombre}`} className="h-32 w-32 rounded-xl border border-gray-200 object-cover" />
+            ? <ImagenAmpliable src={m.imagenUrl} alt={`Foto de ${m.nombre}`} className="h-32 w-32 rounded-xl border border-gray-200 object-cover" />
             : <div className="grid h-32 w-32 place-items-center rounded-xl border border-dashed border-gray-300 text-center text-xs text-gray-500">Sin foto referencial</div>}
           {editor && (
             <SubirArchivo etiqueta="Foto del mueble" tipos="imagen"

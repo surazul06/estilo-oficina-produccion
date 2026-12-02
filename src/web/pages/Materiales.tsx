@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
+import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { useSesion } from "../sesion";
 import { SubirArchivo } from "../componentes/SubirArchivo";
 import { Boton, Campo, Celda, Etiqueta, Fila, Mensaje, Tabla, Tarjeta } from "../ui";
@@ -96,7 +97,7 @@ export function Materiales() {
               <Celda etiqueta="Foto">
                 <span className="flex flex-col gap-1">
                   {m.imagenUrl
-                    ? <img src={m.imagenUrl} alt={`Imagen de ${m.nombre}`} className="h-14 w-14 rounded-lg border border-gray-200 object-cover" />
+                    ? <ImagenAmpliable src={m.imagenUrl} alt={`Imagen de ${m.nombre}`} className="h-14 w-14 rounded-lg border border-gray-200 object-cover" />
                     : <span className="grid h-14 w-14 place-items-center rounded-lg border border-dashed border-gray-300 text-[10px] text-gray-500">Sin foto</span>}
                   {editor && (
                     <SubirArchivo etiqueta={`Foto de ${m.nombre}`} tipos="imagen" id={`foto-${m.id}`}

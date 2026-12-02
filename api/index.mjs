@@ -62694,7 +62694,9 @@ var itemProyecto = sqliteTable("item_proyecto", {
   revision: integer2("revision").notNull().default(1),
   colores: text("colores", { mode: "json" }).notNull().$type().default(sql`'{}'`),
   archivoFuenteId: text("archivo_fuente_id").references(() => archivo.id),
-  paginaFuente: integer2("pagina_fuente")
+  paginaFuente: integer2("pagina_fuente"),
+  imagenArchivoId: text("imagen_archivo_id").references(() => archivo.id),
+  fichaArchivoId: text("ficha_archivo_id").references(() => archivo.id)
 }, (t) => [check("item_cantidad_positiva", sql`${t.cantidad} > 0`)]);
 var cambioEstadoItem = sqliteTable("cambio_estado_item", {
   id: id(),
@@ -65161,7 +65163,7 @@ async function calcularAvance(db, almacen, config, proyectoId) {
     db.select({ version: pieza.versionModeloId, origen: pieza.area }).from(pieza).where(inArray(pieza.versionModeloId, versionIds)),
     db.select({ version: accesorioModelo.versionModeloId, origen: accesorioModelo.area }).from(accesorioModelo).where(inArray(accesorioModelo.versionModeloId, versionIds))
   ]) : [[], []];
-  const urls = await urlsDeArchivos(db, almacen, [...modelos.map((m) => m.imagenArchivoId), ...calculo.materiales.map((m) => m.imagenArchivoId)]);
+  const urls = await urlsDeArchivos(db, almacen, [...modelos.map((m) => m.imagenArchivoId), ...calculo.materiales.map((m) => m.imagenArchivoId), ...calculo.items.flatMap((i) => [i.imagenArchivoId, i.fichaArchivoId])]);
   const necesidades = necesidadesPorItem(calculo.itemsCalculo.filter((i) => visibleParaPlanta(i.estado, config)), requerimiento.lineas, calculo.materiales.map((m) => ({ id: m.id, nombre: m.nombre, factorConversion: m.factorConversion, merma: m.merma })));
   const material = new Map(calculo.materiales.map((m) => [m.id, m]));
   const items = calculo.items.map((it) => {
@@ -65185,7 +65187,8 @@ async function calcularAvance(db, almacen, config, proyectoId) {
       areasModelo,
       aviso: avisoDeAreas(it.descripcion, areasModelo),
       modeloNombre: mod?.nombre ?? null,
-      imagenUrl: mod?.imagenArchivoId ? urls.get(mod.imagenArchivoId) ?? null : null,
+      imagenUrl: (mod?.imagenArchivoId ? urls.get(mod.imagenArchivoId) : undefined) ?? (it.imagenArchivoId ? urls.get(it.imagenArchivoId) : undefined) ?? null,
+      fichaUrl: it.fichaArchivoId ? urls.get(it.fichaArchivoId) ?? null : null,
       necesidades: (necesidades[it.id] ?? []).map((n) => {
         const m = material.get(n.materialId);
         return { ...n, materialNombre: m?.nombre ?? n.materialId, tipo: m?.tipo ?? null, imagenUrl: m?.imagenArchivoId ? urls.get(m.imagenArchivoId) ?? null : null };
@@ -65221,9 +65224,10 @@ var ItemBase = object({
   paginaFuente: number2().int().positive().nullish()
 });
 var ItemNuevo = ItemBase;
+var ItemImportado = ItemBase.extend({ imagenArchivoId: string2().min(1).nullish(), fichaArchivoId: string2().min(1).nullish() });
 var ImportarProyecto = object({
   proyecto: ProyectoNuevo,
-  items: array(ItemBase).min(1).max(300),
+  items: array(ItemImportado).min(1).max(300),
   archivoFuenteId: string2().min(1).nullish()
 });
 var ItemCambio = ItemBase.partial();
@@ -65260,11 +65264,20 @@ function rutasProyectos({ db }) {
       if (!a)
         throw new ErrorDominio("El archivo de la OP no existe: súbelo primero");
     }
+    for (const id of new Set(items.flatMap((i) => [i.imagenArchivoId, i.fichaArchivoId]).filter((x) => !!x)))
+      await verificarImagen(db, id);
     const proyectoId = crypto.randomUUID();
     await db.batch([
       db.insert(proyecto).values({ ...datos, id: proyectoId }),
       db.insert(itemProyecto).values(items.map((i) => ({ ...i, colores: i.colores ?? {}, proyectoId, archivoFuenteId: i.archivoFuenteId ?? archivoFuenteId ?? null })))
     ]);
+    for (const i of items) {
+      if (!i.versionModeloId || !i.imagenArchivoId)
+        continue;
+      const [v] = await db.select({ modeloId: versionModelo.modeloId }).from(versionModelo).where(eq(versionModelo.id, i.versionModeloId));
+      if (v)
+        await db.update(modelo).set({ imagenArchivoId: i.imagenArchivoId }).where(and(eq(modelo.id, v.modeloId), isNull(modelo.imagenArchivoId)));
+    }
     return c.json({ proyectoId, items: items.length }, 201);
   });
   r.patch("/:id", guardia("proyecto.fecha"), async (c) => {

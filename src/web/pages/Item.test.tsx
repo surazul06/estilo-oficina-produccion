@@ -192,3 +192,16 @@ test("un ítem que no existe muestra el error y un enlace para volver", async ()
   await screen.findByText(/Ítem no encontrado/);
   expect(screen.getByRole("link", { name: "← Proyecto" })).toBeTruthy();
 });
+
+test("si el ítem trae su ficha como imagen, el visor muestra esa imagen y no el PDF completo", async () => {
+  const { deps } = await entornoWeb("coordinacion");
+  const f = await proyectoConItems(deps);
+  const [ficha] = await deps.db.insert(archivo).values({ tipo: "image/jpeg", clave: "ficha-item-1.jpg", nombreOriginal: "ficha-item-1.jpg", tamanoBytes: 10 }).returning();
+  const [op] = await deps.db.insert(archivo).values({ tipo: "application/pdf", clave: "op.pdf", nombreOriginal: "OP.pdf", tamanoBytes: 10 }).returning();
+  await deps.db.update(itemProyecto).set({ fichaArchivoId: ficha!.id, archivoFuenteId: op!.id }).where(eq(itemProyecto.id, f.aprobado));
+  montar(`/proyectos/${f.proyectoId}/items/${f.aprobado}`);
+  const imagen = (await screen.findByAltText(/Plano \(ficha técnica del ítem\)/)) as HTMLImageElement;
+  expect(imagen.src).toBe("https://almacen.falso/ficha-item-1.jpg");
+  expect(screen.queryByTitle(/Plano/)).toBeNull(); // sin marco de PDF
+  expect(((await screen.findByRole("link", { name: "Ver la OP completa (PDF)" })) as HTMLAnchorElement).href).toContain("/op.pdf");
+});

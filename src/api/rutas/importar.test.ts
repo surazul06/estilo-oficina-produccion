@@ -87,3 +87,53 @@ test("solo Ventas, Diseño y Gerencia importan; Planta (403) y el visor sin entr
   expect((await app.request("/api/proyectos/importar", json(null, OP()))).status).toBe(401);
   expect((await app.request("/api/proyectos/importar", json("diseno", OP({ proyecto: { ...OP().proyecto, codigoOp: "Z0100-999" } })))).status).toBe(201);
 });
+
+async function imagenes(deps: Awaited<ReturnType<typeof entorno>>["deps"]) {
+  const [mini] = await deps.db.insert(archivo).values({ tipo: "image/jpeg", clave: "item1-mini.jpg", nombreOriginal: "item1-mini.jpg", tamanoBytes: 10 }).returning();
+  const [ficha] = await deps.db.insert(archivo).values({ tipo: "image/jpeg", clave: "item1-ficha.jpg", nombreOriginal: "item1-ficha.jpg", tamanoBytes: 10 }).returning();
+  return { mini: mini!.id, ficha: ficha!.id };
+}
+const conImagenes = (versionId: string, mini: string, ficha: string) => {
+  const cuerpo = OP();
+  cuerpo.items[0] = { ...cuerpo.items[0]!, versionModeloId: versionId, imagenArchivoId: mini, fichaArchivoId: ficha } as never;
+  return cuerpo;
+};
+
+test("importar guarda la imagen y la ficha de cada ítem y las devuelve en el avance", async () => {
+  const { deps, app, versionId } = await entorno();
+  const { mini, ficha } = await imagenes(deps);
+  const r = await app.request("/api/proyectos/importar", json("ventas", conImagenes(versionId, mini, ficha)));
+  expect(r.status).toBe(201);
+  const { proyectoId } = (await r.json()) as { proyectoId: string };
+  const [it] = await deps.db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, proyectoId));
+  const conFoto = (await deps.db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, proyectoId))).find((i) => i.imagenArchivoId)!;
+  expect(conFoto).toMatchObject({ imagenArchivoId: mini, fichaArchivoId: ficha });
+  void it;
+  const avance = (await (await app.request(`/api/proyectos/${proyectoId}/avance`, { headers: { "x-rol": "ventas" } })).json()) as { items: { descripcion: string; imagenUrl: string | null; fichaUrl: string | null }[] };
+  const fila = avance.items.find((i) => i.descripcion === "Escritorio para docentes")!;
+  expect(fila.imagenUrl).toBe("https://almacen.falso/item1-mini.jpg");
+  expect(fila.fichaUrl).toBe("https://almacen.falso/item1-ficha.jpg");
+});
+
+test("la imagen del ítem pasa a la biblioteca si el modelo aún no tenía foto, y no pisa una que ya tiene", async () => {
+  const { deps, app, versionId } = await entorno();
+  const { mini, ficha } = await imagenes(deps);
+  await app.request("/api/proyectos/importar", json("ventas", conImagenes(versionId, mini, ficha)));
+  const [m] = await deps.db.select().from(modelo).where(eq(modelo.codigo, "ESC-DOC"));
+  expect(m!.imagenArchivoId).toBe(mini);
+  const [otra] = await deps.db.insert(archivo).values({ tipo: "image/jpeg", clave: "otra.jpg", nombreOriginal: "otra.jpg", tamanoBytes: 10 }).returning();
+  const cuerpo = conImagenes(versionId, otra!.id, ficha);
+  cuerpo.proyecto.codigoOp = "Z0100-999";
+  await app.request("/api/proyectos/importar", json("ventas", cuerpo));
+  const [despues] = await deps.db.select().from(modelo).where(eq(modelo.codigo, "ESC-DOC"));
+  expect(despues!.imagenArchivoId).toBe(mini); // la foto de la biblioteca manda
+});
+
+test("las imágenes deben existir y ser imágenes (400)", async () => {
+  const { deps, app, versionId, archivoId } = await entorno(); // archivoId es un PDF
+  const { mini, ficha } = await imagenes(deps);
+  const r1 = await app.request("/api/proyectos/importar", json("ventas", conImagenes(versionId, archivoId, ficha)));
+  expect(r1.status).toBe(400);
+  const r2 = await app.request("/api/proyectos/importar", json("ventas", conImagenes(versionId, mini, "no-existe")));
+  expect(r2.status).toBe(400);
+});

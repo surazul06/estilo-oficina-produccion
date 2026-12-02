@@ -4,6 +4,7 @@ import { puede } from "../../domain/permisos";
 import { transicionPermitida } from "../../domain/estados";
 import { CLAVES_COLOR, type EstadoItem } from "../../domain/tipos";
 import { api } from "../api";
+import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { ControlUnidades } from "../componentes/ControlUnidades";
 import { VisorPlano } from "../componentes/VisorPlano";
 import { ETIQUETA_AREA, ETIQUETA_ESTADO_AVANCE, ETIQUETA_ESTADO_ITEM, fechaCorta, TONO_AVANCE, TONO_ESTADO_ITEM } from "../formato";
@@ -158,9 +159,11 @@ export function Item() {
     }
   }
 
-  const planoUrl = archivoFuente.datos?.url ?? version.datos?.planoUrl ?? null;
-  const planoTipo = archivoFuente.datos?.tipo ?? version.datos?.planoTipo ?? null;
-  const planoNombre = archivoFuente.datos?.nombre ?? (version.datos?.planoUrl ? "de la versión" : null);
+  // Si el ítem trae su ficha como imagen (sacada de la OP), se muestra esa; si no, el PDF o plano de la versión.
+  const fichaUrl = d?.fichaUrl ?? null;
+  const planoUrl = fichaUrl ?? archivoFuente.datos?.url ?? version.datos?.planoUrl ?? null;
+  const planoTipo = fichaUrl ? "image/jpeg" : archivoFuente.datos?.tipo ?? version.datos?.planoTipo ?? null;
+  const planoNombre = fichaUrl ? "(ficha técnica del ítem)" : archivoFuente.datos?.nombre ?? (version.datos?.planoUrl ? "de la versión" : null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -168,7 +171,7 @@ export function Item() {
       <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3 p-5">
           <div className="flex items-center gap-4">
-            {d?.imagenUrl && <img src={d.imagenUrl} alt={`Foto de ${d.modeloNombre ?? it.descripcion}`} className="h-16 w-16 rounded-md border border-gray-200 object-cover" />}
+            {d?.imagenUrl && <ImagenAmpliable src={d.imagenUrl} alt={`Foto de ${d.modeloNombre ?? it.descripcion}`} className="h-16 w-24 rounded-md border border-gray-200 bg-white object-contain" />}
             <div>
               <p className="text-sm text-gray-500">Ítem del proyecto</p>
               <h1 className="text-2xl font-bold text-gray-900">{it.descripcion}</h1>
@@ -187,6 +190,7 @@ export function Item() {
       <div className="grid gap-6 lg:grid-cols-2">
         <section aria-label="Plano" className="lg:sticky lg:top-20 lg:self-start">
           <VisorPlano url={planoUrl} tipo={planoTipo} nombre={planoNombre} pagina={it.paginaFuente} />
+          {fichaUrl && archivoFuente.datos && <a className="mt-2 inline-block text-sm text-blue-700 hover:underline" href={archivoFuente.datos.url} target="_blank" rel="noreferrer">Ver la OP completa (PDF)</a>}
         </section>
 
         <div className="flex flex-col gap-4">
@@ -293,7 +297,7 @@ export function Item() {
                     <Fila key={`${n.materialId}-${n.color}`} borde={tono}>
                       <Celda etiqueta="Foto">
                         {n.imagenUrl
-                          ? <img src={n.imagenUrl} alt={`Imagen de ${n.materialNombre}`} className="h-12 w-12 rounded-md border border-gray-200 object-cover" />
+                          ? <ImagenAmpliable src={n.imagenUrl} alt={`Imagen de ${n.materialNombre}`} className="h-12 w-12 rounded-md border border-gray-200 object-cover" />
                           : <span className="grid h-12 w-12 place-items-center rounded-md border border-dashed border-gray-300 text-[10px] text-gray-500">Sin foto</span>}
                       </Celda>
                       <Celda etiqueta="Material"><span className="font-semibold">{n.materialNombre}</span></Celda>

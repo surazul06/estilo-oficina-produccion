@@ -2,7 +2,9 @@ import { test, expect } from "bun:test";
 import { cleanup as cleanupAntes, fireEvent, waitFor, within } from "@testing-library/react";
 import { eq } from "drizzle-orm";
 import { opDePrueba } from "../../domain/op-fixtura";
-import { itemProyecto, modelo, proyecto, versionModelo } from "../../db/schema";
+import { archivo, itemProyecto, modelo, proyecto, versionModelo } from "../../db/schema";
+import type { PaginaOP } from "../../domain/fichas-op";
+import { usarAbridorDeFichas } from "../fichas-pdf";
 import { usarLectorDePdf } from "../leer-pdf";
 import { entornoWeb, montar, screen, usarDom } from "../prueba";
 import type { Rol } from "../../domain/tipos";
@@ -16,6 +18,7 @@ async function pantalla(rol: Rol | null = "ventas", config = {}) {
   const [m] = await deps.db.insert(modelo).values({ codigo: "ESC-DOC", nombre: "Escritorio para docente de melamina 120×60×80 con 2 cajones", categoria: "escritorio" }).returning();
   const [v] = await deps.db.insert(versionModelo).values({ modeloId: m!.id, numero: 1, estado: "validada" }).returning();
   usarLectorDePdf(async () => opDePrueba());
+  usarAbridorDeFichas(async () => ({ paginas: [], generar: async () => new Blob() })); // por defecto, una OP sin fichas
   montar("/proyectos");
   return { deps, versionId: v!.id };
 }
@@ -147,4 +150,54 @@ test("si el modelo parecido existe pero su versión no está validada, lo dice y
   await elegir();
   await screen.findByText("SIL-DOC-PRISMA existe, pero su versión no está validada");
   expect((screen.getByLabelText("Modelo del ítem 3") as HTMLSelectElement).value).toBe("");
+});
+
+// La OP de prueba tiene 3 ítems: tabla en la pág. 1, ficha de colores en la 2 y una ficha por ítem desde la 3.
+const PAGINAS: PaginaOP[] = [
+  { pagina: 1, fragmentos: 90, encabezado: "Orden de Pedido" }, { pagina: 2, fragmentos: 150, encabezado: "FICHA DE COLORES Z0100-164" },
+  { pagina: 3, fragmentos: 99, encabezado: "Vista" }, { pagina: 4, fragmentos: 120, encabezado: "Vista" }, { pagina: 5, fragmentos: 150, encabezado: "Vista" },
+];
+const conFichas = (paginas: PaginaOP[], generadas: number[] = []) =>
+  usarAbridorDeFichas(async () => ({ paginas, generar: async (n) => { generadas.push(n); return new Blob([`ficha ${n}`], { type: "image/jpeg" }); } }));
+
+test("muestra de qué página sale la ficha de cada ítem y, al crear, sube esas imágenes y las deja en cada ítem", async () => {
+  const { deps } = await pantalla();
+  const generadas: number[] = [];
+  conFichas(PAGINAS, generadas);
+  await elegir();
+  const tabla = within(await screen.findByRole("table"));
+  await waitFor(() => expect(tabla.getByText("Ficha: pág. 3")).toBeTruthy());
+  expect(tabla.getByText("Ficha: pág. 4")).toBeTruthy();
+  expect(tabla.getByText("Ficha: pág. 5")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Crear proyecto con 3 ítems/ }));
+  await screen.findByRole("heading", { name: "CETPRO GUADALUPE" });
+  expect(generadas.sort()).toEqual([3, 4, 5]);
+  const items = await deps.db.select().from(itemProyecto);
+  expect(items.length).toBe(3);
+  for (const i of items) {
+    expect(i.fichaArchivoId).toBeTruthy();
+    expect(i.imagenArchivoId).toBe(i.fichaArchivoId);
+  }
+  const subidos = await deps.db.select().from(archivo);
+  expect(subidos.filter((a) => a.tipo === "image/jpeg").length).toBe(3);
+});
+
+test("si las fichas no cuadran con los ítems, avisa y crea el proyecto igual, sin imágenes", async () => {
+  const { deps } = await pantalla();
+  conFichas(PAGINAS.slice(0, 4)); // 2 fichas para 3 ítems
+  await elegir();
+  await screen.findByText(/La OP trae 2 fichas y 3 ítems/);
+  fireEvent.click(screen.getByRole("button", { name: /Crear proyecto con 3 ítems/ }));
+  await screen.findByRole("heading", { name: "CETPRO GUADALUPE" });
+  expect((await deps.db.select().from(itemProyecto)).every((i) => i.fichaArchivoId === null)).toBe(true);
+});
+
+test("si no se pueden preparar las fichas, el proyecto se crea igual", async () => {
+  const { deps } = await pantalla();
+  usarAbridorDeFichas(async () => ({ paginas: PAGINAS, generar: async () => { throw new Error("sin lienzo"); } }));
+  await elegir();
+  await screen.findByRole("heading", { name: "Revisa lo que leí" });
+  fireEvent.click(screen.getByRole("button", { name: /Crear proyecto con 3 ítems/ }));
+  await screen.findByRole("heading", { name: "CETPRO GUADALUPE" });
+  expect((await deps.db.select().from(itemProyecto)).length).toBe(3);
 });

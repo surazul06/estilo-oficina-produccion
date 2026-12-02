@@ -32,7 +32,7 @@ export async function calcularAvance(db: Db, almacen: AlmacenArchivos, config: C
       db.select({ version: accesorioModelo.versionModeloId, origen: accesorioModelo.area }).from(accesorioModelo).where(inArray(accesorioModelo.versionModeloId, versionIds)),
     ])
     : [[], []];
-  const urls = await urlsDeArchivos(db, almacen, [...modelos.map((m) => m.imagenArchivoId), ...calculo.materiales.map((m) => m.imagenArchivoId)]);
+  const urls = await urlsDeArchivos(db, almacen, [...modelos.map((m) => m.imagenArchivoId), ...calculo.materiales.map((m) => m.imagenArchivoId), ...calculo.items.flatMap((i) => [i.imagenArchivoId, i.fichaArchivoId])]);
 
   const necesidades = necesidadesPorItem(calculo.itemsCalculo.filter((i) => visibleParaPlanta(i.estado, config)), requerimiento.lineas, calculo.materiales.map((m) => ({ id: m.id, nombre: m.nombre, factorConversion: m.factorConversion, merma: m.merma })));
   const material = new Map(calculo.materiales.map((m) => [m.id, m]));
@@ -55,7 +55,9 @@ export async function calcularAvance(db: Db, almacen: AlmacenArchivos, config: C
       areasModelo,
       aviso: avisoDeAreas(it.descripcion, areasModelo),
       modeloNombre: mod?.nombre ?? null,
-      imagenUrl: mod?.imagenArchivoId ? urls.get(mod.imagenArchivoId) ?? null : null,
+      // La foto del modelo de la biblioteca manda; si no tiene, la imagen sacada de la OP. La ficha es la página de este ítem.
+      imagenUrl: (mod?.imagenArchivoId ? urls.get(mod.imagenArchivoId) : undefined) ?? (it.imagenArchivoId ? urls.get(it.imagenArchivoId) : undefined) ?? null,
+      fichaUrl: it.fichaArchivoId ? urls.get(it.fichaArchivoId) ?? null : null,
       necesidades: (necesidades[it.id] ?? []).map((n) => {
         const m = material.get(n.materialId);
         return { ...n, materialNombre: m?.nombre ?? n.materialId, tipo: m?.tipo ?? null, imagenUrl: m?.imagenArchivoId ? urls.get(m.imagenArchivoId) ?? null : null };

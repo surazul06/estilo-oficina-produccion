@@ -1,7 +1,9 @@
 import { useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { emparejarModelo, type ModeloBiblioteca } from "../../domain/emparejar-modelo";
+import { asignarFichas } from "../../domain/fichas-op";
 import { leerOrdenDePedido, type ResultadoOP } from "../../domain/op-parser";
 import { api } from "../api";
+import { abrirFichasDe, type FichasAbiertas } from "../fichas-pdf";
 import { ETIQUETA_NORMA } from "../formato";
 import { leerPdf } from "../leer-pdf";
 import { subirArchivo } from "../subida";
@@ -11,7 +13,20 @@ import { mensajeDe, useCarga } from "../useApi";
 interface ModeloLista { id: string; codigo: string; nombre: string; versiones: { id: string; numero: number; estado: string }[] }
 const ETIQUETA_COLOR: Record<string, string> = { melamina: "Melamina", canto: "Canto", metal: "Metal", regaton: "Regatón", asiento: "Asiento", respaldo: "Respaldo" };
 
-interface Lectura { archivo: File; op: ResultadoOP }
+interface Lectura {
+  archivo: File; op: ResultadoOP;
+  /** Fichas técnicas del PDF y a qué ítem corresponde cada una (vacío si no hay o no cuadran). */
+  fichas: { abiertas: FichasAbiertas | null; porItem: Map<number, number>; aviso: string | null };
+}
+const SIMULTANEAS = 3; // fichas que se preparan y suben a la vez
+
+/** Hace `trabajo` con cada elemento, de a pocos a la vez. */
+async function enLotes<T>(elementos: T[], trabajo: (x: T) => Promise<void>) {
+  const cola = [...elementos];
+  await Promise.all(Array.from({ length: Math.min(SIMULTANEAS, cola.length) }, async () => {
+    for (let x = cola.shift(); x !== undefined; x = cola.shift()) await trabajo(x);
+  }));
+}
 
 /** Sube una Orden de Pedido en PDF: se lee en el navegador, se muestra lo leído y un clic crea el proyecto completo. */
 export function ImportarOP({ alCrear }: { alCrear: (proyectoId: string) => void }) {
@@ -19,6 +34,7 @@ export function ImportarOP({ alCrear }: { alCrear: (proyectoId: string) => void 
   const [lectura, setLectura] = useState<Lectura | null>(null);
   const [leyendo, setLeyendo] = useState(false);
   const [creando, setCreando] = useState(false);
+  const [progreso, setProgreso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const biblioteca = useMemo<ModeloBiblioteca[]>(() => (modelos.datos ?? []).map((m) => ({
@@ -44,7 +60,14 @@ export function ImportarOP({ alCrear }: { alCrear: (proyectoId: string) => void 
     try {
       const op = leerOrdenDePedido(await leerPdf(archivo));
       if (op.items.length === 0) { setError(op.avisos[0] ?? "No encontré la tabla de ítems."); return; }
-      setLectura({ archivo, op });
+      // Las fichas técnicas (una página por ítem) son opcionales: si no se pueden leer, el proyecto se crea igual.
+      let fichas: Lectura["fichas"] = { abiertas: null, porItem: new Map(), aviso: null };
+      try {
+        const abiertas = await abrirFichasDe(archivo);
+        const ultimaTabla = Math.max(...op.items.map((i) => i.pagina));
+        fichas = { abiertas, ...asignarFichas(op.items, abiertas.paginas, ultimaTabla) };
+      } catch { /* sin fichas */ }
+      setLectura({ archivo, op, fichas });
     } catch {
       setError("No pude leer ese PDF. Si es una foto o un escaneo sin texto, no se puede leer automáticamente: cárgalo ítem por ítem.");
     } finally {
@@ -61,6 +84,21 @@ export function ImportarOP({ alCrear }: { alCrear: (proyectoId: string) => void 
     setError(null); setCreando(true);
     try {
       const archivoFuenteId = await subirArchivo(lectura.archivo);
+      // Imagen de la ficha de cada ítem: se prepara en el navegador y se sube. Si una falla, ese ítem queda sin imagen.
+      const imagenes = new Map<number, string>();
+      const { abiertas, porItem } = lectura.fichas;
+      if (abiertas && porItem.size > 0) {
+        let hechas = 0;
+        setProgreso(`Preparando las fichas: 0 de ${porItem.size}…`);
+        await enLotes([...porItem.entries()], async ([numero, pagina]) => {
+          try {
+            const blob = await abiertas.generar(pagina);
+            imagenes.set(numero, await subirArchivo(new File([blob], `ficha-item-${numero}.jpg`, { type: "image/jpeg" })));
+          } catch { /* ese ítem queda sin imagen */ }
+          setProgreso(`Preparando las fichas: ${++hechas} de ${porItem.size}…`);
+        });
+      }
+      setProgreso(null);
       const r = await api<{ proyectoId: string }>("/api/proyectos/importar", {
         method: "POST",
         body: JSON.stringify({
@@ -68,6 +106,7 @@ export function ImportarOP({ alCrear }: { alCrear: (proyectoId: string) => void 
           archivoFuenteId,
           items: lectura.op.items.map((i) => ({
             descripcion: i.descripcion, cantidad: i.cantidad ?? 0, colores: i.colores, versionModeloId: leer(`modelo-${i.numero}`) || undefined,
+            imagenArchivoId: imagenes.get(i.numero), fichaArchivoId: imagenes.get(i.numero),
           })),
         }),
       });
@@ -76,7 +115,7 @@ export function ImportarOP({ alCrear }: { alCrear: (proyectoId: string) => void 
     } catch (err) {
       setError(mensajeDe(err));
     } finally {
-      setCreando(false);
+      setCreando(false); setProgreso(null);
     }
   }
 
@@ -107,9 +146,9 @@ export function ImportarOP({ alCrear }: { alCrear: (proyectoId: string) => void 
             opciones={[{ valor: "minedu_ebr", texto: ETIQUETA_NORMA.minedu_ebr }, { valor: "expediente", texto: ETIQUETA_NORMA.expediente }]} />
         </div>
 
-        {op.avisos.length > 0 && (
+        {(op.avisos.length > 0 || lectura.fichas.aviso) && (
           <ul className="flex flex-col gap-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-            {op.avisos.map((a) => <li key={a}>{a}</li>)}
+            {[...op.avisos, ...(lectura.fichas.aviso ? [lectura.fichas.aviso] : [])].map((a) => <li key={a}>{a}</li>)}
           </ul>
         )}
 
@@ -119,7 +158,12 @@ export function ImportarOP({ alCrear }: { alCrear: (proyectoId: string) => void 
             return (
               <Fila key={i.numero} borde={i.cantidad === null ? "error" : s ? "ok" : "aviso"}>
                 <Celda etiqueta="N.º">{i.numero}</Celda>
-                <Celda etiqueta="Descripción">{i.descripcion}</Celda>
+                <Celda etiqueta="Descripción">
+                  <span className="flex flex-col gap-1">
+                    <span>{i.descripcion}</span>
+                    {lectura.fichas.porItem.has(i.numero) && <Etiqueta tono="info">{`Ficha: pág. ${lectura.fichas.porItem.get(i.numero)}`}</Etiqueta>}
+                  </span>
+                </Celda>
                 <Celda etiqueta="Cantidad">{i.cantidad ?? "—"}</Celda>
                 <Celda etiqueta="Modelo de la biblioteca">
                   <span className="flex flex-col gap-1">
@@ -143,7 +187,7 @@ export function ImportarOP({ alCrear }: { alCrear: (proyectoId: string) => void 
 
         {error && <Mensaje>{error}</Mensaje>}
         <div className="flex flex-wrap gap-2">
-          <Boton type="submit" disabled={creando || sinCantidad > 0}>{creando ? "Creando…" : `Crear proyecto con ${op.items.length} ítems`}</Boton>
+          <Boton type="submit" disabled={creando || sinCantidad > 0}>{creando ? (progreso ?? "Creando…") : `Crear proyecto con ${op.items.length} ítems`}</Boton>
           <Boton type="button" variante="suave" onClick={() => { setLectura(null); setError(null); }}>Cancelar</Boton>
         </div>
         {sinCantidad > 0 && <p className="text-sm text-red-700">{`Hay ${sinCantidad} ítem(s) sin cantidad legible: corrige el PDF o cárgalos a mano.`}</p>}

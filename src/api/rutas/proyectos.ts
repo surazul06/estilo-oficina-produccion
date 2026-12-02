@@ -1,12 +1,13 @@
 import { Hono, type Context } from "hono";
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { archivo, itemProyecto, proyecto, versionModelo } from "../../db/schema";
+import { archivo, itemProyecto, modelo, proyecto, versionModelo } from "../../db/schema";
 import { ErrorDominio } from "../../domain/errores";
 import { CLAVES_COLOR } from "../../domain/tipos";
 import { guardia, requiereSesion } from "../auth-middleware";
 import type { Db } from "../../db/cliente";
 import type { Deps, VariablesApp } from "../tipos";
+import { verificarImagen } from "../imagenes";
 import { leerCuerpo } from "../validar";
 
 const ProyectoNuevo = z.object({
@@ -27,9 +28,11 @@ const ItemBase = z.object({
   paginaFuente: z.number().int().positive().nullish(),
 });
 export const ItemNuevo = ItemBase;
+// Al importar una OP, cada ítem puede traer la imagen del mueble y la de su ficha (sacadas del PDF en el navegador).
+const ItemImportado = ItemBase.extend({ imagenArchivoId: z.string().min(1).nullish(), fichaArchivoId: z.string().min(1).nullish() });
 const ImportarProyecto = z.object({
   proyecto: ProyectoNuevo,
-  items: z.array(ItemBase).min(1).max(300),
+  items: z.array(ItemImportado).min(1).max(300),
   archivoFuenteId: z.string().min(1).nullish(),
 });
 export const ItemCambio = ItemBase.partial();
@@ -69,11 +72,18 @@ export function rutasProyectos({ db }: Deps) {
       const [a] = await db.select({ id: archivo.id }).from(archivo).where(eq(archivo.id, archivoFuenteId));
       if (!a) throw new ErrorDominio("El archivo de la OP no existe: súbelo primero");
     }
+    for (const id of new Set(items.flatMap((i) => [i.imagenArchivoId, i.fichaArchivoId]).filter((x): x is string => !!x))) await verificarImagen(db, id);
     const proyectoId = crypto.randomUUID();
     await db.batch([
       db.insert(proyecto).values({ ...datos, id: proyectoId }),
       db.insert(itemProyecto).values(items.map((i) => ({ ...i, colores: i.colores ?? {}, proyectoId, archivoFuenteId: i.archivoFuenteId ?? archivoFuenteId ?? null }))),
     ]);
+    // La biblioteca se llena sola: si el modelo enlazado aún no tenía foto, usa la de este ítem (no pisa una existente).
+    for (const i of items) {
+      if (!i.versionModeloId || !i.imagenArchivoId) continue;
+      const [v] = await db.select({ modeloId: versionModelo.modeloId }).from(versionModelo).where(eq(versionModelo.id, i.versionModeloId));
+      if (v) await db.update(modelo).set({ imagenArchivoId: i.imagenArchivoId }).where(and(eq(modelo.id, v.modeloId), isNull(modelo.imagenArchivoId)));
+    }
     return c.json({ proyectoId, items: items.length }, 201);
   });
 

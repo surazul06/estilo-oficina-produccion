@@ -135,6 +135,10 @@ export const itemProyecto = sqliteTable("item_proyecto", {
   colores: text("colores", { mode: "json" }).notNull().$type<Record<string, string>>().default(sql`'{}'`),
   archivoFuenteId: text("archivo_fuente_id").references(() => archivo.id),
   paginaFuente: integer("pagina_fuente"),
+  /** Imagen del mueble sacada de la OP o de su ficha (miniatura). El modelo de la biblioteca manda si ya tiene foto. */
+  imagenArchivoId: text("imagen_archivo_id").references(() => archivo.id),
+  /** Imagen de la ficha técnica de este ítem (la página de la OP que le corresponde). */
+  fichaArchivoId: text("ficha_archivo_id").references(() => archivo.id),
 }, (t) => [check("item_cantidad_positiva", sql`${t.cantidad} > 0`)]);
 
 export const cambioEstadoItem = sqliteTable("cambio_estado_item", {
