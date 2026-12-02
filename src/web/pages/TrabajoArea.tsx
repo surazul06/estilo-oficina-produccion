@@ -3,10 +3,11 @@ import { Link, useParams } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
 import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
-import { ControlUnidades } from "../componentes/ControlUnidades";
-import { ETIQUETA_AREA, TONO_AVANCE } from "../formato";
+import { estadoDeArea } from "../../domain/avance";
+import { EstacionesArea } from "../componentes/EstacionesArea";
+import { ETIQUETA_AREA, ETIQUETA_ESTACION, TONO_AVANCE } from "../formato";
 import { useSesion } from "../sesion";
-import { Mensaje, Pestanas, Ubicacion } from "../ui";
+import { Celda, Fila, Mensaje, Pestanas, Tabla, Ubicacion } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
 import { Barra, type AvanceProyecto } from "./Proyecto";
 
@@ -29,15 +30,25 @@ export function TrabajoArea() {
     grupos.set(l.itemId, g);
   }
 
-  async function marcar(itemId: string, terminadas: number) {
+  // Una estación (corte, canteado…) o, sin estación, toda el área de una vez.
+  async function marcar(itemId: string, terminadas: number, estacion?: string) {
     setError(null);
     try {
-      await api(`/api/items/${itemId}/avance/${area}`, { method: "PUT", body: JSON.stringify({ terminadas }) });
+      await api(`/api/items/${itemId}/avance/${area}${estacion ? `/${estacion}` : ""}`, { method: "PUT", body: JSON.stringify({ terminadas }) });
       avance.recargar();
     } catch (e) {
       setError(mensajeDe(e));
+      avance.recargar(); // vuelve a mostrar lo que sí quedó guardado
     }
   }
+
+  // Tablero: una fila por ítem y una columna por estación, con lo terminado de cada una.
+  const filasTablero = [...grupos.keys()].flatMap((itemId) => {
+    const d = avance.datos?.items.find((x) => x.itemId === itemId);
+    const a = d?.areas.find((x) => x.area === area);
+    return d && a ? [{ itemId, d, a }] : [];
+  });
+  const estacionesDelArea = filasTablero[0]?.a.estaciones.map((e) => e.estacion) ?? [];
 
   return (
     <div className="flex flex-col gap-4">
@@ -48,6 +59,23 @@ export function TrabajoArea() {
       {trabajo.error && <Mensaje>{trabajo.error}</Mensaje>}
       {trabajo.cargando && !trabajo.datos && <p className="text-gray-600">Cargando…</p>}
       {trabajo.datos && grupos.size === 0 && <p className="text-gray-600">{`No hay ítems aprobados con trabajo de ${area}.`}</p>}
+
+      {filasTablero.length > 0 && (
+        <section aria-label={`Tablero de ${area}`} className="flex flex-col gap-2">
+          <h2 className="text-lg font-semibold">{`Tablero de ${ETIQUETA_AREA[area].toLowerCase()}`}</h2>
+          <Tabla columnas={["Ítem", ...estacionesDelArea.map((e) => ETIQUETA_ESTACION[e] ?? e), "Avance"]}>
+            {filasTablero.map(({ itemId, d, a }) => (
+              <Fila key={itemId} borde={TONO_AVANCE[a.estado]}>
+                <Celda etiqueta="Ítem"><Link className="font-semibold text-blue-700 hover:underline" to={`/proyectos/${id}/items/${itemId}`}>{d.descripcion}</Link></Celda>
+                {a.estaciones.map((e) => (
+                  <Celda key={e.estacion} etiqueta={ETIQUETA_ESTACION[e.estacion] ?? e.estacion} tono={TONO_AVANCE[estadoDeArea(e.terminadas, a.cantidad)]}>{`${e.terminadas}/${a.cantidad}`}</Celda>
+                ))}
+                <Celda etiqueta="Avance"><Barra valor={d.porcentaje} /></Celda>
+              </Fila>
+            ))}
+          </Tabla>
+        </section>
+      )}
 
       {[...grupos.entries()].map(([itemId, g]) => {
         const d = avance.datos?.items.find((x) => x.itemId === itemId);
@@ -69,7 +97,8 @@ export function TrabajoArea() {
             </ul>
             {a && (
               <div className="mt-3 border-t border-gray-100 pt-3">
-                <ControlUnidades terminadas={a.terminadas} cantidad={a.cantidad} estado={a.estado} nombre={g.descripcion} puedeCambiar={puedeAvance} alCambiar={(n) => void marcar(itemId, n)} />
+                <EstacionesArea nombre={g.descripcion} estaciones={a.estaciones} cantidad={a.cantidad} puedeCambiar={puedeAvance}
+                  alCambiar={(estacion, n) => marcar(itemId, n, estacion)} alMarcarTodo={() => void marcar(itemId, a.cantidad)} />
               </div>
             )}
           </article>

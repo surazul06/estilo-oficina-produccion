@@ -1,13 +1,25 @@
+import { useEffect, useRef, useState } from "react";
+import { estadoDeArea } from "../../domain/avance";
 import { ETIQUETA_ESTADO_AVANCE, TONO_AVANCE } from "../formato";
 import { Boton, Campo, rellenoDe } from "../ui";
 
 type Estado = keyof typeof ETIQUETA_ESTADO_AVANCE;
 
 /** Estado de un área con sus unidades terminadas («12 de 20»). Planta suma de a una, marca todas o escribe el número. */
-export function ControlUnidades({ terminadas, cantidad, estado, nombre, puedeCambiar, alCambiar }: {
-  terminadas: number; cantidad: number; estado: Estado; nombre: string; puedeCambiar: boolean; alCambiar: (terminadas: number) => void;
+export function ControlUnidades({ terminadas: guardadas, cantidad, nombre, puedeCambiar, alCambiar }: {
+  terminadas: number; cantidad: number; estado?: Estado; nombre: string; puedeCambiar: boolean; alCambiar: (terminadas: number) => void | Promise<void>;
 }) {
-  const fijar = (n: number) => alCambiar(Math.max(0, Math.min(cantidad, Math.round(n))));
+  // El número se actualiza al tocar, sin esperar al servidor: así varios toques seguidos de «+1» se acumulan en vez de pisarse.
+  const [terminadas, setTerminadas] = useState(guardadas);
+  const pendientes = useRef(0);
+  useEffect(() => { if (pendientes.current === 0) setTerminadas(guardadas); }, [guardadas]);
+  const estado = estadoDeArea(terminadas, cantidad);
+  const fijar = (n: number) => {
+    const valor = Math.max(0, Math.min(cantidad, Math.round(n)));
+    setTerminadas(valor);
+    pendientes.current++;
+    void Promise.resolve(alCambiar(valor)).catch(() => undefined).finally(() => { pendientes.current--; });
+  };
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">

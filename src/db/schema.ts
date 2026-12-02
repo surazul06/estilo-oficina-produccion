@@ -244,3 +244,17 @@ export const avanceItem = sqliteTable("avance_item", {
   check("avance_horas_no_negativas", sql`${t.horasEstimadas} IS NULL OR ${t.horasEstimadas} >= 0`),
   check("avance_terminadas_no_negativas", sql`${t.terminadas} >= 0`),
 ]);
+
+/** Unidades terminadas de un ítem en cada estación del taller (corte, canteado, soldadura…). Sin fila = 0. */
+export const avanceEstacion = sqliteTable("avance_estacion", {
+  id: id(),
+  itemId: text("item_id").notNull().references(() => itemProyecto.id),
+  area: text("area", { enum: AREAS }).notNull(),
+  estacion: text("estacion").notNull(),
+  terminadas: integer("terminadas").notNull().default(0),
+  actualizadoPor: text("actualizado_por").references(() => usuario.id),
+  actualizadoEn: fecha("actualizado_en").notNull().$defaultFn(() => new Date()),
+}, (t) => [
+  uniqueIndex("avance_estacion_unica").on(t.itemId, t.area, t.estacion),
+  check("avance_estacion_no_negativas", sql`${t.terminadas} >= 0`),
+]);

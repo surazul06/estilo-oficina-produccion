@@ -14,7 +14,7 @@ interface Avance {
   tiempo: { fechaEntrega: string | null; diasRestantes: number | null; horasRestantes: number | null; areasSinEstimar: number };
   items: {
     itemId: string; descripcion: string; cantidad: number; aprobado: boolean; porcentaje: number; modeloNombre: string | null; imagenUrl: string | null;
-    areas: { area: string; estado: string; terminadas: number; cantidad: number; horasEstimadas: number | null }[];
+    areas: { area: string; estado: string; terminadas: number; cantidad: number; horasEstimadas: number | null; estaciones: { estacion: string; terminadas: number }[] }[];
     tipo: string; areasModelo: string[]; aviso: string | null;
     necesidades: { materialId: string; materialNombre: string; estado: string; imagenUrl: string | null; color: string | null }[];
   }[];
@@ -228,4 +228,68 @@ test("Almacén guarda la foto de un material o accesorio y sale en la lista y en
   expect(lista.find((m) => m.id === reg)!.imagenUrl).toBe("https://almacen.falso/regaton.webp");
   await nuevoItem(mesa, 1);
   expect((await avanceDe(app, proyectoId)).items[0]!.necesidades.find((x) => x.materialId === reg)!.imagenUrl).toBe("https://almacen.falso/regaton.webp");
+});
+
+const porEstacion = (app: App, item: string, area: string, estacion: string, rol: string | null, terminadas: unknown) =>
+  llamar(app, `/api/items/${item}/avance/${area}/${estacion}`, rol, { terminadas }, "PUT");
+
+test("Planta anota unidades por estación y el avance del ítem es el promedio de sus estaciones", async () => {
+  const { app, proyectoId, mesa, nuevoItem } = await entorno();
+  const item = await nuevoItem(mesa, 10); // melamina (4 estaciones) y metal (4 estaciones)
+  expect((await porEstacion(app, item, "melamina", "corte", "planta", 10)).status).toBe(200);
+  expect((await porEstacion(app, item, "melamina", "canteado", "planta", 5)).status).toBe(200);
+  const a = (await avanceDe(app, proyectoId)).items[0]!;
+  const mel = a.areas.find((x) => x.area === "melamina")!;
+  expect(mel.estaciones).toEqual([{ estacion: "corte", terminadas: 10 }, { estacion: "canteado", terminadas: 5 }, { estacion: "taladrado", terminadas: 0 }, { estacion: "armado", terminadas: 0 }]);
+  expect(mel).toMatchObject({ estado: "en_proceso", terminadas: 0 }); // ninguna unidad llegó a armado
+  expect(a.areas.find((x) => x.area === "metal")!.estaciones.map((e) => e.estacion)).toEqual(["corte", "soldadura", "pintura", "armado"]);
+  expect(a.porcentaje).toBe(19); // melamina (10+5+0+0)/4/10 = 37,5 %; metal 0 %; promedio 18,75 %
+});
+
+test("el área queda terminada cuando todas sus estaciones llegan a la cantidad", async () => {
+  const { app, proyectoId, tabla, nuevoItem } = await entorno();
+  const item = await nuevoItem(tabla, 4); // solo melamina
+  for (const e of ["corte", "canteado", "taladrado", "armado"]) await porEstacion(app, item, "melamina", e, "planta", 4);
+  const a = (await avanceDe(app, proyectoId)).items[0]!;
+  expect(a.areas[0]).toMatchObject({ estado: "terminado", terminadas: 4 });
+  expect(a.porcentaje).toBe(100);
+});
+
+test("marcar toda el área de una vez pone todas sus estaciones en esa cantidad", async () => {
+  const { app, proyectoId, mesa, nuevoItem } = await entorno();
+  const item = await nuevoItem(mesa, 10);
+  await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { terminadas: 10 }, "PUT");
+  const mel = (await avanceDe(app, proyectoId)).items[0]!.areas.find((x) => x.area === "melamina")!;
+  expect(mel.estaciones.every((e) => e.terminadas === 10)).toBe(true);
+  expect(mel.estado).toBe("terminado");
+});
+
+test("una estación que el área no tiene, unidades de más o un ítem sin aprobar se rechazan", async () => {
+  const { app, mesa, nuevoItem } = await entorno();
+  const item = await nuevoItem(mesa, 10);
+  expect((await porEstacion(app, item, "melamina", "pintura", "planta", 1)).status).toBe(400); // pintura es de metal
+  expect((await porEstacion(app, item, "metal", "pintura", "planta", 1)).status).toBe(200);
+  expect((await porEstacion(app, item, "melamina", "corte", "planta", 11)).status).toBe(400);
+  expect((await porEstacion(app, item, "melamina", "corte", "planta", -1)).status).toBe(400);
+  expect((await porEstacion(app, item, "melamina", "corte", "planta", "casi")).status).toBe(400);
+  const sinAprobar = await nuevoItem(mesa, 1, false);
+  expect((await porEstacion(app, sinAprobar, "melamina", "corte", "planta", 1)).status).toBe(409);
+});
+
+test("solo Planta y Coordinación anotan por estación", async () => {
+  const { app, mesa, nuevoItem } = await entorno();
+  const item = await nuevoItem(mesa, 10);
+  expect((await porEstacion(app, item, "melamina", "corte", "coordinacion", 1)).status).toBe(200);
+  expect((await porEstacion(app, item, "melamina", "corte", "ventas", 1)).status).toBe(403);
+  expect((await porEstacion(app, item, "melamina", "corte", null, 1)).status).toBe(401);
+});
+
+test("las horas estimadas siguen siendo por área y no tocan las estaciones", async () => {
+  const { app, proyectoId, mesa, nuevoItem } = await entorno();
+  const item = await nuevoItem(mesa, 10);
+  await porEstacion(app, item, "melamina", "corte", "planta", 7);
+  await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { horasEstimadas: 8 }, "PUT");
+  const mel = (await avanceDe(app, proyectoId)).items[0]!.areas.find((x) => x.area === "melamina")!;
+  expect(mel.horasEstimadas).toBe(8);
+  expect(mel.estaciones[0]!.terminadas).toBe(7);
 });

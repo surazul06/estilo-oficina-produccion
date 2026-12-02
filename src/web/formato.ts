@@ -12,6 +12,7 @@ export const ETIQUETA_ESTADO_ITEM = {
   por_revisar: "Por revisar", observado: "Observado", aprobado_tecnico: "Aprobado técnico", liberado: "Liberado",
 } as const;
 export const ETIQUETA_ESTADO_AVANCE = { pendiente: "Pendiente", en_proceso: "En proceso", terminado: "Terminado" } as const;
+export const ETIQUETA_ESTACION: Record<string, string> = { corte: "Corte", canteado: "Canteado", taladrado: "Taladrado", armado: "Armado", soldadura: "Soldadura", pintura: "Pintura", recibido: "Recibido" };
 export const ETIQUETA_AREA = { melamina: "Melamina", metal: "Metal", tercero: "Terceros" } as const;
 export const ETIQUETA_NORMA = { minedu_ebr: "MINEDU (EBR)", expediente: "Expediente del cliente" } as const;
 

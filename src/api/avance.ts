@@ -1,7 +1,8 @@
 import { inArray } from "drizzle-orm";
 import type { Db } from "../db/cliente";
-import { accesorioModelo, avanceItem, modelo, pieza, versionModelo } from "../db/schema";
-import { areasDeItem, avanceProyecto, estadoDeArea, porcentajeItem, tiempoRestante } from "../domain/avance";
+import { accesorioModelo, avanceEstacion, avanceItem, modelo, pieza, versionModelo } from "../db/schema";
+import { areasDeItem, avanceProyecto, porcentajeItem, tiempoRestante } from "../domain/avance";
+import { resumenDeArea } from "../domain/estaciones";
 import { necesidadesPorItem } from "../domain/explosion";
 import { avisoDeAreas, tipoDeMueble } from "../domain/tipo-mueble";
 import type { Area } from "../domain/tipos";
@@ -20,6 +21,7 @@ export async function calcularAvance(db: Db, almacen: AlmacenArchivos, config: C
   const requerimiento = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, proyectoId));
   const itemIds = calculo.items.map((i) => i.id);
   const filas = itemIds.length ? await db.select().from(avanceItem).where(inArray(avanceItem.itemId, itemIds)) : [];
+  const estaciones = itemIds.length ? await db.select().from(avanceEstacion).where(inArray(avanceEstacion.itemId, itemIds)) : [];
 
   // Modelo de cada ítem, para mostrar su nombre y su foto referencial.
   const versionIds = [...new Set(calculo.items.map((i) => i.versionCongeladaId ?? i.versionModeloId).filter((v): v is string => !!v))];
@@ -42,14 +44,19 @@ export async function calcularAvance(db: Db, almacen: AlmacenArchivos, config: C
     const componentes = calculo.itemsCalculo.find((x) => x.itemId === it.id)!.componentes;
     const areas = visible ? areasDeItem(componentes) : [];
     const registros = filas.filter((f) => f.itemId === it.id);
-    const terminadas = Object.fromEntries(registros.map((f) => [f.area, f.terminadas])) as Partial<Record<Area, number>>;
+    // Por área: lo anotado en cada estación y el avance equivalente (promedio de las estaciones).
+    const resumenes = new Map(areas.map((ar) => [ar, resumenDeArea(ar, Object.fromEntries(estaciones.filter((e) => e.itemId === it.id && e.area === ar).map((e) => [e.estacion, e.terminadas])), it.cantidad)]));
+    const terminadas = Object.fromEntries(areas.map((ar) => [ar, resumenes.get(ar)!.equivalente])) as Partial<Record<Area, number>>;
     const versionDelItem = it.versionCongeladaId ?? it.versionModeloId;
     const areasModelo = areasDeItem([...piezasModelo, ...accesoriosModelo].filter((x) => x.version === versionDelItem));
     const mod = modelos.find((m) => m.id === versiones.find((v) => v.id === (it.versionCongeladaId ?? it.versionModeloId))?.modeloId);
     return {
       itemId: it.id, descripcion: it.descripcion, cantidad: it.cantidad, estado: it.estado, aprobado: visible,
       porcentaje: porcentajeItem(areas, terminadas, it.cantidad),
-      areas: areas.map((a) => ({ area: a, terminadas: Math.min(terminadas[a] ?? 0, it.cantidad), cantidad: it.cantidad, estado: estadoDeArea(terminadas[a] ?? 0, it.cantidad), horasEstimadas: registros.find((f) => f.area === a)?.horasEstimadas ?? null })),
+      areas: areas.map((a) => {
+        const r = resumenes.get(a)!;
+        return { area: a, estaciones: r.estaciones, terminadas: r.terminadas, equivalente: r.equivalente, cantidad: it.cantidad, estado: r.estado, horasEstimadas: registros.find((f) => f.area === a)?.horasEstimadas ?? null };
+      }),
       // Qué tipo de mueble es y de qué áreas es su modelo, para que se vea de un vistazo (y se avise si no cuadra con la OP).
       tipo: (mod ? tipoDeMueble(mod.categoria) : "otro") !== "otro" ? tipoDeMueble(mod!.categoria) : tipoDeMueble(it.descripcion),
       areasModelo,
@@ -69,7 +76,7 @@ export async function calcularAvance(db: Db, almacen: AlmacenArchivos, config: C
     general: avanceProyecto(items.map((i) => ({ aprobado: i.aprobado, cantidad: i.cantidad, porcentaje: i.porcentaje }))),
     tiempo: {
       fechaEntrega: calculo.proyecto.fechaDespacho,
-      ...tiempoRestante({ areas: items.flatMap((i) => i.areas.map((x) => ({ terminadas: x.terminadas, cantidad: x.cantidad, horasEstimadas: x.horasEstimadas }))), fechaEntrega: calculo.proyecto.fechaDespacho, ahora }),
+      ...tiempoRestante({ areas: items.flatMap((i) => i.areas.map((x) => ({ terminadas: x.equivalente, cantidad: x.cantidad, horasEstimadas: x.horasEstimadas }))), fechaEntrega: calculo.proyecto.fechaDespacho, ahora }),
     },
     items,
   };

@@ -71,6 +71,13 @@
       "when": 1796183886172,
       "tag": "0009_imagenes_de_item",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796239400750,
+      "tag": "0010_avance_por_estacion",
+      "breakpoints": true
     }
   ]
 }

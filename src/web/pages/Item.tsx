@@ -5,7 +5,7 @@ import { transicionPermitida } from "../../domain/estados";
 import { CLAVES_COLOR, type EstadoItem } from "../../domain/tipos";
 import { api } from "../api";
 import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
-import { ControlUnidades } from "../componentes/ControlUnidades";
+import { EstacionesArea } from "../componentes/EstacionesArea";
 import { VisorPlano } from "../componentes/VisorPlano";
 import { ETIQUETA_AREA, ETIQUETA_ESTADO_AVANCE, ETIQUETA_ESTADO_ITEM, fechaCorta, TONO_AVANCE, TONO_ESTADO_ITEM } from "../formato";
 import { useSesion } from "../sesion";
@@ -133,6 +133,16 @@ export function Item() {
     e.preventDefault();
     if (!pendiente) return;
     void transicionar(pendiente.hacia, (e.currentTarget.elements.namedItem("texto") as HTMLTextAreaElement).value, false);
+  }
+
+  async function marcarEstacion(area: string, estacion: string, terminadas: number) {
+    setErrorAvance(null);
+    try {
+      await api(`/api/items/${it.id}/avance/${area}/${estacion}`, { method: "PUT", body: JSON.stringify({ terminadas }) });
+      avance.recargar();
+    } catch (err) {
+      setErrorAvance(mensajeDe(err));
+    }
   }
 
   async function marcarArea(area: string, cambios: { terminadas?: number; horasEstimadas?: number | null }) {
@@ -268,7 +278,8 @@ export function Item() {
                     <div className="flex flex-wrap items-center gap-3">
                       <span className="w-20 font-medium">{ETIQUETA_AREA[a.area]}</span>
                     </div>
-                    <ControlUnidades terminadas={a.terminadas} cantidad={a.cantidad} estado={a.estado} nombre={ETIQUETA_AREA[a.area]} puedeCambiar={puedeAvance} alCambiar={(n) => void marcarArea(a.area, { terminadas: n })} />
+                    <EstacionesArea nombre={ETIQUETA_AREA[a.area]} estaciones={a.estaciones} cantidad={a.cantidad} puedeCambiar={puedeAvance}
+                      alCambiar={(estacion, n) => marcarEstacion(a.area, estacion, n)} alMarcarTodo={() => void marcarArea(a.area, { terminadas: a.cantidad })} />
                     <p className="text-sm text-gray-600">{`Horas estimadas: ${a.horasEstimadas === null ? "sin estimar" : `${numero(a.horasEstimadas)} h`}`}</p>
                     {puedeAvance && (
                       <form key={`${a.area}-${a.horasEstimadas}`} className="flex items-end gap-2" onSubmit={(e) => {

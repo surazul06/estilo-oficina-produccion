@@ -118,25 +118,25 @@ test("reabrir un ítem aprobado exige un motivo y deja constancia", async () => 
   expect(screen.getByText(/El cliente cambió la medida/)).toBeTruthy();
 });
 
-test("Planta marca todas las unidades de un área y el ítem avanza 50 %", async () => {
+test("Planta marca toda el área y el ítem avanza 50 %", async () => {
   await ficha("planta", "aprobado");
-  fireEvent.click(await screen.findByRole("button", { name: "Marcar todas terminadas de Melamina" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Marcar toda el área de Melamina" }));
   await screen.findByText("50 %");
-  expect(screen.getByText("10 de 10 terminadas")).toBeTruthy();
+  expect(screen.getAllByText("10 de 10 terminadas").length).toBe(4); // las 4 estaciones de melamina
 });
 
-test("Planta escribe cuántas unidades lleva y el avance sigue ese número", async () => {
+test("Planta escribe cuántas unidades lleva en una estación y el avance sigue ese número", async () => {
   await ficha("planta", "aprobado");
-  fireEvent.change(await screen.findByLabelText("Unidades terminadas de Melamina"), { target: { value: "5" } });
-  fireEvent.click(screen.getByRole("button", { name: "Guardar unidades de Melamina" }));
+  fireEvent.change(await screen.findByLabelText("Unidades terminadas de Melamina · Corte"), { target: { value: "5" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar unidades de Melamina · Corte" }));
   await screen.findByText("5 de 10 terminadas");
-  await screen.findByText("25 %"); // la mitad de la melamina, de dos áreas
+  await screen.findByText("6 %"); // corte a la mitad = 12,5 % de la melamina; con metal en 0, el ítem va en 6 %
 });
 
 test("Ventas ve el avance pero no puede cambiarlo", async () => {
   await ficha("ventas", "aprobado");
   await screen.findByText("Avance de fabricación");
-  expect(screen.queryByLabelText("Marcar todas terminadas de Melamina")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Marcar toda el área de Melamina" })).toBeNull();
   expect(screen.getAllByText("Pendiente").length).toBeGreaterThanOrEqual(2);
 });
 

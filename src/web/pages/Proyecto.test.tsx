@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { fireEvent, waitFor, within } from "@testing-library/react";
-import { avanceItem, itemProyecto, modelo, pieza, versionModelo } from "../../db/schema";
+import { avanceEstacion, avanceItem, itemProyecto, modelo, pieza, versionModelo } from "../../db/schema";
 import { proyectoConItems } from "../fixturas";
 import { entornoWeb, montar, screen, usarDom } from "../prueba";
 
@@ -27,7 +27,7 @@ test("la tarjeta de aprobados dice cuántos ítems están aprobados de cuántos"
 test("el avance general y el de cada ítem salen de lo que marcó Planta", async () => {
   const { deps } = await entornoWeb("coordinacion");
   const { proyectoId, aprobado } = await proyectoConItems(deps);
-  await deps.db.insert(avanceItem).values({ itemId: aprobado, area: "melamina", estado: "terminado", terminadas: 10 });
+  await deps.db.insert(avanceEstacion).values(["corte", "canteado", "taladrado", "armado"].map((estacion) => ({ itemId: aprobado, area: "melamina" as const, estacion, terminadas: 10 })));
   montar(`/proyectos/${proyectoId}`);
   await screen.findByText("Avance de fabricación");
   await waitFor(() => expect(screen.getAllByText("50 %").length).toBeGreaterThanOrEqual(2)); // tarjeta general + fila del ítem

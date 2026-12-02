@@ -55809,6 +55809,7 @@ __export(exports_schema, {
   accesorioModelo: () => accesorioModelo,
   account: () => account,
   archivo: () => archivo,
+  avanceEstacion: () => avanceEstacion,
   avanceItem: () => avanceItem,
   cambioEstadoItem: () => cambioEstadoItem,
   checklistNorma: () => checklistNorma,
@@ -62787,6 +62788,18 @@ var avanceItem = sqliteTable("avance_item", {
   check("avance_horas_no_negativas", sql`${t.horasEstimadas} IS NULL OR ${t.horasEstimadas} >= 0`),
   check("avance_terminadas_no_negativas", sql`${t.terminadas} >= 0`)
 ]);
+var avanceEstacion = sqliteTable("avance_estacion", {
+  id: id(),
+  itemId: text("item_id").notNull().references(() => itemProyecto.id),
+  area: text("area", { enum: AREAS }).notNull(),
+  estacion: text("estacion").notNull(),
+  terminadas: integer2("terminadas").notNull().default(0),
+  actualizadoPor: text("actualizado_por").references(() => usuario.id),
+  actualizadoEn: fecha("actualizado_en").notNull().$defaultFn(() => new Date)
+}, (t) => [
+  uniqueIndex("avance_estacion_unica").on(t.itemId, t.area, t.estacion),
+  check("avance_estacion_no_negativas", sql`${t.terminadas} >= 0`)
+]);
 
 // node_modules/is-node-process/lib/index.mjs
 function isNodeProcess() {
@@ -64819,6 +64832,19 @@ async function prepararRevision(db, a) {
 // src/api/rutas/items.ts
 init_zod();
 
+// src/domain/estaciones.ts
+var ESTACIONES = {
+  melamina: ["corte", "canteado", "taladrado", "armado"],
+  metal: ["corte", "soldadura", "pintura", "armado"],
+  tercero: ["recibido"]
+};
+var esEstacionDe = (area, estacion) => ESTACIONES[area].includes(estacion);
+function resumenDeArea(area, contadores, cantidad) {
+  const estaciones = ESTACIONES[area].map((estacion) => ({ estacion, terminadas: Math.min(Math.max(contadores[estacion] ?? 0, 0), cantidad) }));
+  const equivalente = estaciones.reduce((s, e) => s + e.terminadas, 0) / estaciones.length;
+  return { estaciones, terminadas: estaciones.at(-1).terminadas, equivalente, estado: estadoDeArea(equivalente, cantidad) };
+}
+
 // src/domain/estados.ts
 var APROBADOS = ["aprobado_tecnico", "liberado"];
 var TRANSICIONES = [
@@ -65176,6 +65202,7 @@ async function calcularAvance(db, almacen, config, proyectoId) {
   const requerimiento = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, proyectoId));
   const itemIds = calculo.items.map((i) => i.id);
   const filas = itemIds.length ? await db.select().from(avanceItem).where(inArray(avanceItem.itemId, itemIds)) : [];
+  const estaciones = itemIds.length ? await db.select().from(avanceEstacion).where(inArray(avanceEstacion.itemId, itemIds)) : [];
   const versionIds = [...new Set(calculo.items.map((i) => i.versionCongeladaId ?? i.versionModeloId).filter((v) => !!v))];
   const versiones = versionIds.length ? await db.select({ id: versionModelo.id, modeloId: versionModelo.modeloId }).from(versionModelo).where(inArray(versionModelo.id, versionIds)) : [];
   const modelos = versiones.length ? await db.select().from(modelo).where(inArray(modelo.id, [...new Set(versiones.map((v) => v.modeloId))])) : [];
@@ -65191,7 +65218,8 @@ async function calcularAvance(db, almacen, config, proyectoId) {
     const componentes = calculo.itemsCalculo.find((x) => x.itemId === it.id).componentes;
     const areas = visible ? areasDeItem(componentes) : [];
     const registros = filas.filter((f) => f.itemId === it.id);
-    const terminadas = Object.fromEntries(registros.map((f) => [f.area, f.terminadas]));
+    const resumenes = new Map(areas.map((ar) => [ar, resumenDeArea(ar, Object.fromEntries(estaciones.filter((e) => e.itemId === it.id && e.area === ar).map((e) => [e.estacion, e.terminadas])), it.cantidad)]));
+    const terminadas = Object.fromEntries(areas.map((ar) => [ar, resumenes.get(ar).equivalente]));
     const versionDelItem = it.versionCongeladaId ?? it.versionModeloId;
     const areasModelo = areasDeItem([...piezasModelo, ...accesoriosModelo].filter((x) => x.version === versionDelItem));
     const mod = modelos.find((m) => m.id === versiones.find((v) => v.id === (it.versionCongeladaId ?? it.versionModeloId))?.modeloId);
@@ -65202,7 +65230,10 @@ async function calcularAvance(db, almacen, config, proyectoId) {
       estado: it.estado,
       aprobado: visible,
       porcentaje: porcentajeItem(areas, terminadas, it.cantidad),
-      areas: areas.map((a) => ({ area: a, terminadas: Math.min(terminadas[a] ?? 0, it.cantidad), cantidad: it.cantidad, estado: estadoDeArea(terminadas[a] ?? 0, it.cantidad), horasEstimadas: registros.find((f) => f.area === a)?.horasEstimadas ?? null })),
+      areas: areas.map((a) => {
+        const r = resumenes.get(a);
+        return { area: a, estaciones: r.estaciones, terminadas: r.terminadas, equivalente: r.equivalente, cantidad: it.cantidad, estado: r.estado, horasEstimadas: registros.find((f) => f.area === a)?.horasEstimadas ?? null };
+      }),
       tipo: (mod ? tipoDeMueble(mod.categoria) : "otro") !== "otro" ? tipoDeMueble(mod.categoria) : tipoDeMueble(it.descripcion),
       areasModelo,
       aviso: avisoDeAreas(it.descripcion, areasModelo),
@@ -65219,7 +65250,7 @@ async function calcularAvance(db, almacen, config, proyectoId) {
     general: avanceProyecto(items.map((i) => ({ aprobado: i.aprobado, cantidad: i.cantidad, porcentaje: i.porcentaje }))),
     tiempo: {
       fechaEntrega: calculo.proyecto.fechaDespacho,
-      ...tiempoRestante({ areas: items.flatMap((i) => i.areas.map((x) => ({ terminadas: x.terminadas, cantidad: x.cantidad, horasEstimadas: x.horasEstimadas }))), fechaEntrega: calculo.proyecto.fechaDespacho, ahora })
+      ...tiempoRestante({ areas: items.flatMap((i) => i.areas.map((x) => ({ terminadas: x.equivalente, cantidad: x.cantidad, horasEstimadas: x.horasEstimadas }))), fechaEntrega: calculo.proyecto.fechaDespacho, ahora })
     },
     items
   };
@@ -65354,12 +65385,11 @@ function rutasItems({ db, config }) {
     return it;
   };
   r.get("/:id", requiereSesion, async (c) => c.json(await cargar(c.req.param("id"))));
-  r.put("/:id/avance/:area", guardia("avance.registrar"), async (c) => {
-    const area = _enum(AREAS).safeParse(c.req.param("area"));
+  const prepararAvance = async (idItem, areaParam) => {
+    const area = _enum(AREAS).safeParse(areaParam);
     if (!area.success)
       throw new ErrorDominio("El área debe ser melamina, metal o tercero");
-    const cambios = await leerCuerpo(c, Avance);
-    const it = await cargar(c.req.param("id"));
+    const it = await cargar(idItem);
     if (!visibleParaPlanta(it.estado, config)) {
       throw new ErrorDominio(`Solo se registra avance de ítems ${config.liberacionActiva ? "liberados" : "aprobados"}`, "conflicto");
     }
@@ -65367,19 +65397,48 @@ function rutasItems({ db, config }) {
     const accesorios = it.versionCongeladaId ? await db.select({ origen: accesorioModelo.area }).from(accesorioModelo).where(eq(accesorioModelo.versionModeloId, it.versionCongeladaId)) : [];
     if (!areasDeItem([...piezas, ...accesorios]).includes(area.data))
       throw new ErrorDominio(`Este ítem no tiene piezas de ${area.data}`);
-    const [previo] = await db.select().from(avanceItem).where(and(eq(avanceItem.itemId, it.id), eq(avanceItem.area, area.data)));
-    const terminadas = cambios.terminadas ?? previo?.terminadas ?? 0;
+    return { it, area: area.data };
+  };
+  const sincronizarArea = async (it, area, usuarioId) => {
+    const filas = await db.select().from(avanceEstacion).where(and(eq(avanceEstacion.itemId, it.id), eq(avanceEstacion.area, area)));
+    const r = resumenDeArea(area, Object.fromEntries(filas.map((f) => [f.estacion, f.terminadas])), it.cantidad);
+    const datos = { terminadas: r.terminadas, estado: r.estado, actualizadoPor: usuarioId, actualizadoEn: new Date };
+    const [fila] = await db.insert(avanceItem).values({ itemId: it.id, area, ...datos }).onConflictDoUpdate({ target: [avanceItem.itemId, avanceItem.area], set: datos }).returning();
+    return fila;
+  };
+  const guardarEstaciones = async (itemId, area, estaciones, terminadas, usuarioId) => {
+    for (const estacion of estaciones) {
+      const datos = { terminadas, actualizadoPor: usuarioId, actualizadoEn: new Date };
+      await db.insert(avanceEstacion).values({ itemId, area, estacion, ...datos }).onConflictDoUpdate({ target: [avanceEstacion.itemId, avanceEstacion.area, avanceEstacion.estacion], set: datos });
+    }
+  };
+  r.put("/:id/avance/:area", guardia("avance.registrar"), async (c) => {
+    const cambios = await leerCuerpo(c, Avance);
+    const { it, area } = await prepararAvance(c.req.param("id"), c.req.param("area"));
+    if (cambios.terminadas !== undefined && cambios.terminadas > it.cantidad)
+      throw new ErrorDominio(`El ítem pide ${it.cantidad} unidades: no se pueden marcar ${cambios.terminadas} como terminadas`);
+    const usuarioId = c.get("usuario").id;
+    if (cambios.terminadas !== undefined)
+      await guardarEstaciones(it.id, area, ESTACIONES[area], cambios.terminadas, usuarioId);
+    const fila = await sincronizarArea(it, area, usuarioId);
+    if (cambios.horasEstimadas !== undefined) {
+      await db.update(avanceItem).set({ horasEstimadas: cambios.horasEstimadas }).where(and(eq(avanceItem.itemId, it.id), eq(avanceItem.area, area)));
+      return c.json({ ...fila, horasEstimadas: cambios.horasEstimadas });
+    }
+    return c.json(fila);
+  });
+  r.put("/:id/avance/:area/:estacion", guardia("avance.registrar"), async (c) => {
+    const { terminadas } = await leerCuerpo(c, object({ terminadas: number2().int().min(0) }));
+    const { it, area } = await prepararAvance(c.req.param("id"), c.req.param("area"));
+    const estacion = c.req.param("estacion");
+    if (!esEstacionDe(area, estacion))
+      throw new ErrorDominio(`El área ${area} no tiene la estación ${estacion}. Estaciones: ${ESTACIONES[area].join(", ")}`);
     if (terminadas > it.cantidad)
       throw new ErrorDominio(`El ítem pide ${it.cantidad} unidades: no se pueden marcar ${terminadas} como terminadas`);
-    const datos = {
-      terminadas,
-      estado: estadoDeArea(terminadas, it.cantidad),
-      horasEstimadas: cambios.horasEstimadas === undefined ? previo?.horasEstimadas ?? null : cambios.horasEstimadas,
-      actualizadoPor: c.get("usuario").id,
-      actualizadoEn: new Date
-    };
-    const [fila] = await db.insert(avanceItem).values({ itemId: it.id, area: area.data, ...datos }).onConflictDoUpdate({ target: [avanceItem.itemId, avanceItem.area], set: datos }).returning();
-    return c.json(fila);
+    const usuarioId = c.get("usuario").id;
+    await guardarEstaciones(it.id, area, [estacion], terminadas, usuarioId);
+    await sincronizarArea(it, area, usuarioId);
+    return c.json({ itemId: it.id, area, estacion, terminadas });
   });
   r.patch("/:id", guardia("item.cargar"), async (c) => {
     const it = await cargar(c.req.param("id"));

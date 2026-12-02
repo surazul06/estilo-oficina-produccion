@@ -1,11 +1,12 @@
 import { Hono } from "hono";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { accesorioModelo, avanceItem, cambioEstadoItem, itemProyecto, pieza, revision, versionModelo } from "../../db/schema";
-import { areasDeItem, estadoDeArea } from "../../domain/avance";
+import { accesorioModelo, avanceEstacion, avanceItem, cambioEstadoItem, itemProyecto, pieza, revision, versionModelo } from "../../db/schema";
+import { areasDeItem } from "../../domain/avance";
 import { ErrorDominio } from "../../domain/errores";
+import { ESTACIONES, esEstacionDe, resumenDeArea } from "../../domain/estaciones";
 import { aplicarTransicion } from "../../domain/estados";
-import { AREAS, ESTADOS_ITEM } from "../../domain/tipos";
+import { AREAS, ESTADOS_ITEM, type Area } from "../../domain/tipos";
 import { visibleParaPlanta } from "../avance";
 import { guardia, requiereSesion } from "../auth-middleware";
 import type { Deps, VariablesApp } from "../tipos";
@@ -36,30 +37,65 @@ export function rutasItems({ db, config }: Deps) {
 
   r.get("/:id", requiereSesion, async (c) => c.json(await cargar(c.req.param("id"))));
 
-  // Avance de fabricación de un área del ítem: Planta y Coordinación lo marcan; sin fila = pendiente.
-  r.put("/:id/avance/:area", guardia("avance.registrar"), async (c) => {
-    const area = z.enum(AREAS).safeParse(c.req.param("area"));
+  // Comprobaciones comunes del avance: área válida, ítem listo para Planta y que el ítem tenga piezas de esa área.
+  const prepararAvance = async (idItem: string, areaParam: string) => {
+    const area = z.enum(AREAS).safeParse(areaParam);
     if (!area.success) throw new ErrorDominio("El área debe ser melamina, metal o tercero");
-    const cambios = await leerCuerpo(c, Avance);
-    const it = await cargar(c.req.param("id"));
+    const it = await cargar(idItem);
     if (!visibleParaPlanta(it.estado, config)) {
       throw new ErrorDominio(`Solo se registra avance de ítems ${config.liberacionActiva ? "liberados" : "aprobados"}`, "conflicto");
     }
     const piezas = it.versionCongeladaId ? await db.select({ origen: pieza.area }).from(pieza).where(eq(pieza.versionModeloId, it.versionCongeladaId)) : [];
     const accesorios = it.versionCongeladaId ? await db.select({ origen: accesorioModelo.area }).from(accesorioModelo).where(eq(accesorioModelo.versionModeloId, it.versionCongeladaId)) : [];
     if (!areasDeItem([...piezas, ...accesorios]).includes(area.data)) throw new ErrorDominio(`Este ítem no tiene piezas de ${area.data}`);
+    return { it, area: area.data };
+  };
 
-    const [previo] = await db.select().from(avanceItem).where(and(eq(avanceItem.itemId, it.id), eq(avanceItem.area, area.data)));
-    const terminadas = cambios.terminadas ?? previo?.terminadas ?? 0;
-    if (terminadas > it.cantidad) throw new ErrorDominio(`El ítem pide ${it.cantidad} unidades: no se pueden marcar ${terminadas} como terminadas`);
-    const datos = {
-      terminadas, estado: estadoDeArea(terminadas, it.cantidad),
-      horasEstimadas: cambios.horasEstimadas === undefined ? previo?.horasEstimadas ?? null : cambios.horasEstimadas,
-      actualizadoPor: c.get("usuario")!.id, actualizadoEn: new Date(),
-    };
-    const [fila] = await db.insert(avanceItem).values({ itemId: it.id, area: area.data, ...datos })
+  // Deja la fila del área al día con sus estaciones (unidades que pasaron la última y estado), sin tocar las horas.
+  const sincronizarArea = async (it: { id: string; cantidad: number }, area: Area, usuarioId: string) => {
+    const filas = await db.select().from(avanceEstacion).where(and(eq(avanceEstacion.itemId, it.id), eq(avanceEstacion.area, area)));
+    const r = resumenDeArea(area, Object.fromEntries(filas.map((f) => [f.estacion, f.terminadas])), it.cantidad);
+    const datos = { terminadas: r.terminadas, estado: r.estado, actualizadoPor: usuarioId, actualizadoEn: new Date() };
+    const [fila] = await db.insert(avanceItem).values({ itemId: it.id, area, ...datos })
       .onConflictDoUpdate({ target: [avanceItem.itemId, avanceItem.area], set: datos }).returning();
+    return fila!;
+  };
+
+  const guardarEstaciones = async (itemId: string, area: Area, estaciones: readonly string[], terminadas: number, usuarioId: string) => {
+    for (const estacion of estaciones) {
+      const datos = { terminadas, actualizadoPor: usuarioId, actualizadoEn: new Date() };
+      await db.insert(avanceEstacion).values({ itemId, area, estacion, ...datos })
+        .onConflictDoUpdate({ target: [avanceEstacion.itemId, avanceEstacion.area, avanceEstacion.estacion], set: datos });
+    }
+  };
+
+  // Avance de un área del ítem. Con `terminadas` marca TODAS las estaciones del área en esa cantidad (atajo para «toda el área»);
+  // con `horasEstimadas` guarda las horas del área. El avance fino se anota por estación (ruta de abajo).
+  r.put("/:id/avance/:area", guardia("avance.registrar"), async (c) => {
+    const cambios = await leerCuerpo(c, Avance);
+    const { it, area } = await prepararAvance(c.req.param("id"), c.req.param("area"));
+    if (cambios.terminadas !== undefined && cambios.terminadas > it.cantidad) throw new ErrorDominio(`El ítem pide ${it.cantidad} unidades: no se pueden marcar ${cambios.terminadas} como terminadas`);
+    const usuarioId = c.get("usuario")!.id;
+    if (cambios.terminadas !== undefined) await guardarEstaciones(it.id, area, ESTACIONES[area], cambios.terminadas, usuarioId);
+    const fila = await sincronizarArea(it, area, usuarioId);
+    if (cambios.horasEstimadas !== undefined) {
+      await db.update(avanceItem).set({ horasEstimadas: cambios.horasEstimadas }).where(and(eq(avanceItem.itemId, it.id), eq(avanceItem.area, area)));
+      return c.json({ ...fila, horasEstimadas: cambios.horasEstimadas });
+    }
     return c.json(fila);
+  });
+
+  // Unidades terminadas de UNA estación del taller (corte, canteado, soldadura…): es lo que Planta anota a diario.
+  r.put("/:id/avance/:area/:estacion", guardia("avance.registrar"), async (c) => {
+    const { terminadas } = await leerCuerpo(c, z.object({ terminadas: z.number().int().min(0) }));
+    const { it, area } = await prepararAvance(c.req.param("id"), c.req.param("area"));
+    const estacion = c.req.param("estacion");
+    if (!esEstacionDe(area, estacion)) throw new ErrorDominio(`El área ${area} no tiene la estación ${estacion}. Estaciones: ${ESTACIONES[area].join(", ")}`);
+    if (terminadas > it.cantidad) throw new ErrorDominio(`El ítem pide ${it.cantidad} unidades: no se pueden marcar ${terminadas} como terminadas`);
+    const usuarioId = c.get("usuario")!.id;
+    await guardarEstaciones(it.id, area, [estacion], terminadas, usuarioId);
+    await sincronizarArea(it, area, usuarioId);
+    return c.json({ itemId: it.id, area, estacion, terminadas });
   });
 
   r.patch("/:id", guardia("item.cargar"), async (c) => {

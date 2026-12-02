@@ -34,7 +34,7 @@ test("al cambiar a metal se ven las piezas y accesorios de metal", async () => {
 
 test("solo aparecen los ítems aprobados, no los que están por revisar", async () => {
   await pantalla("planta");
-  await screen.findByText("Mesa CPU aula 1");
+  await screen.findAllByText("Mesa CPU aula 1");
   expect(screen.queryByText("Mesa CPU aula 2")).toBeNull();
 });
 
@@ -42,49 +42,75 @@ test("cada ítem muestra su foto referencial y enlaza a su ficha", async () => {
   await pantalla("planta", { fotoModelo: true });
   const foto = await screen.findByAltText("Foto de Mesa CPU 650");
   expect((foto as HTMLImageElement).src).toBe("https://almacen.falso/mesa.jpg");
-  expect(screen.getByRole("link", { name: "Mesa CPU aula 1" })).toBeTruthy();
+  expect(screen.getAllByRole("link", { name: "Mesa CPU aula 1" }).length).toBeGreaterThanOrEqual(1);
 });
 
 const AVANCE = async (proyectoId: string) =>
-  ((await (await fetch(`/api/proyectos/${proyectoId}/avance`)).json()) as { items: { areas: { area: string; estado: string; terminadas: number }[] }[] }).items.flatMap((i) => i.areas);
+  ((await (await fetch(`/api/proyectos/${proyectoId}/avance`)).json()) as { items: { areas: { area: string; estado: string; terminadas: number; estaciones: { estacion: string; terminadas: number }[] }[] }[] }).items.flatMap((i) => i.areas);
+const ITEM = "Mesa CPU aula 1";
 
-test("Planta suma unidades terminadas de a una y queda guardado", async () => {
-  const { proyectoId } = await pantalla("planta");
-  await screen.findByText("0 de 10 terminadas");
-  fireEvent.click(await screen.findByRole("button", { name: "Sumar una unidad terminada de Mesa CPU aula 1" }));
-  await screen.findByText("1 de 10 terminadas");
-  fireEvent.click(screen.getByRole("button", { name: "Sumar una unidad terminada de Mesa CPU aula 1" }));
-  await screen.findByText("2 de 10 terminadas");
-  expect(screen.getByText("En proceso")).toBeTruthy();
-  expect((await AVANCE(proyectoId)).find((x) => x.area === "melamina")).toMatchObject({ terminadas: 2, estado: "en_proceso" });
-  fireEvent.click(screen.getByRole("button", { name: "Quitar una unidad terminada de Mesa CPU aula 1" }));
-  await screen.findByText("1 de 10 terminadas");
-});
-
-test("«Todas» marca las 10 unidades y el área queda terminada", async () => {
-  const { proyectoId } = await pantalla("planta");
-  fireEvent.click(await screen.findByRole("button", { name: "Marcar todas terminadas de Mesa CPU aula 1" }));
-  await screen.findByText("10 de 10 terminadas");
-  expect(screen.getByText("Terminado")).toBeTruthy();
-  expect((await AVANCE(proyectoId)).find((x) => x.area === "melamina")).toMatchObject({ terminadas: 10, estado: "terminado" });
-});
-
-test("Planta escribe el número exacto, y uno mayor a la cantidad no se guarda", async () => {
+test("el tablero muestra una columna por estación de melamina, con lo terminado en cada una", async () => {
   await pantalla("planta");
-  fireEvent.change(await screen.findByLabelText("Unidades terminadas de Mesa CPU aula 1"), { target: { value: "7" } });
-  fireEvent.click(screen.getByRole("button", { name: "Guardar unidades de Mesa CPU aula 1" }));
+  const tablero = within(await screen.findByRole("region", { name: "Tablero de melamina" }));
+  for (const e of ["Corte", "Canteado", "Taladrado", "Armado"]) expect(tablero.getByRole("columnheader", { name: e })).toBeTruthy();
+  expect(tablero.getAllByText("0/10").length).toBe(4);
+});
+
+test("al pasar a metal el tablero muestra las estaciones de metal", async () => {
+  await pantalla("planta");
+  fireEvent.click(await screen.findByRole("tab", { name: "Metal" }));
+  const tablero = within(await screen.findByRole("region", { name: "Tablero de metal" }));
+  for (const e of ["Corte", "Soldadura", "Pintura", "Armado"]) expect(tablero.getByRole("columnheader", { name: e })).toBeTruthy();
+});
+
+test("Planta suma unidades en una estación, el tablero se actualiza y queda guardado", async () => {
+  const { proyectoId } = await pantalla("planta");
+  const tablero = within(await screen.findByRole("region", { name: "Tablero de melamina" }));
+  await waitFor(() => expect(tablero.getAllByText("0/10").length).toBe(4));
+  fireEvent.click(screen.getByRole("button", { name: `Sumar una unidad terminada de ${ITEM} · Corte` }));
+  fireEvent.click(await screen.findByRole("button", { name: `Sumar una unidad terminada de ${ITEM} · Corte` }));
+  await waitFor(() => expect(tablero.getByText("2/10")).toBeTruthy());
+  expect(tablero.getAllByText("0/10").length).toBe(3); // las otras estaciones no se mueven
+  const mel = (await AVANCE(proyectoId)).find((x) => x.area === "melamina")!;
+  expect(mel.estaciones.find((e) => e.estacion === "corte")!.terminadas).toBe(2);
+  expect(mel.estado).toBe("en_proceso");
+  fireEvent.click(screen.getByRole("button", { name: `Quitar una unidad terminada de ${ITEM} · Corte` }));
+  await waitFor(() => expect(tablero.getByText("1/10")).toBeTruthy());
+});
+
+test("«Todas» en una estación la marca completa sin tocar las demás", async () => {
+  const { proyectoId } = await pantalla("planta");
+  fireEvent.click(await screen.findByRole("button", { name: `Marcar todas terminadas de ${ITEM} · Canteado` }));
+  await waitFor(async () => expect((await AVANCE(proyectoId)).find((x) => x.area === "melamina")!.estaciones.find((e) => e.estacion === "canteado")!.terminadas).toBe(10));
+  const mel = (await AVANCE(proyectoId)).find((x) => x.area === "melamina")!;
+  expect(mel.estaciones.filter((e) => e.terminadas === 0).length).toBe(3);
+});
+
+test("«Marcar toda el área» da por hechas todas las estaciones y el área queda terminada", async () => {
+  const { proyectoId } = await pantalla("planta");
+  fireEvent.click(await screen.findByRole("button", { name: `Marcar toda el área de ${ITEM}` }));
+  const tablero = within(await screen.findByRole("region", { name: "Tablero de melamina" }));
+  await waitFor(() => expect(tablero.getAllByText("10/10").length).toBe(4));
+  expect((await AVANCE(proyectoId)).find((x) => x.area === "melamina")!.estado).toBe("terminado");
+});
+
+test("Planta escribe el número exacto de una estación; uno mayor a la cantidad no se guarda", async () => {
+  await pantalla("planta");
+  fireEvent.change(await screen.findByLabelText(`Unidades terminadas de ${ITEM} · Corte`), { target: { value: "7" } });
+  fireEvent.click(screen.getByRole("button", { name: `Guardar unidades de ${ITEM} · Corte` }));
   await screen.findByText("7 de 10 terminadas");
-  fireEvent.change(screen.getByLabelText("Unidades terminadas de Mesa CPU aula 1"), { target: { value: "50" } });
-  fireEvent.click(screen.getByRole("button", { name: "Guardar unidades de Mesa CPU aula 1" }));
+  fireEvent.change(screen.getByLabelText(`Unidades terminadas de ${ITEM} · Corte`), { target: { value: "50" } });
+  fireEvent.click(screen.getByRole("button", { name: `Guardar unidades de ${ITEM} · Corte` }));
   await new Promise((r) => setTimeout(r, 50));
   expect(screen.getByText("7 de 10 terminadas")).toBeTruthy(); // el campo tiene máximo 10: el navegador no deja enviar 50
 });
 
-test("Ventas ve las unidades terminadas pero no puede cambiarlas", async () => {
+test("Ventas ve el tablero y las unidades pero no puede cambiarlas", async () => {
   await pantalla("ventas");
-  await screen.findByText("0 de 10 terminadas");
+  const tablero = within(await screen.findByRole("region", { name: "Tablero de melamina" }));
+  await waitFor(() => expect(tablero.getAllByText("0/10").length).toBe(4));
   expect(screen.queryByRole("button", { name: /Sumar una unidad/ })).toBeNull();
-  expect(screen.getByText("Pendiente")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Marcar toda el área/ })).toBeNull();
 });
 
 test("sin ítems aprobados se explica en vez de quedar en blanco", async () => {
