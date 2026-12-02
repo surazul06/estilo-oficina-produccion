@@ -1,26 +1,33 @@
 import { test, expect } from "bun:test";
-import { areasDeItem, avanceProyecto, porcentajeItem, tiempoRestante } from "./avance";
+import { areasDeItem, avanceProyecto, estadoDeArea, porcentajeItem, tiempoRestante } from "./avance";
 
 const DIA = 24 * 60 * 60 * 1000;
 const AHORA = new Date("2026-12-01T12:00:00Z");
 
-test("un ítem con melamina y metal: ninguna área empezada es 0 %, una terminada es 50 %, ambas 100 %", () => {
-  expect(porcentajeItem(["melamina", "metal"], {})).toBe(0);
-  expect(porcentajeItem(["melamina", "metal"], { melamina: "terminado" })).toBe(50);
-  expect(porcentajeItem(["melamina", "metal"], { melamina: "terminado", metal: "terminado" })).toBe(100);
+test("el estado de un área sale de las unidades terminadas", () => {
+  expect(estadoDeArea(0, 10)).toBe("pendiente");
+  expect(estadoDeArea(3, 10)).toBe("en_proceso");
+  expect(estadoDeArea(10, 10)).toBe("terminado");
+  expect(estadoDeArea(12, 10)).toBe("terminado");
 });
 
-test("en proceso vale la mitad de un área", () => {
-  expect(porcentajeItem(["melamina"], { melamina: "en_proceso" })).toBe(50);
-  expect(porcentajeItem(["melamina", "metal"], { melamina: "en_proceso", metal: "terminado" })).toBe(75);
+test("el avance de un ítem es el promedio de sus áreas según las unidades terminadas", () => {
+  expect(porcentajeItem(["melamina", "metal"], {}, 20)).toBe(0);
+  expect(porcentajeItem(["melamina", "metal"], { melamina: 20 }, 20)).toBe(50);
+  expect(porcentajeItem(["melamina", "metal"], { melamina: 20, metal: 20 }, 20)).toBe(100);
+  expect(porcentajeItem(["melamina", "metal"], { melamina: 12, metal: 3 }, 20)).toBe(38); // (60 % + 15 %) / 2
+});
+
+test("terminar más unidades de las que hay no pasa de 100 %", () => {
+  expect(porcentajeItem(["melamina"], { melamina: 99 }, 10)).toBe(100);
 });
 
 test("un ítem sin áreas no tiene avance que medir (0 %), no divide entre cero", () => {
-  expect(porcentajeItem([], {})).toBe(0);
+  expect(porcentajeItem([], {}, 5)).toBe(0);
 });
 
 test("las piezas de terceros cuentan como un área más", () => {
-  expect(porcentajeItem(["metal", "tercero"], { metal: "terminado" })).toBe(50);
+  expect(porcentajeItem(["metal", "tercero"], { metal: 4 }, 4)).toBe(50);
 });
 
 test("las áreas del ítem salen de sus componentes, sin repetir y en orden fijo", () => {
@@ -55,9 +62,9 @@ test("las horas restantes suman solo lo que tiene dato y descuentan lo avanzado"
   const r = tiempoRestante({
     ahora: AHORA, fechaEntrega: new Date(AHORA.getTime() + 10 * DIA),
     areas: [
-      { estado: "pendiente", horasEstimadas: 8 },
-      { estado: "en_proceso", horasEstimadas: 10 },
-      { estado: "terminado", horasEstimadas: 6 },
+      { terminadas: 0, cantidad: 10, horasEstimadas: 8 },
+      { terminadas: 5, cantidad: 10, horasEstimadas: 10 },
+      { terminadas: 10, cantidad: 10, horasEstimadas: 6 },
     ],
   });
   expect(r.horasRestantes).toBe(13); // 8 + 10 × 0,5 + 0
@@ -68,7 +75,7 @@ test("las horas restantes suman solo lo que tiene dato y descuentan lo avanzado"
 test("lo que no tiene horas y no está terminado queda 'sin estimar', no se cuenta como 0 h", () => {
   const r = tiempoRestante({
     ahora: AHORA, fechaEntrega: null,
-    areas: [{ estado: "pendiente", horasEstimadas: null }, { estado: "terminado", horasEstimadas: null }, { estado: "pendiente", horasEstimadas: 4 }],
+    areas: [{ terminadas: 0, cantidad: 2, horasEstimadas: null }, { terminadas: 2, cantidad: 2, horasEstimadas: null }, { terminadas: 0, cantidad: 2, horasEstimadas: 4 }],
   });
   expect(r.horasRestantes).toBe(4);
   expect(r.areasSinEstimar).toBe(1);
@@ -76,7 +83,7 @@ test("lo que no tiene horas y no está terminado queda 'sin estimar', no se cuen
 });
 
 test("si no hay ninguna hora cargada, las horas restantes son null, no 0", () => {
-  expect(tiempoRestante({ ahora: AHORA, fechaEntrega: null, areas: [{ estado: "pendiente", horasEstimadas: null }] }).horasRestantes).toBeNull();
+  expect(tiempoRestante({ ahora: AHORA, fechaEntrega: null, areas: [{ terminadas: 0, cantidad: 1, horasEstimadas: null }] }).horasRestantes).toBeNull();
 });
 
 test("una fecha de entrega vencida da días negativos", () => {

@@ -62522,17 +62522,22 @@ class SQLiteTransaction extends BaseSQLiteDatabase {
 
 // src/domain/avance.ts
 var ESTADOS_AVANCE = ["pendiente", "en_proceso", "terminado"];
-var PESO = { pendiente: 0, en_proceso: 0.5, terminado: 1 };
 var ORDEN_AREAS = ["melamina", "metal", "tercero"];
 var DIA_MS = 24 * 60 * 60 * 1000;
 function areasDeItem(componentes) {
   const presentes = new Set(componentes.map((c) => c.origen));
   return ORDEN_AREAS.filter((a) => presentes.has(a));
 }
-function porcentajeItem(areas, estados) {
+function estadoDeArea(terminadas, cantidad) {
+  if (terminadas <= 0)
+    return "pendiente";
+  return terminadas >= cantidad ? "terminado" : "en_proceso";
+}
+var fraccion = (terminadas, cantidad) => cantidad <= 0 ? 0 : Math.min(terminadas, cantidad) / cantidad;
+function porcentajeItem(areas, terminadas, cantidad) {
   if (areas.length === 0)
     return 0;
-  const suma = areas.reduce((s, a) => s + PESO[estados[a] ?? "pendiente"], 0);
+  const suma = areas.reduce((s, a) => s + fraccion(terminadas[a] ?? 0, cantidad), 0);
   return Math.round(suma / areas.length * 100);
 }
 function avanceProyecto(items) {
@@ -62549,13 +62554,14 @@ function tiempoRestante(a) {
   let conDato = false;
   let sinEstimar = 0;
   for (const x of a.areas) {
+    const hecho = fraccion(x.terminadas, x.cantidad);
     if (x.horasEstimadas === null) {
-      if (x.estado !== "terminado")
+      if (hecho < 1)
         sinEstimar++;
       continue;
     }
     conDato = true;
-    horas += x.horasEstimadas * (1 - PESO[x.estado]);
+    horas += x.horasEstimadas * (1 - hecho);
   }
   return {
     horasRestantes: conDato ? Math.round(horas * 100) / 100 : null,
@@ -62770,12 +62776,14 @@ var avanceItem = sqliteTable("avance_item", {
   itemId: text("item_id").notNull().references(() => itemProyecto.id),
   area: text("area", { enum: AREAS }).notNull(),
   estado: text("estado", { enum: ESTADOS_AVANCE }).notNull().default("pendiente"),
+  terminadas: integer2("terminadas").notNull().default(0),
   horasEstimadas: real("horas_estimadas"),
   actualizadoPor: text("actualizado_por").references(() => usuario.id),
   actualizadoEn: fecha("actualizado_en").notNull().$defaultFn(() => new Date)
 }, (t) => [
   uniqueIndex("avance_item_area").on(t.itemId, t.area),
-  check("avance_horas_no_negativas", sql`${t.horasEstimadas} IS NULL OR ${t.horasEstimadas} >= 0`)
+  check("avance_horas_no_negativas", sql`${t.horasEstimadas} IS NULL OR ${t.horasEstimadas} >= 0`),
+  check("avance_terminadas_no_negativas", sql`${t.terminadas} >= 0`)
 ]);
 
 // node_modules/is-node-process/lib/index.mjs
@@ -64939,11 +64947,27 @@ function verificarOptimizado(a) {
   const aviso = a.planchas < minimoTeorico ? "por_debajo_del_minimo" : utilizacion > (a.umbralUtilizacion ?? 0.95) ? "muy_ajustado" : "ninguno";
   return { minimoTeorico, utilizacion, aviso };
 }
-function necesidadesPorItem(items, lineas) {
+function necesidadesPorItem(items, lineas, materiales = []) {
+  const porMaterial = new Map(materiales.map((m) => [m.id, m]));
   const porClave = new Map(lineas.map((l) => [clave(l.materialId, l.color), l]));
   const salida = {};
   for (const item of items.filter(entra)) {
     const vistos = new Set;
+    const estimados = new Map;
+    for (const c of item.componentes) {
+      if (c.origen === "tercero" || c.materialId === null)
+        continue;
+      const k = clave(c.materialId, colorDe(item, c));
+      const m = porMaterial.get(c.materialId);
+      if (c.consumoPorUnidad === null || !m) {
+        estimados.set(k, null);
+        continue;
+      }
+      const previo = estimados.get(k);
+      if (previo === null)
+        continue;
+      estimados.set(k, (previo ?? 0) + item.cantidad * c.consumoPorUnidad / m.factorConversion * (1 + m.merma));
+    }
     salida[item.itemId] = [];
     for (const c of item.componentes) {
       if (c.origen === "tercero" || c.materialId === null)
@@ -64954,7 +64978,7 @@ function necesidadesPorItem(items, lineas) {
         continue;
       vistos.add(k);
       const l = porClave.get(k);
-      const base = { materialId: c.materialId, color: l?.color ?? color };
+      const base = { materialId: c.materialId, color: l?.color ?? color, estimado: estimados.get(k) ?? null };
       if (!l)
         salida[item.itemId].push({ ...base, estado: "sin_calculo", faltante: null, stock: null, stockDesactualizado: false });
       else if (l.stock === null)
@@ -64964,6 +64988,37 @@ function necesidadesPorItem(items, lineas) {
     }
   }
   return salida;
+}
+
+// src/domain/tipo-mueble.ts
+var PALABRAS = [
+  ["escritorio", /\bescritorio/],
+  ["librero", /\blibrero/],
+  ["anaquel", /\banaquel/],
+  ["estante", /\bestante/],
+  ["armario", /\barmario|\bgabinete/],
+  ["casillero", /\bcasillero|\blocker/],
+  ["taburete", /\btaburete/],
+  ["banca", /\bbanca/],
+  ["silla", /\bsilla/],
+  ["mesa", /\bmesa/]
+];
+function tipoDeMueble(descripcion) {
+  const t = normalizarTexto(descripcion);
+  return PALABRAS.find(([, re]) => re.test(t))?.[0] ?? "otro";
+}
+function avisoDeAreas(descripcion, areasDelModelo) {
+  if (areasDelModelo.length === 0)
+    return null;
+  const t = normalizarTexto(descripcion);
+  const faltan = [];
+  if (/melamin/.test(t) && !areasDelModelo.includes("melamina"))
+    faltan.push("melamina");
+  if (/\bmetal/.test(t) && !areasDelModelo.includes("metal"))
+    faltan.push("metal");
+  if (faltan.length === 0)
+    return null;
+  return `La descripción menciona ${faltan.join(" y ")}, pero el modelo asignado no tiene piezas de ${faltan.length === 1 ? "ese material" : "esos materiales"}. Revisa que sea el modelo correcto.`;
 }
 
 // src/api/calculo.ts
@@ -65102,15 +65157,21 @@ async function calcularAvance(db, almacen, config, proyectoId) {
   const versionIds = [...new Set(calculo.items.map((i) => i.versionCongeladaId ?? i.versionModeloId).filter((v) => !!v))];
   const versiones = versionIds.length ? await db.select({ id: versionModelo.id, modeloId: versionModelo.modeloId }).from(versionModelo).where(inArray(versionModelo.id, versionIds)) : [];
   const modelos = versiones.length ? await db.select().from(modelo).where(inArray(modelo.id, [...new Set(versiones.map((v) => v.modeloId))])) : [];
+  const [piezasModelo, accesoriosModelo] = versionIds.length ? await Promise.all([
+    db.select({ version: pieza.versionModeloId, origen: pieza.area }).from(pieza).where(inArray(pieza.versionModeloId, versionIds)),
+    db.select({ version: accesorioModelo.versionModeloId, origen: accesorioModelo.area }).from(accesorioModelo).where(inArray(accesorioModelo.versionModeloId, versionIds))
+  ]) : [[], []];
   const urls = await urlsDeArchivos(db, almacen, [...modelos.map((m) => m.imagenArchivoId), ...calculo.materiales.map((m) => m.imagenArchivoId)]);
-  const necesidades = necesidadesPorItem(calculo.itemsCalculo.filter((i) => visibleParaPlanta(i.estado, config)), requerimiento.lineas);
+  const necesidades = necesidadesPorItem(calculo.itemsCalculo.filter((i) => visibleParaPlanta(i.estado, config)), requerimiento.lineas, calculo.materiales.map((m) => ({ id: m.id, nombre: m.nombre, factorConversion: m.factorConversion, merma: m.merma })));
   const material = new Map(calculo.materiales.map((m) => [m.id, m]));
   const items = calculo.items.map((it) => {
     const visible = visibleParaPlanta(it.estado, config);
     const componentes = calculo.itemsCalculo.find((x) => x.itemId === it.id).componentes;
     const areas = visible ? areasDeItem(componentes) : [];
     const registros = filas.filter((f) => f.itemId === it.id);
-    const estados = Object.fromEntries(registros.map((f) => [f.area, f.estado]));
+    const terminadas = Object.fromEntries(registros.map((f) => [f.area, f.terminadas]));
+    const versionDelItem = it.versionCongeladaId ?? it.versionModeloId;
+    const areasModelo = areasDeItem([...piezasModelo, ...accesoriosModelo].filter((x) => x.version === versionDelItem));
     const mod = modelos.find((m) => m.id === versiones.find((v) => v.id === (it.versionCongeladaId ?? it.versionModeloId))?.modeloId);
     return {
       itemId: it.id,
@@ -65118,8 +65179,11 @@ async function calcularAvance(db, almacen, config, proyectoId) {
       cantidad: it.cantidad,
       estado: it.estado,
       aprobado: visible,
-      porcentaje: porcentajeItem(areas, estados),
-      areas: areas.map((a) => ({ area: a, estado: estados[a] ?? "pendiente", horasEstimadas: registros.find((f) => f.area === a)?.horasEstimadas ?? null })),
+      porcentaje: porcentajeItem(areas, terminadas, it.cantidad),
+      areas: areas.map((a) => ({ area: a, terminadas: Math.min(terminadas[a] ?? 0, it.cantidad), cantidad: it.cantidad, estado: estadoDeArea(terminadas[a] ?? 0, it.cantidad), horasEstimadas: registros.find((f) => f.area === a)?.horasEstimadas ?? null })),
+      tipo: (mod ? tipoDeMueble(mod.categoria) : "otro") !== "otro" ? tipoDeMueble(mod.categoria) : tipoDeMueble(it.descripcion),
+      areasModelo,
+      aviso: avisoDeAreas(it.descripcion, areasModelo),
       modeloNombre: mod?.nombre ?? null,
       imagenUrl: mod?.imagenArchivoId ? urls.get(mod.imagenArchivoId) ?? null : null,
       necesidades: (necesidades[it.id] ?? []).map((n) => {
@@ -65132,7 +65196,7 @@ async function calcularAvance(db, almacen, config, proyectoId) {
     general: avanceProyecto(items.map((i) => ({ aprobado: i.aprobado, cantidad: i.cantidad, porcentaje: i.porcentaje }))),
     tiempo: {
       fechaEntrega: calculo.proyecto.fechaDespacho,
-      ...tiempoRestante({ areas: items.flatMap((i) => i.areas), fechaEntrega: calculo.proyecto.fechaDespacho, ahora })
+      ...tiempoRestante({ areas: items.flatMap((i) => i.areas.map((x) => ({ terminadas: x.terminadas, cantidad: x.cantidad, horasEstimadas: x.horasEstimadas }))), fechaEntrega: calculo.proyecto.fechaDespacho, ahora })
     },
     items
   };
@@ -65245,9 +65309,9 @@ var Transicion = object({
   puntosMarcados: array(string2()).default([])
 });
 var Avance = object({
-  estado: _enum(ESTADOS_AVANCE).optional(),
+  terminadas: number2().int().min(0).optional(),
   horasEstimadas: number2().min(0).nullable().optional()
-}).refine((a) => a.estado !== undefined || a.horasEstimadas !== undefined, "Indica el estado o las horas estimadas");
+}).refine((a) => a.terminadas !== undefined || a.horasEstimadas !== undefined, "Indica las unidades terminadas o las horas estimadas");
 function rutasItems({ db, config }) {
   const r = new Hono2;
   const cargar = async (id) => {
@@ -65271,8 +65335,12 @@ function rutasItems({ db, config }) {
     if (!areasDeItem([...piezas, ...accesorios]).includes(area.data))
       throw new ErrorDominio(`Este ítem no tiene piezas de ${area.data}`);
     const [previo] = await db.select().from(avanceItem).where(and(eq(avanceItem.itemId, it.id), eq(avanceItem.area, area.data)));
+    const terminadas = cambios.terminadas ?? previo?.terminadas ?? 0;
+    if (terminadas > it.cantidad)
+      throw new ErrorDominio(`El ítem pide ${it.cantidad} unidades: no se pueden marcar ${terminadas} como terminadas`);
     const datos = {
-      estado: cambios.estado ?? previo?.estado ?? "pendiente",
+      terminadas,
+      estado: estadoDeArea(terminadas, it.cantidad),
       horasEstimadas: cambios.horasEstimadas === undefined ? previo?.horasEstimadas ?? null : cambios.horasEstimadas,
       actualizadoPor: c.get("usuario").id,
       actualizadoEn: new Date

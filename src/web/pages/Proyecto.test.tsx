@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
-import { fireEvent, waitFor } from "@testing-library/react";
-import { avanceItem } from "../../db/schema";
+import { fireEvent, waitFor, within } from "@testing-library/react";
+import { avanceItem, itemProyecto, modelo, pieza, versionModelo } from "../../db/schema";
 import { proyectoConItems } from "../fixturas";
 import { entornoWeb, montar, screen, usarDom } from "../prueba";
 
@@ -27,7 +27,7 @@ test("la tarjeta de aprobados dice cuántos ítems están aprobados de cuántos"
 test("el avance general y el de cada ítem salen de lo que marcó Planta", async () => {
   const { deps } = await entornoWeb("coordinacion");
   const { proyectoId, aprobado } = await proyectoConItems(deps);
-  await deps.db.insert(avanceItem).values({ itemId: aprobado, area: "melamina", estado: "terminado" });
+  await deps.db.insert(avanceItem).values({ itemId: aprobado, area: "melamina", estado: "terminado", terminadas: 10 });
   montar(`/proyectos/${proyectoId}`);
   await screen.findByText("Avance de fabricación");
   await waitFor(() => expect(screen.getAllByText("50 %").length).toBeGreaterThanOrEqual(2)); // tarjeta general + fila del ítem
@@ -138,4 +138,26 @@ test("la tarjeta de materiales dice cuántos faltan y cuántos no tienen dato de
   montar(`/proyectos/${proyectoId}`);
   await screen.findByText("Materiales con faltante");
   expect(await screen.findByText("Sin dato de stock en 3 materiales")).toBeTruthy();
+});
+
+test("la tabla muestra el tipo de mueble y las áreas del modelo, y arriba el resumen por tipo", async () => {
+  const { deps } = await entornoWeb("coordinacion");
+  const { proyectoId } = await proyectoConItems(deps);
+  montar(`/proyectos/${proyectoId}`);
+  const fila = (await screen.findByRole("link", { name: "Mesa CPU aula 1" })).closest("tr")!;
+  await waitFor(() => expect(within(fila).getByText("Metal")).toBeTruthy());
+  expect(within(fila).getByText("Melamina")).toBeTruthy();
+  expect(within(fila).getByText("Mesa")).toBeTruthy();
+  expect(screen.getByText("15 mesas")).toBeTruthy(); // 10 aprobadas + 5 por revisar: son las unidades pedidas
+});
+
+test("avisa en la fila cuando la descripción dice metal y el modelo solo tiene melamina", async () => {
+  const { deps } = await entornoWeb("coordinacion");
+  const { proyectoId } = await proyectoConItems(deps);
+  const [m] = await deps.db.insert(modelo).values({ codigo: "TAB-1", nombre: "Tabla", categoria: "mesa" }).returning();
+  const [v] = await deps.db.insert(versionModelo).values({ modeloId: m!.id, numero: 1, estado: "validada" }).returning();
+  await deps.db.insert(pieza).values({ versionModeloId: v!.id, nombre: "Tabla", area: "melamina", cantidadPorUnidad: 1 });
+  await deps.db.insert(itemProyecto).values({ proyectoId, descripcion: "ANAQUEL METALICO CON DIVISIONES", cantidad: 6, versionModeloId: v!.id });
+  montar(`/proyectos/${proyectoId}`);
+  await screen.findByText(/La descripción menciona metal/);
 });

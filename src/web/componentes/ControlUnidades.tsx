@@ -1,0 +1,34 @@
+import { ETIQUETA_ESTADO_AVANCE, TONO_AVANCE } from "../formato";
+import { Boton, Campo, rellenoDe } from "../ui";
+
+type Estado = keyof typeof ETIQUETA_ESTADO_AVANCE;
+
+/** Estado de un área con sus unidades terminadas («12 de 20»). Planta suma de a una, marca todas o escribe el número. */
+export function ControlUnidades({ terminadas, cantidad, estado, nombre, puedeCambiar, alCambiar }: {
+  terminadas: number; cantidad: number; estado: Estado; nombre: string; puedeCambiar: boolean; alCambiar: (terminadas: number) => void;
+}) {
+  const fijar = (n: number) => alCambiar(Math.max(0, Math.min(cantidad, Math.round(n))));
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className={`rounded-md px-3 py-1 text-sm font-semibold ${rellenoDe(TONO_AVANCE[estado])}`}>{ETIQUETA_ESTADO_AVANCE[estado]}</span>
+        <span className="text-base font-semibold text-gray-900">{`${terminadas} de ${cantidad} terminadas`}</span>
+      </div>
+      {puedeCambiar && (
+        <div className="flex flex-wrap items-end gap-2">
+          <Boton variante="suave" className="py-3 text-base" aria-label={`Quitar una unidad terminada de ${nombre}`} disabled={terminadas <= 0} onClick={() => fijar(terminadas - 1)}>−1</Boton>
+          <Boton className="py-3 text-base" aria-label={`Sumar una unidad terminada de ${nombre}`} disabled={terminadas >= cantidad} onClick={() => fijar(terminadas + 1)}>+1</Boton>
+          <Boton variante="exito" className="py-3 text-base" aria-label={`Marcar todas terminadas de ${nombre}`} disabled={terminadas >= cantidad} onClick={() => fijar(cantidad)}>Todas</Boton>
+          <form key={terminadas} className="flex items-end gap-2" onSubmit={(e) => {
+            e.preventDefault();
+            const v = (e.currentTarget.elements.namedItem("unidades") as HTMLInputElement).value.trim();
+            if (v !== "" && Number.isFinite(Number(v))) fijar(Number(v));
+          }}>
+            <Campo etiqueta="Unidades terminadas" id={`unidades-${nombre}`} name="unidades" type="number" min={0} max={cantidad} step={1} defaultValue={terminadas} className="w-24" aria-label={`Unidades terminadas de ${nombre}`} />
+            <Boton type="submit" variante="suave" className="py-3 text-base" aria-label={`Guardar unidades de ${nombre}`}>Guardar</Boton>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

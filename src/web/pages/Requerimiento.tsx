@@ -2,10 +2,12 @@ import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
+import { nombreDeTipo } from "../../domain/tipo-mueble";
 import { SubirArchivo } from "../componentes/SubirArchivo";
 import { useSesion } from "../sesion";
 import { Boton, Campo, Celda, Etiqueta, Fila, Mensaje, Selector, Tabla, Tarjeta, Ubicacion, type Tono } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
+import type { AvanceProyecto } from "./Proyecto";
 import type { ProyectoFila } from "./Proyectos";
 
 interface Linea {
@@ -40,6 +42,7 @@ export function Requerimiento() {
   const proyecto = useCarga<ProyectoFila & { items: ItemMin[] }>(`/api/proyectos/${id}`);
   const req = useCarga<Requerimiento>(`/api/proyectos/${id}/requerimiento`);
   const resumen = useCarga<Resumen>(`/api/proyectos/${id}/resumen`);
+  const avance = useCarga<AvanceProyecto>(`/api/proyectos/${id}/avance`);
   const materiales = useCarga<MaterialDato[]>("/api/materiales");
   const [formulario, setFormulario] = useState<{ materialId: string; color: string } | null>(null);
   const [archivoId, setArchivoId] = useState<string | null>(null);
@@ -63,7 +66,7 @@ export function Requerimiento() {
         body: JSON.stringify({ materialId: leer("material"), color: leer("color") === "" ? null : leer("color"), cantidad, archivoId: archivoId ?? undefined }),
       });
       setFormulario(null); setArchivoId(null);
-      req.recargar(); resumen.recargar();
+      req.recargar(); resumen.recargar(); avance.recargar();
     } catch (err) {
       setError(mensajeDe(err));
     }
@@ -72,6 +75,7 @@ export function Requerimiento() {
   if (req.error) return <div className="flex flex-col gap-3"><Mensaje>{req.error}</Mensaje><Link className="underline" to={`/proyectos/${id}`}>← Proyecto</Link></div>;
   const lineas = req.datos?.lineas ?? [];
   const terceros = req.datos?.pedidosTerceros ?? [];
+  const porMueble = (avance.datos?.items ?? []).filter((i) => i.aprobado && i.necesidades.length > 0);
 
   return (
     <div className="flex flex-col gap-4">
@@ -93,6 +97,33 @@ export function Requerimiento() {
       {req.cargando && !req.datos && <p className="text-gray-600">Cargando…</p>}
       {req.datos && lineas.length === 0 && terceros.length === 0 && <p className="text-gray-600">Todavía no hay ítems aprobados: el requerimiento se calcula con los ítems aprobados.</p>}
 
+      {porMueble.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">Por mueble</h2>
+            <p className="text-sm text-gray-600">Cuánto necesita cada ítem aprobado (estimado, antes de optimizar). La suma de todos es el total del proyecto de abajo.</p>
+          </div>
+          {porMueble.map((i) => (
+            <Tarjeta key={i.itemId}>
+              <h3 className="font-semibold text-gray-900">{i.descripcion}</h3>
+              <p className="mb-2 text-sm text-gray-600">{`${i.cantidad} ${nombreDeTipo(i.tipo, i.cantidad)}`}</p>
+              <ul className="flex flex-col divide-y divide-gray-100 text-sm">
+                {i.necesidades.map((n) => (
+                  <li key={`${n.materialId}-${n.color}`} className="flex items-center justify-between gap-3 py-1.5">
+                    <span className="flex items-center gap-2">
+                      {n.imagenUrl && <img src={n.imagenUrl} alt={`Imagen de ${n.materialNombre}`} className="h-8 w-8 rounded-md border border-gray-200 object-cover" />}
+                      <span>{`${n.materialNombre}${n.color ? ` · ${n.color}` : ""}`}</span>
+                    </span>
+                    <span className="font-medium">{n.estimado === null ? "Sin estimar" : `${numero(n.estimado)} ${material(n.materialId)?.unidadCompra ?? ""}`.trim()}</span>
+                  </li>
+                ))}
+              </ul>
+            </Tarjeta>
+          ))}
+        </section>
+      )}
+
+      {lineas.length > 0 && <h2 className="text-lg font-semibold">Total del proyecto</h2>}
       {lineas.length > 0 && (
         <Tabla columnas={["Material", "Necesidad", "Origen", "Stock", "Faltante", "Avisos", ""]}>
           {lineas.map((l) => {

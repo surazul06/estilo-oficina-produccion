@@ -3,10 +3,11 @@ import { Link, useParams } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { CLAVES_COLOR } from "../../domain/tipos";
 import { api } from "../api";
+import { nombreDeTipo, resumenPorTipo, textoResumenPorTipo, type TipoMueble } from "../../domain/tipo-mueble";
 import { SubirArchivo } from "../componentes/SubirArchivo";
-import { aInputFecha, ETIQUETA_ESTADO_ITEM, ETIQUETA_NORMA, fechaCorta, produccionDe, textoDias, TONO_ESTADO_ITEM, tonoEntrega } from "../formato";
+import { aInputFecha, ETIQUETA_AREA, ETIQUETA_ESTADO_ITEM, ETIQUETA_NORMA, fechaCorta, produccionDe, textoDias, TONO_ESTADO_ITEM, tonoEntrega } from "../formato";
 import { useSesion } from "../sesion";
-import { Boton, Campo, Celda, Dato, EstadoGrande, Fila, Mensaje, Selector, Tabla, Tarjeta, Ubicacion, type Tono } from "../ui";
+import { Boton, Campo, Celda, Dato, EstadoGrande, Etiqueta, Fila, Mensaje, Selector, Tabla, Tarjeta, Ubicacion, type Tono } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
 import type { ProyectoFila } from "./Proyectos";
 
@@ -14,11 +15,12 @@ interface ItemFila { id: string; descripcion: string; cantidad: number; estado: 
 interface ProyectoDetalle extends ProyectoFila { items: ItemFila[] }
 export interface Necesidad {
   materialId: string; materialNombre: string; tipo: string | null; color: string | null; imagenUrl: string | null;
-  estado: "hay" | "falta" | "sin_dato_stock" | "sin_calculo"; faltante: number | null; stock: number | null; stockDesactualizado: boolean;
+  estado: "hay" | "falta" | "sin_dato_stock" | "sin_calculo"; estimado: number | null; faltante: number | null; stock: number | null; stockDesactualizado: boolean;
 }
 export interface AvanceItemDato {
-  itemId: string; aprobado: boolean; porcentaje: number; modeloNombre: string | null; imagenUrl: string | null;
-  areas: { area: "melamina" | "metal" | "tercero"; estado: "pendiente" | "en_proceso" | "terminado"; horasEstimadas: number | null }[];
+  itemId: string; descripcion: string; cantidad: number; aprobado: boolean; porcentaje: number; modeloNombre: string | null; imagenUrl: string | null;
+  areas: { area: "melamina" | "metal" | "tercero"; estado: "pendiente" | "en_proceso" | "terminado"; terminadas: number; cantidad: number; horasEstimadas: number | null }[];
+  tipo: TipoMueble; areasModelo: ("melamina" | "metal" | "tercero")[]; aviso: string | null;
   necesidades: Necesidad[];
 }
 export interface AvanceProyecto {
@@ -32,6 +34,7 @@ const COLORES: Record<(typeof CLAVES_COLOR)[number], string> = {
   melamina: "Color de la melamina", canto: "Color del canto", metal: "Color del metal", regaton: "Color de regatones", asiento: "Color del asiento", respaldo: "Color del respaldo",
 };
 const APROBADOS = ["aprobado_tecnico", "liberado"];
+const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 export function Barra({ valor }: { valor: number }) {
   return (
@@ -174,6 +177,10 @@ export function Proyecto() {
           detalle={a && a.tiempo.areasSinEstimar > 0 ? `Solo lo estimado · ${a.tiempo.areasSinEstimar} área${a.tiempo.areasSinEstimar === 1 ? "" : "s"} sin estimar` : undefined} />
       </div>
 
+      {a && a.items.length > 0 && (
+        <p className="text-sm text-gray-700"><span className="font-semibold">Por tipo de mueble:</span> {textoResumenPorTipo(resumenPorTipo(a.items.map((i) => ({ tipo: i.tipo, cantidad: i.cantidad }))))}</p>
+      )}
+
       {puedeFecha && (
         <Tarjeta>
           <form onSubmit={guardarFecha} className="flex flex-wrap items-end gap-3">
@@ -232,7 +239,7 @@ export function Proyecto() {
       {p.items.length === 0
         ? <p className="text-gray-600">Este proyecto todavía no tiene ítems.</p>
         : (
-          <Tabla columnas={["Foto", "Ítem", "Cantidad", "Estado", "Avance", "Producción", "Materiales y accesorios"]}>
+          <Tabla columnas={["Foto", "Ítem", "Cantidad", "Tipo y áreas", "Estado", "Avance", "Producción", "Materiales y accesorios"]}>
             {p.items.map((i) => {
               const d = avanceDe.get(i.id);
               const prod = produccionDe(d?.aprobado ? d.porcentaje : null);
@@ -244,8 +251,23 @@ export function Proyecto() {
                       ? <img src={d.imagenUrl} alt={`Foto de ${d.modeloNombre ?? i.descripcion}`} className="h-12 w-12 rounded-md border border-gray-200 object-cover" />
                       : <span className="grid h-12 w-12 place-items-center rounded-md border border-dashed border-gray-300 text-[10px] text-gray-500">Sin foto</span>}
                   </Celda>
-                  <Celda etiqueta="Ítem"><Link className="font-semibold text-blue-700 hover:underline" to={`/proyectos/${p.id}/items/${i.id}`}>{i.descripcion}</Link></Celda>
+                  <Celda etiqueta="Ítem">
+                    <Link className="font-semibold text-blue-700 hover:underline" to={`/proyectos/${p.id}/items/${i.id}`}>{i.descripcion}</Link>
+                    {d?.aviso && <p className="mt-1 text-xs font-medium text-amber-800">{`⚠ ${d.aviso}`}</p>}
+                  </Celda>
                   <Celda etiqueta="Cantidad">{i.cantidad}</Celda>
+                  <Celda etiqueta="Tipo y áreas">
+                    {d ? (
+                      <span className="flex flex-col gap-1">
+                        <span className="font-medium">{mayuscula(nombreDeTipo(d.tipo, 1))}</span>
+                        <span className="flex flex-wrap gap-1">
+                          {d.areasModelo.length === 0
+                            ? <Etiqueta tono="neutro">Sin modelo</Etiqueta>
+                            : d.areasModelo.map((ar) => <Etiqueta key={ar} tono={ar === "melamina" ? "info" : ar === "metal" ? "neutro" : "aviso"}>{ETIQUETA_AREA[ar]}</Etiqueta>)}
+                        </span>
+                      </span>
+                    ) : "…"}
+                  </Celda>
                   <Celda etiqueta="Estado" tono={TONO_ESTADO_ITEM[i.estado]}>{ETIQUETA_ESTADO_ITEM[i.estado]}</Celda>
                   <Celda etiqueta="Avance">{d?.aprobado ? <Barra valor={d.porcentaje} /> : "—"}</Celda>
                   <Celda etiqueta="Producción" tono={prod.tono}>{prod.texto}</Celda>

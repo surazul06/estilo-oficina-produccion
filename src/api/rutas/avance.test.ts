@@ -14,7 +14,8 @@ interface Avance {
   tiempo: { fechaEntrega: string | null; diasRestantes: number | null; horasRestantes: number | null; areasSinEstimar: number };
   items: {
     itemId: string; descripcion: string; cantidad: number; aprobado: boolean; porcentaje: number; modeloNombre: string | null; imagenUrl: string | null;
-    areas: { area: string; estado: string; horasEstimadas: number | null }[];
+    areas: { area: string; estado: string; terminadas: number; cantidad: number; horasEstimadas: number | null }[];
+    tipo: string; areasModelo: string[]; aviso: string | null;
     necesidades: { materialId: string; materialNombre: string; estado: string; imagenUrl: string | null; color: string | null }[];
   }[];
 }
@@ -57,7 +58,7 @@ const avanceDe = (app: App, id: string) => leer<Avance>(app, `/api/proyectos/${i
 test("Planta marca un área terminada y el ítem avanza (una de dos áreas = 50 %)", async () => {
   const { app, proyectoId, mesa, nuevoItem } = await entorno();
   const item = await nuevoItem(mesa, 10);
-  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { estado: "terminado" }, "PUT")).status).toBe(200);
+  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { terminadas: 10 }, "PUT")).status).toBe(200);
   const a = await avanceDe(app, proyectoId);
   expect(a.items[0]!.porcentaje).toBe(50);
   expect(a.items[0]!.areas.map((x) => [x.area, x.estado])).toEqual([["melamina", "terminado"], ["metal", "pendiente"]]);
@@ -67,36 +68,65 @@ test("Planta marca un área terminada y el ítem avanza (una de dos áreas = 50 
 test("Coordinación también puede marcar avance; Ventas no (403)", async () => {
   const { app, mesa, nuevoItem } = await entorno();
   const item = await nuevoItem(mesa, 1);
-  expect((await llamar(app, `/api/items/${item}/avance/metal`, "coordinacion", { estado: "en_proceso" }, "PUT")).status).toBe(200);
-  expect((await llamar(app, `/api/items/${item}/avance/metal`, "ventas", { estado: "terminado" }, "PUT")).status).toBe(403);
+  expect((await llamar(app, `/api/items/${item}/avance/metal`, "coordinacion", { terminadas: 0 }, "PUT")).status).toBe(200);
+  expect((await llamar(app, `/api/items/${item}/avance/metal`, "ventas", { terminadas: 1 }, "PUT")).status).toBe(403);
 });
 
 test("no se registra avance de un ítem que no está aprobado (409)", async () => {
   const { app, mesa, nuevoItem } = await entorno();
   const item = await nuevoItem(mesa, 1, false);
-  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { estado: "terminado" }, "PUT")).status).toBe(409);
+  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { terminadas: 1 }, "PUT")).status).toBe(409);
 });
 
 test("con la liberación activa solo se registra avance de ítems liberados", async () => {
   const { app, mesa, nuevoItem } = await entorno({ liberacionActiva: true });
   const item = await nuevoItem(mesa, 1);
-  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { estado: "terminado" }, "PUT")).status).toBe(409);
+  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { terminadas: 1 }, "PUT")).status).toBe(409);
   await llamar(app, `/api/items/${item}/transicion`, "coordinacion", { hacia: "liberado" });
-  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { estado: "terminado" }, "PUT")).status).toBe(200);
+  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { terminadas: 1 }, "PUT")).status).toBe(200);
 });
 
 test("un área inexistente o que el ítem no tiene se rechaza (400)", async () => {
   const { app, tabla, nuevoItem } = await entorno();
   const item = await nuevoItem(tabla, 1); // solo melamina
-  expect((await llamar(app, `/api/items/${item}/avance/pintura`, "planta", { estado: "terminado" }, "PUT")).status).toBe(400);
-  expect((await llamar(app, `/api/items/${item}/avance/metal`, "planta", { estado: "terminado" }, "PUT")).status).toBe(400);
+  expect((await llamar(app, `/api/items/${item}/avance/pintura`, "planta", { terminadas: 1 }, "PUT")).status).toBe(400);
+  expect((await llamar(app, `/api/items/${item}/avance/metal`, "planta", { terminadas: 1 }, "PUT")).status).toBe(400);
 });
 
-test("un estado inválido se rechaza (400)", async () => {
+test("unidades terminadas inválidas se rechazan (400): de más, negativas, con decimales o sin datos", async () => {
   const { app, mesa, nuevoItem } = await entorno();
-  const item = await nuevoItem(mesa, 1);
-  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { estado: "casi" }, "PUT")).status).toBe(400);
-  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", {}, "PUT")).status).toBe(400);
+  const item = await nuevoItem(mesa, 3);
+  for (const cuerpo of [{ terminadas: 4 }, { terminadas: -1 }, { terminadas: 1.5 }, { terminadas: "casi" }, {}]) {
+    expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", cuerpo, "PUT")).status).toBe(400);
+  }
+});
+
+test("el avance se mide por unidades: 12 de 20 en melamina y nada en metal es 30 %", async () => {
+  const { app, proyectoId, mesa, nuevoItem } = await entorno();
+  const item = await nuevoItem(mesa, 20);
+  await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { terminadas: 12 }, "PUT");
+  const a = await avanceDe(app, proyectoId);
+  expect(a.items[0]!.porcentaje).toBe(30);
+  expect(a.items[0]!.areas.map((x) => [x.area, x.estado, x.terminadas, x.cantidad])).toEqual([["melamina", "en_proceso", 12, 20], ["metal", "pendiente", 0, 20]]);
+  await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { horasEstimadas: 5 }, "PUT"); // cambiar horas no borra las unidades
+  expect((await avanceDe(app, proyectoId)).items[0]!.areas[0]!.terminadas).toBe(12);
+});
+
+test("cada ítem trae su tipo de mueble y las áreas de su modelo (aunque aún no esté aprobado)", async () => {
+  const { app, proyectoId, mesa, tabla, nuevoItem } = await entorno();
+  await nuevoItem(mesa, 2, false);
+  await nuevoItem(tabla, 1, false);
+  const items = (await avanceDe(app, proyectoId)).items;
+  expect(items.find((i) => i.areasModelo.includes("metal"))).toMatchObject({ tipo: "mesa", areasModelo: ["melamina", "metal"], aviso: null });
+  expect(items.find((i) => !i.areasModelo.includes("metal"))).toMatchObject({ tipo: "mesa", areasModelo: ["melamina"] });
+});
+
+test("avisa cuando la descripción de la OP habla de metal y el modelo solo tiene melamina", async () => {
+  const { app, proyectoId, tabla } = await entorno();
+  await llamar(app, `/api/proyectos/${proyectoId}/items`, "ventas", { descripcion: "ANAQUEL METALICO CON DIVISIONES 80X50X1.80", cantidad: 6, versionModeloId: tabla.v });
+  const [item] = (await avanceDe(app, proyectoId)).items;
+  expect(item).toMatchObject({ tipo: "mesa", areasModelo: ["melamina"] });
+  expect(item!.aviso).toMatch(/metal/i);
 });
 
 test("el avance general se pondera por cantidad y avisa los ítems sin aprobar", async () => {
@@ -104,7 +134,7 @@ test("el avance general se pondera por cantidad y avisa los ítems sin aprobar",
   const grande = await nuevoItem(mesa, 9);
   const chico = await nuevoItem(tabla, 1);
   await nuevoItem(mesa, 5, false);
-  await llamar(app, `/api/items/${chico}/avance/melamina`, "planta", { estado: "terminado" }, "PUT");
+  await llamar(app, `/api/items/${chico}/avance/melamina`, "planta", { terminadas: 1 }, "PUT");
   void grande;
   const a = await avanceDe(app, proyectoId);
   expect(a.general).toEqual({ porcentaje: 10, itemsContados: 2, itemsSinAprobar: 1 }); // (9×0 + 1×100) / 10

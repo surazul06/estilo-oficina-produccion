@@ -1,0 +1,56 @@
+import type { Area } from "./tipos";
+import { normalizarTexto } from "./texto";
+
+export const TIPOS_MUEBLE = ["escritorio", "librero", "anaquel", "estante", "armario", "casillero", "taburete", "banca", "silla", "mesa", "otro"] as const;
+export type TipoMueble = (typeof TIPOS_MUEBLE)[number];
+
+// El orden importa: gana la primera palabra que coincide. «Escritorio con 2 cajones» es un escritorio y «banca con asiento» una banca,
+// por eso «silla» y «mesa», que pueden aparecer dentro de otras descripciones, van al final.
+const PALABRAS: [TipoMueble, RegExp][] = [
+  ["escritorio", /\bescritorio/], ["librero", /\blibrero/], ["anaquel", /\banaquel/], ["estante", /\bestante/],
+  ["armario", /\barmario|\bgabinete/], ["casillero", /\bcasillero|\blocker/], ["taburete", /\btaburete/],
+  ["banca", /\bbanca/], ["silla", /\bsilla/], ["mesa", /\bmesa/],
+];
+
+/** Tipo de mueble según lo que dice la descripción de la OP. Lo que no reconoce queda como «otro», nunca se inventa. */
+export function tipoDeMueble(descripcion: string): TipoMueble {
+  const t = normalizarTexto(descripcion);
+  return PALABRAS.find(([, re]) => re.test(t))?.[0] ?? "otro";
+}
+
+const PLURAL: Record<TipoMueble, [string, string]> = {
+  escritorio: ["escritorio", "escritorios"], librero: ["librero", "libreros"], anaquel: ["anaquel", "anaqueles"], estante: ["estante", "estantes"],
+  armario: ["armario", "armarios"], casillero: ["casillero", "casilleros"], taburete: ["taburete", "taburetes"], banca: ["banca", "bancas"],
+  silla: ["silla", "sillas"], mesa: ["mesa", "mesas"], otro: ["otro", "otros"],
+};
+export const nombreDeTipo = (tipo: TipoMueble, cantidad: number): string => PLURAL[tipo][cantidad === 1 ? 0 : 1];
+
+export interface ResumenTipo { tipo: TipoMueble; unidades: number; items: number }
+
+/** Unidades por tipo de mueble, de mayor a menor: «72 sillas · 34 mesas». */
+export function resumenPorTipo(items: { tipo: TipoMueble; cantidad: number }[]): ResumenTipo[] {
+  const por = new Map<TipoMueble, ResumenTipo>();
+  for (const i of items) {
+    const actual = por.get(i.tipo) ?? { tipo: i.tipo, unidades: 0, items: 0 };
+    actual.unidades += i.cantidad;
+    actual.items += 1;
+    por.set(i.tipo, actual);
+  }
+  return [...por.values()].sort((a, b) => b.unidades - a.unidades);
+}
+
+export const textoResumenPorTipo = (r: ResumenTipo[]): string => r.map((x) => `${x.unidades} ${nombreDeTipo(x.tipo, x.unidades)}`).join(" · ");
+
+/**
+ * Avisa si la descripción de la OP nombra un material (melamina o metal) que el modelo asignado no tiene.
+ * Es una alerta para revisar, no un bloqueo: sin modelo o sin piezas cargadas no dice nada.
+ */
+export function avisoDeAreas(descripcion: string, areasDelModelo: Area[]): string | null {
+  if (areasDelModelo.length === 0) return null;
+  const t = normalizarTexto(descripcion);
+  const faltan: string[] = [];
+  if (/melamin/.test(t) && !areasDelModelo.includes("melamina")) faltan.push("melamina");
+  if (/\bmetal/.test(t) && !areasDelModelo.includes("metal")) faltan.push("metal");
+  if (faltan.length === 0) return null;
+  return `La descripción menciona ${faltan.join(" y ")}, pero el modelo asignado no tiene piezas de ${faltan.length === 1 ? "ese material" : "esos materiales"}. Revisa que sea el modelo correcto.`;
+}

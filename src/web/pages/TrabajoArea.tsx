@@ -2,9 +2,10 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
-import { ETIQUETA_AREA, ETIQUETA_ESTADO_AVANCE, TONO_AVANCE } from "../formato";
+import { ControlUnidades } from "../componentes/ControlUnidades";
+import { ETIQUETA_AREA, TONO_AVANCE } from "../formato";
 import { useSesion } from "../sesion";
-import { Boton, Mensaje, Pestanas, rellenoDe, Ubicacion } from "../ui";
+import { Mensaje, Pestanas, Ubicacion } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
 import { Barra, type AvanceProyecto } from "./Proyecto";
 
@@ -27,10 +28,10 @@ export function TrabajoArea() {
     grupos.set(l.itemId, g);
   }
 
-  async function marcar(itemId: string, estado: string) {
+  async function marcar(itemId: string, terminadas: number) {
     setError(null);
     try {
-      await api(`/api/items/${itemId}/avance/${area}`, { method: "PUT", body: JSON.stringify({ estado }) });
+      await api(`/api/items/${itemId}/avance/${area}`, { method: "PUT", body: JSON.stringify({ terminadas }) });
       avance.recargar();
     } catch (e) {
       setError(mensajeDe(e));
@@ -59,28 +60,15 @@ export function TrabajoArea() {
                 <Link className="font-semibold text-blue-700 hover:underline" to={`/proyectos/${id}/items/${itemId}`}>{g.descripcion}</Link>
                 {d && <Barra valor={d.porcentaje} />}
               </div>
-              {a && (puedeAvance
-                ? (
-                  <select aria-label={`Estado de ${area} de ${g.descripcion}`} value={a.estado} onChange={(e) => void marcar(itemId, e.target.value)}
-                    className={`rounded-md px-3 py-2 text-sm font-semibold ${rellenoDe(TONO_AVANCE[a.estado])}`}>
-                    {Object.entries(ETIQUETA_ESTADO_AVANCE).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-                  </select>
-                )
-                : <span className={`rounded-md px-3 py-2 text-sm font-semibold ${rellenoDe(TONO_AVANCE[a.estado])}`}>{ETIQUETA_ESTADO_AVANCE[a.estado]}</span>)}
             </div>
             <ul className="mt-3 flex flex-col gap-1 border-t border-gray-100 pt-2 text-sm">
               {g.lineas.map((l, i) => (
                 <li key={i} className="flex justify-between gap-3"><span>{l.descripcion}</span><span className="font-medium">{`${numero(l.cantidadTotal)} u.`}</span></li>
               ))}
             </ul>
-            {a && puedeAvance && (
-              <div className="mt-3 flex gap-2">
-                {a.estado === "pendiente" && <Boton className="flex-1 py-3 text-base" onClick={() => void marcar(itemId, "en_proceso")}>Iniciar</Boton>}
-                {a.estado === "en_proceso" && <>
-                  <Boton variante="suave" className="flex-1 py-3 text-base" onClick={() => void marcar(itemId, "pendiente")}>Pausar</Boton>
-                  <Boton variante="exito" className="flex-1 py-3 text-base" onClick={() => void marcar(itemId, "terminado")}>Terminar</Boton>
-                </>}
-                {a.estado === "terminado" && <Boton variante="suave" className="flex-1 py-3 text-base" onClick={() => void marcar(itemId, "en_proceso")}>Reabrir</Boton>}
+            {a && (
+              <div className="mt-3 border-t border-gray-100 pt-3">
+                <ControlUnidades terminadas={a.terminadas} cantidad={a.cantidad} estado={a.estado} nombre={g.descripcion} puedeCambiar={puedeAvance} alCambiar={(n) => void marcar(itemId, n)} />
               </div>
             )}
           </article>

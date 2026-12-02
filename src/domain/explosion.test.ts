@@ -219,3 +219,30 @@ test("necesidadesPorItem: un stock vencido se marca, aunque alcance en cantidad"
   const r = explotarMateriales({ ...base, items, stocks: [{ materialId: "mel", color: "Haya", cantidad: 100, actualizadoEn: new Date(AHORA.getTime() - 60 * DIA) }] });
   expect(necesidadesPorItem(items, r.lineas).i1![0]).toMatchObject({ estado: "hay", stockDesactualizado: true });
 });
+
+test("necesidadesPorItem con materiales: cada ítem trae su propia cantidad estimada de cada material", () => {
+  const items = [
+    item({ itemId: "a", cantidad: 20 }),
+    item({ itemId: "b", cantidad: 10, componentes: [comp(), comp({ descripcion: "Panel", consumoPorUnidad: 0.5 })] }),
+  ];
+  const r = explotarMateriales({ ...base, items });
+  const n = necesidadesPorItem(items, r.lineas, base.materiales);
+  expect(n.a![0]!.estimado).toBeCloseTo(8.25); // 20 × 1.5 ÷ 4 × 1.1
+  expect(n.b![0]!.estimado).toBeCloseTo(((10 * 1.5 + 10 * 0.5) / 4) * 1.1); // las dos piezas del mismo material se suman
+  expect(r.lineas[0]!.estimado).toBeCloseTo(n.a![0]!.estimado! + n.b![0]!.estimado!); // y la suma por ítem es el total
+});
+
+test("necesidadesPorItem: si una pieza del material no tiene consumo, no se da una cantidad a medias (null)", () => {
+  const items = [item({ colores: { metal: "Negro" }, componentes: [
+    comp({ materialId: "tubo", origen: "metal", claveColor: "metal", consumoPorUnidad: 2 }),
+    comp({ materialId: "tubo", origen: "metal", claveColor: "metal", consumoPorUnidad: null, descripcion: "Pata" }),
+  ] })];
+  const r = explotarMateriales({ ...base, items });
+  expect(necesidadesPorItem(items, r.lineas, base.materiales).i1![0]!.estimado).toBeNull();
+});
+
+test("necesidadesPorItem sin materiales no calcula cantidades (null)", () => {
+  const items = [item()];
+  const r = explotarMateriales({ ...base, items });
+  expect(necesidadesPorItem(items, r.lineas).i1![0]!.estimado).toBeNull();
+});

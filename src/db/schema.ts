@@ -227,7 +227,10 @@ export const avanceItem = sqliteTable("avance_item", {
   id: id(),
   itemId: text("item_id").notNull().references(() => itemProyecto.id),
   area: text("area", { enum: AREAS }).notNull(),
+  /** Se deriva de las unidades terminadas; se guarda para poder leerlo directo. */
   estado: text("estado", { enum: ESTADOS_AVANCE }).notNull().default("pendiente"),
+  /** Unidades del ítem que ya se terminaron en esta área (de las `cantidad` que pide el ítem). */
+  terminadas: integer("terminadas").notNull().default(0),
   /** Horas que Planta estima para esta área del ítem completo; vacío = sin estimar. */
   horasEstimadas: real("horas_estimadas"),
   actualizadoPor: text("actualizado_por").references(() => usuario.id),
@@ -235,4 +238,5 @@ export const avanceItem = sqliteTable("avance_item", {
 }, (t) => [
   uniqueIndex("avance_item_area").on(t.itemId, t.area),
   check("avance_horas_no_negativas", sql`${t.horasEstimadas} IS NULL OR ${t.horasEstimadas} >= 0`),
+  check("avance_terminadas_no_negativas", sql`${t.terminadas} >= 0`),
 ]);

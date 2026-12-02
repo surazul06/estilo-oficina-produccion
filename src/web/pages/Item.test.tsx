@@ -118,17 +118,25 @@ test("reabrir un ítem aprobado exige un motivo y deja constancia", async () => 
   expect(screen.getByText(/El cliente cambió la medida/)).toBeTruthy();
 });
 
-test("Planta marca un área terminada y el ítem avanza 50 %", async () => {
+test("Planta marca todas las unidades de un área y el ítem avanza 50 %", async () => {
   await ficha("planta", "aprobado");
-  fireEvent.change(await screen.findByLabelText("Estado de melamina"), { target: { value: "terminado" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Marcar todas terminadas de Melamina" }));
   await screen.findByText("50 %");
-  expect(((await screen.findByLabelText("Estado de melamina")) as HTMLSelectElement).value).toBe("terminado");
+  expect(screen.getByText("10 de 10 terminadas")).toBeTruthy();
+});
+
+test("Planta escribe cuántas unidades lleva y el avance sigue ese número", async () => {
+  await ficha("planta", "aprobado");
+  fireEvent.change(await screen.findByLabelText("Unidades terminadas de Melamina"), { target: { value: "5" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar unidades de Melamina" }));
+  await screen.findByText("5 de 10 terminadas");
+  await screen.findByText("25 %"); // la mitad de la melamina, de dos áreas
 });
 
 test("Ventas ve el avance pero no puede cambiarlo", async () => {
   await ficha("ventas", "aprobado");
   await screen.findByText("Avance de fabricación");
-  expect(screen.queryByLabelText("Estado de melamina")).toBeNull();
+  expect(screen.queryByLabelText("Marcar todas terminadas de Melamina")).toBeNull();
   expect(screen.getAllByText("Pendiente").length).toBeGreaterThanOrEqual(2);
 });
 

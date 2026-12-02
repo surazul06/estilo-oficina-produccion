@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { accesorioModelo, avanceItem, cambioEstadoItem, itemProyecto, pieza, revision, versionModelo } from "../../db/schema";
-import { areasDeItem, ESTADOS_AVANCE } from "../../domain/avance";
+import { areasDeItem, estadoDeArea } from "../../domain/avance";
 import { ErrorDominio } from "../../domain/errores";
 import { aplicarTransicion } from "../../domain/estados";
 import { AREAS, ESTADOS_ITEM } from "../../domain/tipos";
@@ -21,9 +21,10 @@ const Transicion = z.object({
 });
 
 const Avance = z.object({
-  estado: z.enum(ESTADOS_AVANCE).optional(),
+  /** Unidades del ítem que ya están terminadas en esta área (0 hasta la cantidad del ítem). */
+  terminadas: z.number().int().min(0).optional(),
   horasEstimadas: z.number().min(0).nullable().optional(),
-}).refine((a) => a.estado !== undefined || a.horasEstimadas !== undefined, "Indica el estado o las horas estimadas");
+}).refine((a) => a.terminadas !== undefined || a.horasEstimadas !== undefined, "Indica las unidades terminadas o las horas estimadas");
 
 export function rutasItems({ db, config }: Deps) {
   const r = new Hono<{ Variables: VariablesApp }>();
@@ -49,8 +50,10 @@ export function rutasItems({ db, config }: Deps) {
     if (!areasDeItem([...piezas, ...accesorios]).includes(area.data)) throw new ErrorDominio(`Este ítem no tiene piezas de ${area.data}`);
 
     const [previo] = await db.select().from(avanceItem).where(and(eq(avanceItem.itemId, it.id), eq(avanceItem.area, area.data)));
+    const terminadas = cambios.terminadas ?? previo?.terminadas ?? 0;
+    if (terminadas > it.cantidad) throw new ErrorDominio(`El ítem pide ${it.cantidad} unidades: no se pueden marcar ${terminadas} como terminadas`);
     const datos = {
-      estado: cambios.estado ?? previo?.estado ?? "pendiente",
+      terminadas, estado: estadoDeArea(terminadas, it.cantidad),
       horasEstimadas: cambios.horasEstimadas === undefined ? previo?.horasEstimadas ?? null : cambios.horasEstimadas,
       actualizadoPor: c.get("usuario")!.id, actualizadoEn: new Date(),
     };

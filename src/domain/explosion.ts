@@ -175,6 +175,8 @@ export interface NecesidadItem {
   materialId: string;
   color: string | null;
   estado: "hay" | "falta" | "sin_dato_stock" | "sin_calculo";
+  /** Cantidad estimada de este material para ESTE ítem (en la unidad de compra); null si alguna pieza no tiene consumo cargado. */
+  estimado: number | null;
   /** Faltante de TODO el proyecto para ese material y color (la línea se comparte entre ítems). */
   faltante: number | null;
   stock: number | null;
@@ -185,11 +187,23 @@ export interface NecesidadItem {
  * Para cada ítem aprobado, los materiales y accesorios que usa y su situación contra el stock.
  * "sin_calculo" = el material no tiene cantidad calculada todavía (metal sin estimación y sin optimizado de Planta).
  */
-export function necesidadesPorItem(items: ItemCalculo[], lineas: LineaRequerimiento[]): Record<string, NecesidadItem[]> {
+export function necesidadesPorItem(items: ItemCalculo[], lineas: LineaRequerimiento[], materiales: MaterialCalculo[] = []): Record<string, NecesidadItem[]> {
+  const porMaterial = new Map(materiales.map((m) => [m.id, m]));
   const porClave = new Map(lineas.map((l) => [clave(l.materialId, l.color), l]));
   const salida: Record<string, NecesidadItem[]> = {};
   for (const item of items.filter(entra)) {
     const vistos = new Set<string>();
+    // Estimado del ítem por material y color: se suma por pieza; si falta el consumo de una, no se da una cifra a medias.
+    const estimados = new Map<string, number | null>();
+    for (const c of item.componentes) {
+      if (c.origen === "tercero" || c.materialId === null) continue;
+      const k = clave(c.materialId, colorDe(item, c));
+      const m = porMaterial.get(c.materialId);
+      if (c.consumoPorUnidad === null || !m) { estimados.set(k, null); continue; }
+      const previo = estimados.get(k);
+      if (previo === null) continue;
+      estimados.set(k, (previo ?? 0) + (item.cantidad * c.consumoPorUnidad) / m.factorConversion * (1 + m.merma));
+    }
     salida[item.itemId] = [];
     for (const c of item.componentes) {
       if (c.origen === "tercero" || c.materialId === null) continue;
@@ -198,7 +212,7 @@ export function necesidadesPorItem(items: ItemCalculo[], lineas: LineaRequerimie
       if (vistos.has(k)) continue;
       vistos.add(k);
       const l = porClave.get(k);
-      const base = { materialId: c.materialId, color: l?.color ?? color };
+      const base = { materialId: c.materialId, color: l?.color ?? color, estimado: estimados.get(k) ?? null };
       if (!l) salida[item.itemId]!.push({ ...base, estado: "sin_calculo", faltante: null, stock: null, stockDesactualizado: false });
       else if (l.stock === null) salida[item.itemId]!.push({ ...base, estado: "sin_dato_stock", faltante: null, stock: null, stockDesactualizado: true });
       else salida[item.itemId]!.push({ ...base, estado: (l.faltante ?? 0) > 0 ? "falta" : "hay", faltante: l.faltante, stock: l.stock, stockDesactualizado: l.stockDesactualizado });

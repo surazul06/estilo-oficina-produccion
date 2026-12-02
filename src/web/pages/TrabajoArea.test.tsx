@@ -45,18 +45,45 @@ test("cada ítem muestra su foto referencial y enlaza a su ficha", async () => {
   expect(screen.getByRole("link", { name: "Mesa CPU aula 1" })).toBeTruthy();
 });
 
-test("Planta marca el área terminada desde aquí y queda guardado", async () => {
+const AVANCE = async (proyectoId: string) =>
+  ((await (await fetch(`/api/proyectos/${proyectoId}/avance`)).json()) as { items: { areas: { area: string; estado: string; terminadas: number }[] }[] }).items.flatMap((i) => i.areas);
+
+test("Planta suma unidades terminadas de a una y queda guardado", async () => {
   const { proyectoId } = await pantalla("planta");
-  fireEvent.change(await screen.findByLabelText("Estado de melamina de Mesa CPU aula 1"), { target: { value: "terminado" } });
-  await waitFor(async () => expect(((await screen.findByLabelText("Estado de melamina de Mesa CPU aula 1")) as HTMLSelectElement).value).toBe("terminado"));
-  const a = (await (await fetch(`/api/proyectos/${proyectoId}/avance`)).json()) as { items: { areas: { area: string; estado: string }[] }[] };
-  expect(a.items.flatMap((i) => i.areas).find((x) => x.area === "melamina")!.estado).toBe("terminado");
+  await screen.findByText("0 de 10 terminadas");
+  fireEvent.click(await screen.findByRole("button", { name: "Sumar una unidad terminada de Mesa CPU aula 1" }));
+  await screen.findByText("1 de 10 terminadas");
+  fireEvent.click(screen.getByRole("button", { name: "Sumar una unidad terminada de Mesa CPU aula 1" }));
+  await screen.findByText("2 de 10 terminadas");
+  expect(screen.getByText("En proceso")).toBeTruthy();
+  expect((await AVANCE(proyectoId)).find((x) => x.area === "melamina")).toMatchObject({ terminadas: 2, estado: "en_proceso" });
+  fireEvent.click(screen.getByRole("button", { name: "Quitar una unidad terminada de Mesa CPU aula 1" }));
+  await screen.findByText("1 de 10 terminadas");
 });
 
-test("Ventas ve el estado del área pero no puede cambiarlo", async () => {
+test("«Todas» marca las 10 unidades y el área queda terminada", async () => {
+  const { proyectoId } = await pantalla("planta");
+  fireEvent.click(await screen.findByRole("button", { name: "Marcar todas terminadas de Mesa CPU aula 1" }));
+  await screen.findByText("10 de 10 terminadas");
+  expect(screen.getByText("Terminado")).toBeTruthy();
+  expect((await AVANCE(proyectoId)).find((x) => x.area === "melamina")).toMatchObject({ terminadas: 10, estado: "terminado" });
+});
+
+test("Planta escribe el número exacto, y uno mayor a la cantidad no se guarda", async () => {
+  await pantalla("planta");
+  fireEvent.change(await screen.findByLabelText("Unidades terminadas de Mesa CPU aula 1"), { target: { value: "7" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar unidades de Mesa CPU aula 1" }));
+  await screen.findByText("7 de 10 terminadas");
+  fireEvent.change(screen.getByLabelText("Unidades terminadas de Mesa CPU aula 1"), { target: { value: "50" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar unidades de Mesa CPU aula 1" }));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.getByText("7 de 10 terminadas")).toBeTruthy(); // el campo tiene máximo 10: el navegador no deja enviar 50
+});
+
+test("Ventas ve las unidades terminadas pero no puede cambiarlas", async () => {
   await pantalla("ventas");
-  await screen.findByText("Mesa CPU aula 1");
-  expect(screen.queryByLabelText("Estado de melamina de Mesa CPU aula 1")).toBeNull();
+  await screen.findByText("0 de 10 terminadas");
+  expect(screen.queryByRole("button", { name: /Sumar una unidad/ })).toBeNull();
   expect(screen.getByText("Pendiente")).toBeTruthy();
 });
 
@@ -65,20 +92,4 @@ test("sin ítems aprobados se explica en vez de quedar en blanco", async () => {
   await deps.db.update(itemProyecto).set({ estado: "por_revisar", versionCongeladaId: null }).where(eq(itemProyecto.id, aprobado));
   fireEvent.click(await screen.findByRole("tab", { name: "Metal" }));
   await screen.findByText(/No hay ítems aprobados con trabajo de metal/);
-});
-
-test("Planta inicia y termina el trabajo con los botones grandes", async () => {
-  await pantalla("planta");
-  fireEvent.click(await screen.findByRole("button", { name: "Iniciar" }));
-  await screen.findByRole("button", { name: "Terminar" });
-  expect(screen.getByRole("button", { name: "Pausar" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
-  await screen.findByRole("button", { name: "Reabrir" });
-  expect(((await screen.findByLabelText("Estado de melamina de Mesa CPU aula 1")) as HTMLSelectElement).value).toBe("terminado");
-});
-
-test("Ventas no ve los botones de Iniciar ni Terminar", async () => {
-  await pantalla("ventas");
-  await screen.findByText("Mesa CPU aula 1");
-  expect(screen.queryByRole("button", { name: "Iniciar" })).toBeNull();
 });
