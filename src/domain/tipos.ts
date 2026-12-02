@@ -1,4 +1,4 @@
-export const ROLES = ["ventas", "diseno", "coordinacion", "planta", "almacen", "gerencia"] as const;
+export const ROLES = ["ventas", "diseno", "coordinacion", "planta", "almacen", "gerencia", "admin"] as const;
 export const ESTADOS_ITEM = ["por_revisar", "observado", "aprobado_tecnico", "liberado"] as const;
 export const AREAS = ["melamina", "metal", "tercero"] as const;
 export const CANTOS = ["delgado", "grueso"] as const;

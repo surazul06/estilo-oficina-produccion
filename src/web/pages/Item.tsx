@@ -92,7 +92,7 @@ export function Item() {
   const d = avance.datos?.items.find((x) => x.itemId === it.id);
   const nombreMaterial = (mid: string | null) => (mid ? materiales.datos?.find((m) => m.id === mid)?.nombre ?? "—" : "—");
   const acciones = accionesPara(it.estado, rol);
-  const revisaChecklist = rol === "diseno" && it.estado === "por_revisar";
+  const revisaChecklist = (rol === "diseno" || rol === "admin") && it.estado === "por_revisar";
   const puntos = checklist.datos?.puntos ?? [];
   const checklistCompleto = puntos.length === 0 || puntos.every((p) => marcados.has(p.clave));
   const puedeEditarDatos = puede(rol, "item.cargar") && (it.estado === "por_revisar" || it.estado === "observado");

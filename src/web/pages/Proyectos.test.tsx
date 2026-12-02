@@ -50,3 +50,31 @@ test("Planta no puede crear proyectos", async () => {
   await screen.findByText("Cajoneras");
   expect(screen.queryByRole("button", { name: "Nuevo proyecto" })).toBeNull();
 });
+
+test("archivar un proyecto pide confirmación, lo saca de la lista y se recupera desde «Ver archivados»", async () => {
+  await conProyectos();
+  montar("/proyectos");
+  fireEvent.click(await screen.findByText("Cajoneras"));
+  await screen.findByRole("heading", { name: "Cajoneras" });
+  fireEvent.click(screen.getByRole("button", { name: "Archivar proyecto" }));
+  screen.getByText(/Se podrá restaurar/);
+  fireEvent.click(screen.getByRole("button", { name: "Sí, archivar" }));
+  await screen.findByText(/Este proyecto está archivado/);
+  fireEvent.click(screen.getAllByRole("link", { name: /Proyectos/ })[0]!);
+  await screen.findByText("Equipamiento CETPRO");
+  expect(screen.queryByText("Cajoneras")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Ver archivados" }));
+  fireEvent.click(await screen.findByText("Cajoneras"));
+  await screen.findByText(/Este proyecto está archivado/);
+  fireEvent.click(screen.getByRole("button", { name: "Restaurar proyecto" }));
+  await screen.findByRole("button", { name: "Archivar proyecto" });
+  expect(screen.queryByText(/Este proyecto está archivado/)).toBeNull();
+});
+
+test("quien solo puede mirar no ve los botones de archivar", async () => {
+  await conProyectos("planta");
+  montar("/proyectos");
+  fireEvent.click(await screen.findByText("Cajoneras"));
+  await screen.findByRole("heading", { name: "Cajoneras" });
+  expect(screen.queryByRole("button", { name: "Archivar proyecto" })).toBeNull();
+});

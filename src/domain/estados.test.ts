@@ -41,3 +41,9 @@ test("una transición no permitida lanza ErrorDominio", () =>
   expect(() => aplicarTransicion({ estado: "por_revisar", revision: 1 }, "liberado", "gerencia")).toThrow(ErrorDominio));
 
 test("pasar al mismo estado no es una transición", () => expect(transicionPermitida("observado", "observado", "diseno")).toBe(false));
+
+test("el administrador puede hacer cualquier transición válida, pero no una inválida", () => {
+  expect(transicionPermitida("por_revisar", "aprobado_tecnico", "admin")).toBe(true);
+  expect(transicionPermitida("aprobado_tecnico", "liberado", "admin")).toBe(true);
+  expect(transicionPermitida("por_revisar", "liberado", "admin")).toBe(false);
+});

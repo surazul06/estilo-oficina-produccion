@@ -54,7 +54,8 @@ function FilaProyecto({ p }: { p: ProyectoFila }) {
 export function Proyectos() {
   const { usuario } = useSesion();
   const navegar = useNavigate();
-  const { datos, error, cargando, recargar } = useCarga<ProyectoFila[]>("/api/proyectos");
+  const [archivados, setArchivados] = useState(false);
+  const { datos, error, cargando, recargar } = useCarga<ProyectoFila[]>(archivados ? "/api/proyectos?estado=archivado" : "/api/proyectos");
   const [creando, setCreando] = useState(false);
   const [errorForm, setErrorForm] = useState<string | null>(null);
   const editor = usuario ? puede(usuario.rol, "proyecto.crear") : false;
@@ -83,10 +84,14 @@ export function Proyectos() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Proyectos</h1>
-        {editor && !creando && <Boton onClick={() => setCreando(true)}>Nuevo proyecto</Boton>}
+        <div className="flex gap-2">
+          <Boton variante="suave" onClick={() => setArchivados((v) => !v)}>{archivados ? "Ver activos" : "Ver archivados"}</Boton>
+          {editor && !creando && !archivados && <Boton onClick={() => setCreando(true)}>Nuevo proyecto</Boton>}
+        </div>
       </div>
+      {archivados && <p className="text-sm text-gray-600">Estás viendo los proyectos archivados. Ábrelos para restaurarlos.</p>}
 
-      {editor && !creando && (
+      {editor && !creando && !archivados && (
         <Tarjeta><ImportarOP alCrear={(id) => navegar(`/proyectos/${id}`)} /></Tarjeta>
       )}
 
@@ -109,7 +114,7 @@ export function Proyectos() {
 
       {error && <Mensaje>{error}</Mensaje>}
       {cargando && !datos && <p className="text-gray-600">Cargando…</p>}
-      {datos && datos.length === 0 && <p className="text-gray-600">Todavía no hay proyectos.{editor ? " Crea el primero con «Nuevo proyecto»." : ""}</p>}
+      {datos && datos.length === 0 && (archivados ? <p className="text-gray-600">No hay proyectos archivados.</p> : <p className="text-gray-600">Todavía no hay proyectos.{editor ? " Crea el primero con «Nuevo proyecto»." : ""}</p>)}
       {datos && datos.length > 0 && (
         <Tabla columnas={["OP", "Proyecto", "Cliente", "Entrega", "Ítems aprobados", "Avance", "Producción", "Materiales"]}>
           {datos.map((p) => <FilaProyecto key={p.id} p={p} />)}

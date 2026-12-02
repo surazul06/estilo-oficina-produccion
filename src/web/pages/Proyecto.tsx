@@ -76,6 +76,9 @@ export function Proyecto() {
   const rol = usuario?.rol;
   const puedeCargar = rol ? puede(rol, "item.cargar") : false;
   const puedeFecha = rol ? puede(rol, "proyecto.fecha") : false;
+  const puedeArchivar = rol ? puede(rol, "proyecto.archivar") : false;
+  const [confirmandoArchivar, setConfirmandoArchivar] = useState(false);
+  const [errorArchivo, setErrorArchivo] = useState<string | null>(null);
 
   function recargar() { proyecto.recargar(); avance.recargar(); resumen.recargar(); }
 
@@ -91,6 +94,17 @@ export function Proyecto() {
     const v = [...m.versiones].filter((x) => x.estado === "validada").sort((x, y) => y.numero - x.numero)[0];
     return v ? [{ valor: v.id, texto: `${m.codigo} · ${m.nombre} (v${v.numero})` }] : [];
   });
+
+  async function cambiarArchivo(accion: "archivar" | "restaurar") {
+    setErrorArchivo(null);
+    try {
+      await api(`/api/proyectos/${p.id}/${accion}`, { method: "POST" });
+      setConfirmandoArchivar(false);
+      recargar();
+    } catch (err) {
+      setErrorArchivo(mensajeDe(err));
+    }
+  }
 
   async function guardarFecha(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -171,11 +185,29 @@ export function Proyecto() {
         </Tarjeta>
       )}
 
+      {p.estado === "archivado" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4">
+          <p className="font-medium text-amber-900">Este proyecto está archivado: no aparece en la lista principal, pero no se perdió nada.</p>
+          {puedeArchivar && <Boton variante="suave" onClick={() => cambiarArchivo("restaurar")}>Restaurar proyecto</Boton>}
+        </div>
+      )}
+      {errorArchivo && <Mensaje>{errorArchivo}</Mensaje>}
+
       <div className="flex flex-wrap gap-2">
         <Link className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50" to={`/proyectos/${p.id}/requerimiento`}>Requerimiento de materiales</Link>
         <Link className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50" to={`/proyectos/${p.id}/trabajo`}>Trabajo por área</Link>
         {puedeCargar && !agregando && <Boton onClick={() => setAgregando(true)}>Agregar ítem</Boton>}
+        {puedeArchivar && p.estado !== "archivado" && !confirmandoArchivar && <Boton variante="suave" onClick={() => setConfirmandoArchivar(true)}>Archivar proyecto</Boton>}
       </div>
+      {confirmandoArchivar && (
+        <Tarjeta>
+          <p className="font-medium">¿Archivar este proyecto? Dejará de verse en la lista principal. Se podrá restaurar cuando quieras desde «Ver archivados».</p>
+          <div className="mt-3 flex gap-2">
+            <Boton variante="peligro" onClick={() => cambiarArchivo("archivar")}>Sí, archivar</Boton>
+            <Boton variante="suave" onClick={() => setConfirmandoArchivar(false)}>Cancelar</Boton>
+          </div>
+        </Tarjeta>
+      )}
 
       {agregando && (
         <Tarjeta>

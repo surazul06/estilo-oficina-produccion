@@ -19,7 +19,7 @@ if (url === "file:local.db") { console.error("No uses local.db para la demo: se 
 rmSync(url.slice(5), { force: true });
 
 const CLAVE = "demo1234";
-const NOMBRES: Record<Rol, string> = { ventas: "Ventas", diseno: "Diseño", coordinacion: "Coordinación", planta: "Planta", almacen: "Almacén", gerencia: "Gerencia" };
+const NOMBRES: Record<Rol, string> = { ventas: "Ventas", diseno: "Diseño", coordinacion: "Coordinación", planta: "Planta", almacen: "Almacén", gerencia: "Gerencia", admin: "Administrador" };
 
 const db = crearDb(url, undefined);
 await migrarDb(db);

@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { archivo, itemProyecto, proyecto, versionModelo } from "../../db/schema";
@@ -48,7 +48,9 @@ export function rutasProyectos({ db }: Deps) {
     return c.json(p, 201);
   });
 
-  r.get("/", requiereSesion, async (c) => c.json(await db.select().from(proyecto)));
+  // Por defecto solo los activos; con ?estado=archivado, los archivados. Archivar no borra nada: se puede restaurar.
+  r.get("/", requiereSesion, async (c) =>
+    c.json(await db.select().from(proyecto).where(eq(proyecto.estado, c.req.query("estado") === "archivado" ? "archivado" : "activo"))));
 
   // Crea el proyecto y todos sus ítems de una vez (por ejemplo, leídos de una Orden de Pedido). Todo o nada.
   r.post("/importar", guardia("proyecto.crear"), async (c) => {
@@ -82,6 +84,14 @@ export function rutasProyectos({ db }: Deps) {
     if (!p) throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
     return c.json(p);
   });
+
+  const cambiarEstado = (estado: "activo" | "archivado") => async (c: Context<{ Variables: VariablesApp }>) => {
+    const [p] = await db.update(proyecto).set({ estado }).where(eq(proyecto.id, c.req.param("id")!)).returning();
+    if (!p) throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
+    return c.json(p);
+  };
+  r.post("/:id/archivar", guardia("proyecto.archivar"), cambiarEstado("archivado"));
+  r.post("/:id/restaurar", guardia("proyecto.archivar"), cambiarEstado("activo"));
 
   r.get("/:id", requiereSesion, async (c) => {
     const [p] = await db.select().from(proyecto).where(eq(proyecto.id, c.req.param("id")));

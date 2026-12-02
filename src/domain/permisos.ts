@@ -3,7 +3,7 @@ import type { Rol, RolSesion } from "./tipos";
 export type Accion =
   | "proyecto.crear" | "item.cargar" | "biblioteca.editar" | "checklist.editar"
   | "item.revisar" | "item.liberar" | "stock.editar" | "optimizado.registrar"
-  | "avance.registrar" | "proyecto.fecha";
+  | "avance.registrar" | "proyecto.fecha" | "proyecto.archivar";
 
 const PERMITIDOS: Record<Accion, readonly Rol[]> = {
   "proyecto.crear": ["ventas", "diseno", "gerencia"],
@@ -16,6 +16,8 @@ const PERMITIDOS: Record<Accion, readonly Rol[]> = {
   "optimizado.registrar": ["planta"],
   "avance.registrar": ["planta", "coordinacion"],
   "proyecto.fecha": ["ventas", "coordinacion", "gerencia"],
+  "proyecto.archivar": ["ventas", "coordinacion", "gerencia"],
 };
 
-export const puede = (rol: RolSesion, accion: Accion): boolean => rol !== "visor" && PERMITIDOS[accion].includes(rol);
+/** El administrador puede todo; el visor, nada. */
+export const puede = (rol: RolSesion, accion: Accion): boolean => rol === "admin" || (rol !== "visor" && PERMITIDOS[accion].includes(rol));

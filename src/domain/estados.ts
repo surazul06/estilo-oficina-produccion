@@ -24,8 +24,12 @@ const TRANSICIONES: Transicion[] = [
 const buscar = (desde: EstadoItem, hacia: EstadoItem) =>
   TRANSICIONES.find((t) => t.hacia === hacia && t.desde.includes(desde));
 
+/** El administrador hace cualquier transición que exista; las que no existen no las puede nadie. */
+const rolPuede = (t: Transicion, rol: RolSesion) => rol === "admin" || t.roles.includes(rol);
+
 export function transicionPermitida(desde: EstadoItem, hacia: EstadoItem, rol: RolSesion): boolean {
-  return buscar(desde, hacia)?.roles.includes(rol) ?? false;
+  const t = buscar(desde, hacia);
+  return t ? rolPuede(t, rol) : false;
 }
 
 export function aplicarTransicion(
@@ -36,7 +40,7 @@ export function aplicarTransicion(
 ): { estado: EstadoItem; revision: number } {
   const t = buscar(item.estado, hacia);
   if (!t) throw new ErrorDominio(`No se puede pasar de ${item.estado} a ${hacia}`, "conflicto");
-  if (!t.roles.includes(rol)) throw new ErrorDominio(`El rol ${rol} no puede pasar de ${item.estado} a ${hacia}`, "prohibido");
+  if (!rolPuede(t, rol)) throw new ErrorDominio(`El rol ${rol} no puede pasar de ${item.estado} a ${hacia}`, "prohibido");
   if (t.exigeMotivo && !motivo?.trim()) throw new ErrorDominio("Este cambio exige un motivo escrito", "invalido");
   return { estado: hacia, revision: t.subeRevision ? item.revision + 1 : item.revision };
 }

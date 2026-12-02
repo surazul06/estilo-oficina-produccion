@@ -58700,9 +58700,10 @@ var PERMITIDOS = {
   "stock.editar": ["almacen"],
   "optimizado.registrar": ["planta"],
   "avance.registrar": ["planta", "coordinacion"],
-  "proyecto.fecha": ["ventas", "coordinacion", "gerencia"]
+  "proyecto.fecha": ["ventas", "coordinacion", "gerencia"],
+  "proyecto.archivar": ["ventas", "coordinacion", "gerencia"]
 };
-var puede = (rol, accion) => rol !== "visor" && PERMITIDOS[accion].includes(rol);
+var puede = (rol, accion) => rol === "admin" || rol !== "visor" && PERMITIDOS[accion].includes(rol);
 
 // src/api/auth-middleware.ts
 var LECTURA = ["GET", "HEAD", "OPTIONS"];
@@ -62564,7 +62565,7 @@ function tiempoRestante(a) {
 }
 
 // src/domain/tipos.ts
-var ROLES = ["ventas", "diseno", "coordinacion", "planta", "almacen", "gerencia"];
+var ROLES = ["ventas", "diseno", "coordinacion", "planta", "almacen", "gerencia", "admin"];
 var ESTADOS_ITEM = ["por_revisar", "observado", "aprobado_tecnico", "liberado"];
 var AREAS = ["melamina", "metal", "tercero"];
 var CANTOS = ["delgado", "grueso"];
@@ -64820,11 +64821,12 @@ var TRANSICIONES = [
   { desde: APROBADOS, hacia: "por_revisar", roles: ["ventas", "diseno", "gerencia"], exigeMotivo: true, subeRevision: true }
 ];
 var buscar = (desde, hacia) => TRANSICIONES.find((t) => t.hacia === hacia && t.desde.includes(desde));
+var rolPuede = (t, rol) => rol === "admin" || t.roles.includes(rol);
 function aplicarTransicion(item, hacia, rol, motivo) {
   const t = buscar(item.estado, hacia);
   if (!t)
     throw new ErrorDominio(`No se puede pasar de ${item.estado} a ${hacia}`, "conflicto");
-  if (!t.roles.includes(rol))
+  if (!rolPuede(t, rol))
     throw new ErrorDominio(`El rol ${rol} no puede pasar de ${item.estado} a ${hacia}`, "prohibido");
   if (t.exigeMotivo && !motivo?.trim())
     throw new ErrorDominio("Este cambio exige un motivo escrito", "invalido");
@@ -65174,7 +65176,7 @@ function rutasProyectos({ db }) {
     const [p] = await db.insert(proyecto).values(await leerCuerpo(c, ProyectoNuevo)).returning();
     return c.json(p, 201);
   });
-  r.get("/", requiereSesion, async (c) => c.json(await db.select().from(proyecto)));
+  r.get("/", requiereSesion, async (c) => c.json(await db.select().from(proyecto).where(eq(proyecto.estado, c.req.query("estado") === "archivado" ? "archivado" : "activo"))));
   r.post("/importar", guardia("proyecto.crear"), async (c) => {
     const { proyecto: datos, items, archivoFuenteId } = await leerCuerpo(c, ImportarProyecto);
     if (datos.codigoOp) {
@@ -65208,6 +65210,14 @@ function rutasProyectos({ db }) {
       throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
     return c.json(p);
   });
+  const cambiarEstado = (estado) => async (c) => {
+    const [p] = await db.update(proyecto).set({ estado }).where(eq(proyecto.id, c.req.param("id"))).returning();
+    if (!p)
+      throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
+    return c.json(p);
+  };
+  r.post("/:id/archivar", guardia("proyecto.archivar"), cambiarEstado("archivado"));
+  r.post("/:id/restaurar", guardia("proyecto.archivar"), cambiarEstado("activo"));
   r.get("/:id", requiereSesion, async (c) => {
     const [p] = await db.select().from(proyecto).where(eq(proyecto.id, c.req.param("id")));
     if (!p)

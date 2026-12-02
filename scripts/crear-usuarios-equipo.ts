@@ -11,7 +11,7 @@ if (!url || !secret || secret.length < 32 || !baseURL) {
   process.exit(1);
 }
 const dominio = process.env.CORREO_DOMINIO ?? "estilooficina.pe";
-const NOMBRES: Record<string, string> = { ventas: "Ventas", diseno: "Diseño", coordinacion: "Coordinación", planta: "Planta", almacen: "Almacén", gerencia: "Gerencia" };
+const NOMBRES: Record<string, string> = { ventas: "Ventas", diseno: "Diseño", coordinacion: "Coordinación", planta: "Planta", almacen: "Almacén", gerencia: "Gerencia", admin: "Administrador" };
 
 const db = crearDb(url, token);
 const filas: string[] = [];
