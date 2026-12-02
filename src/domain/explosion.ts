@@ -40,6 +40,11 @@ export interface LineaRequerimiento {
   /** Hay un optimizado registrado pero quedó viejo; por eso manda la estimación. */
   optimizadoDesactualizado: boolean;
   stock: number | null;
+  /** Lo que otros proyectos activos ya necesitan de este mismo material y color. */
+  comprometidoOtros: number;
+  /** Stock menos lo comprometido en otros proyectos (nunca menos de 0); null si no hay stock registrado. */
+  disponible: number | null;
+  /** Lo que falta para ESTE proyecto contra el stock disponible; null si no hay stock registrado. */
   faltante: number | null;
   /** true si no hay registro de stock o su fecha supera la vigencia. */
   stockDesactualizado: boolean;
@@ -70,6 +75,8 @@ export function explotarMateriales(a: {
   stocks: StockRegistrado[];
   ahora: Date;
   diasStockVigente?: number;
+  /** Lo que necesitan los demás proyectos activos, por material y color: ese stock ya tiene dueño. */
+  comprometido?: { materialId: string; color: string | null; cantidad: number }[];
 }): ResultadoExplosion {
   validarItems(a.items);
   for (const m of a.materiales) {
@@ -99,6 +106,9 @@ export function explotarMateriales(a: {
     }
   }
 
+  const comprometidoPorClave = new Map<string, number>();
+  for (const c of a.comprometido ?? []) comprometidoPorClave.set(clave(c.materialId, c.color), (comprometidoPorClave.get(clave(c.materialId, c.color)) ?? 0) + c.cantidad);
+
   // Si dos registros coinciden en material y color, manda el último.
   const optimizadoPorClave = new Map(a.optimizados.map((o) => [clave(o.materialId, o.color), o]));
   const stockPorClave = new Map<string, StockRegistrado>();
@@ -118,6 +128,8 @@ export function explotarMateriales(a: {
     const aplicaOptimizado = opt !== null && (!opt.desactualizado || !conEstimacion);
     const requerido = aplicaOptimizado ? opt.cantidad : valor;
     const st = stockPorClave.get(k) ?? null;
+    const comprometidoOtros = comprometidoPorClave.get(k) ?? 0;
+    const disponible = st ? Math.max(0, st.cantidad - comprometidoOtros) : null;
     return {
       materialId, color,
       estimado: valor,
@@ -126,7 +138,9 @@ export function explotarMateriales(a: {
       origenDato: aplicaOptimizado ? "optimizado" : "estimado",
       optimizadoDesactualizado: opt?.desactualizado === true,
       stock: st ? st.cantidad : null,
-      faltante: st ? Math.max(0, requerido - st.cantidad) : null,
+      comprometidoOtros,
+      disponible,
+      faltante: disponible === null ? null : Math.max(0, requerido - disponible),
       stockDesactualizado: st ? a.ahora.getTime() - st.actualizadoEn.getTime() > vigenciaMs : true,
     };
   });

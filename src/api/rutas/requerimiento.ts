@@ -6,9 +6,10 @@ import { ErrorDominio } from "../../domain/errores";
 import { piezasPorArea } from "../../domain/explosion";
 import { normalizarTexto } from "../../domain/texto";
 import { aCsv, listadoCorte, metrosCanto } from "../../domain/listado-corte";
+import { aCsvCompras, listaDeCompras, textoCompras } from "../../domain/compras";
 import { enlaceWhatsApp, resumenWhatsApp } from "../../domain/whatsapp";
 import { calcularAvance } from "../avance";
-import { avisoDe, calcularRequerimiento, cargarCalculo } from "../calculo";
+import { avisoDe, calcularRequerimiento, cargarCalculo, comprometidoDeOtros } from "../calculo";
 import { guardia, requiereSesion } from "../auth-middleware";
 import type { Deps, VariablesApp } from "../tipos";
 import { leerCuerpo } from "../validar";
@@ -28,7 +29,7 @@ export function rutasRequerimiento({ db, config, almacen }: Deps) {
   r.get("/:id/avance", requiereSesion, async (c) => c.json(await calcularAvance(db, almacen, config, c.req.param("id"))));
 
   r.get("/:id/requerimiento", requiereSesion, async (c) =>
-    c.json(calcularRequerimiento(await cargarCalculo(db, c.req.param("id")), config)));
+    c.json(calcularRequerimiento(await cargarCalculo(db, c.req.param("id")), config, await comprometidoDeOtros(db, config, c.req.param("id")))));
 
   r.put("/:id/optimizado", guardia("optimizado.registrar"), async (c) => {
     const calculo = await cargarCalculo(db, c.req.param("id"));
@@ -71,9 +72,24 @@ export function rutasRequerimiento({ db, config, almacen }: Deps) {
     return c.json({ filas, metrosCanto: metrosCanto(filas) });
   });
 
+  // Qué comprar (en unidades enteras) y qué confirmar con Almacén, con el texto listo para WhatsApp o el CSV para el proveedor.
+  r.get("/:id/compras", requiereSesion, async (c) => {
+    const calculo = await cargarCalculo(db, c.req.param("id"));
+    const { lineas } = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, c.req.param("id")));
+    const unidad = new Map(calculo.materiales.map((m) => [m.id, m.unidadCompra]));
+    const lista = listaDeCompras(lineas.map((l) => ({
+      materialNombre: l.materialNombre, color: l.color, unidad: unidad.get(l.materialId) ?? "", requerido: l.requerido,
+      stock: l.stock, faltante: l.faltante, stockDesactualizado: l.stockDesactualizado,
+    })));
+    if (c.req.query("formato") === "csv") {
+      return new Response(aCsvCompras(lista), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="lista-de-compras.csv"' } });
+    }
+    return c.json({ ...lista, whatsapp: enlaceWhatsApp(textoCompras(calculo.proyecto.nombre, lista)) });
+  });
+
   r.get("/:id/resumen", requiereSesion, async (c) => {
     const calculo = await cargarCalculo(db, c.req.param("id"));
-    const { lineas } = calcularRequerimiento(calculo, config);
+    const { lineas } = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, c.req.param("id")));
     const etiqueta = (l: { materialNombre: string; color: string | null }) => `${l.materialNombre}${l.color ? ` (${l.color})` : ""}`;
     const faltantes = lineas.filter((l) => (l.faltante ?? 0) > 0).map((l) => `${etiqueta(l)}: ${redondear(l.faltante!)}`);
     // Sin stock cargado o con stock viejo no se puede afirmar que no falte nada.

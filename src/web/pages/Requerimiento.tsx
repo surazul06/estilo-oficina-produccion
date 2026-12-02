@@ -13,11 +13,16 @@ import type { ProyectoFila } from "./Proyectos";
 
 interface Linea {
   materialId: string; materialNombre: string; color: string | null; estimado: number; optimizado: number | null; requerido: number;
-  origenDato: "estimado" | "optimizado"; optimizadoDesactualizado: boolean; stock: number | null; faltante: number | null;
+  origenDato: "estimado" | "optimizado"; optimizadoDesactualizado: boolean; stock: number | null; comprometidoOtros: number; disponible: number | null; faltante: number | null;
   stockDesactualizado: boolean; aviso: "ninguno" | "por_debajo_del_minimo" | "muy_ajustado" | null;
 }
 interface Requerimiento { lineas: Linea[]; pedidosTerceros: { itemId: string; descripcion: string; cantidad: number }[] }
 interface Resumen { materialesConFaltante: number; materialesSinDatoDeStock: number; optimizadosPorRevisar: number; whatsapp: string }
+interface ListaCompras {
+  comprar: { materialNombre: string; color: string | null; unidad: string; faltante: number; comprar: number }[];
+  confirmarStock: { materialNombre: string; color: string | null; unidad: string; requerido: number }[];
+  whatsapp: string;
+}
 interface MaterialDato { id: string; nombre: string; tipo: string; unidadCompra: string; imagenUrl: string | null }
 interface ItemMin { id: string; descripcion: string }
 
@@ -44,6 +49,7 @@ export function Requerimiento() {
   const req = useCarga<Requerimiento>(`/api/proyectos/${id}/requerimiento`);
   const resumen = useCarga<Resumen>(`/api/proyectos/${id}/resumen`);
   const avance = useCarga<AvanceProyecto>(`/api/proyectos/${id}/avance`);
+  const compras = useCarga<ListaCompras>(`/api/proyectos/${id}/compras`);
   const materiales = useCarga<MaterialDato[]>("/api/materiales");
   const [formulario, setFormulario] = useState<{ materialId: string; color: string } | null>(null);
   const [archivoId, setArchivoId] = useState<string | null>(null);
@@ -67,7 +73,7 @@ export function Requerimiento() {
         body: JSON.stringify({ materialId: leer("material"), color: leer("color") === "" ? null : leer("color"), cantidad, archivoId: archivoId ?? undefined }),
       });
       setFormulario(null); setArchivoId(null);
-      req.recargar(); resumen.recargar(); avance.recargar();
+      req.recargar(); resumen.recargar(); avance.recargar(); compras.recargar();
     } catch (err) {
       setError(mensajeDe(err));
     }
@@ -147,7 +153,10 @@ export function Requerimiento() {
                 </Celda>
                 <Celda etiqueta="Stock" tono={l.stock === null ? "aviso" : undefined}>
                   {l.stock === null ? "Sin dato" : (
-                    <span className="flex flex-wrap items-center gap-1"><span>{`${numero(l.stock)} ${u}`.trim()}</span>{l.stockDesactualizado && <Etiqueta tono="aviso">Desactualizado</Etiqueta>}</span>
+                    <span className="flex flex-col gap-1">
+                      <span className="flex flex-wrap items-center gap-1"><span>{`${numero(l.stock)} ${u}`.trim()}</span>{l.stockDesactualizado && <Etiqueta tono="aviso">Desactualizado</Etiqueta>}</span>
+                      {l.comprometidoOtros > 0 && <span className="text-xs text-amber-800">{`${numero(l.comprometidoOtros)} ya comprometido en otros proyectos · disponible ${numero(l.disponible ?? 0)}`}</span>}
+                    </span>
                   )}
                 </Celda>
                 <Celda etiqueta="Faltante" tono={l.faltante === null ? "aviso" : l.faltante > 0 ? "error" : "ok"}>
@@ -166,6 +175,40 @@ export function Requerimiento() {
             );
           })}
         </Tabla>
+      )}
+
+      {compras.datos && lineas.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">Lista de compras</h2>
+            <p className="text-sm text-gray-600">Lo que falta contra el stock disponible, redondeado a unidades enteras. Lo que no tiene stock al día no se manda a comprar: primero se confirma con Almacén.</p>
+          </div>
+          {compras.datos.comprar.length === 0
+            ? <p className="text-gray-700">Nada que comprar con el stock que hay registrado.</p>
+            : (
+              <Tabla columnas={["Material", "Falta", "Comprar"]}>
+                {compras.datos.comprar.map((l) => (
+                  <Fila key={`${l.materialNombre}-${l.color}`} borde="error">
+                    <Celda etiqueta="Material">{`${l.materialNombre}${l.color ? ` · ${l.color}` : ""}`}</Celda>
+                    <Celda etiqueta="Falta">{`${numero(l.faltante)} ${l.unidad}`}</Celda>
+                    <Celda etiqueta="Comprar"><span className="font-bold">{`${l.comprar} ${l.unidad}`}</span></Celda>
+                  </Fila>
+                ))}
+              </Tabla>
+            )}
+          {compras.datos.confirmarStock.length > 0 && (
+            <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+              <p className="font-semibold">Confirmar el stock con Almacén antes de comprar:</p>
+              <ul className="mt-1 list-disc pl-5">
+                {compras.datos.confirmarStock.map((l) => <li key={`${l.materialNombre}-${l.color}`}>{`${l.materialNombre}${l.color ? ` · ${l.color}` : ""}: necesita ${numero(l.requerido)} ${l.unidad}`}</li>)}
+              </ul>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <a className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50" href={`/api/proyectos/${id}/compras?formato=csv`}>Descargar lista de compras (CSV)</a>
+            <a className="rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800" href={compras.datos.whatsapp} target="_blank" rel="noreferrer">Enviar lista de compras por WhatsApp</a>
+          </div>
+        </section>
       )}
 
       {puedeOptimizar && !formulario && req.datos && <div><Boton variante="suave" onClick={() => setFormulario({ materialId: mats[0]?.id ?? "", color: "" })}>Registrar optimizado de otro material</Boton></div>}

@@ -246,3 +246,35 @@ test("necesidadesPorItem sin materiales no calcula cantidades (null)", () => {
   const r = explotarMateriales({ ...base, items });
   expect(necesidadesPorItem(items, r.lineas).i1![0]!.estimado).toBeNull();
 });
+
+test("stock comprometido: lo que otros proyectos ya necesitan se descuenta del stock disponible", () => {
+  // Este proyecto necesita 8.25 planchas; hay 10 en stock, pero otro proyecto ya cuenta con 6.
+  const stocks = [{ materialId: "mel", color: "Haya", cantidad: 10, actualizadoEn: AHORA }];
+  const solo = explotarMateriales({ ...base, items: [item()], stocks }).lineas[0]!;
+  expect(solo.faltante).toBe(0);
+  expect(solo.comprometidoOtros).toBe(0);
+  expect(solo.disponible).toBe(10);
+
+  const conOtro = explotarMateriales({ ...base, items: [item()], stocks, comprometido: [{ materialId: "mel", color: "haya", cantidad: 6 }] }).lineas[0]!; // "haya" = "Haya"
+  expect(conOtro.comprometidoOtros).toBe(6);
+  expect(conOtro.disponible).toBe(4);
+  expect(conOtro.faltante).toBeCloseTo(4.25); // 8.25 − (10 − 6)
+  expect(conOtro.stock).toBe(10); // el stock real no cambia
+});
+
+test("stock comprometido: nunca da un disponible negativo y solo cuenta el mismo material y color", () => {
+  const stocks = [{ materialId: "mel", color: "Haya", cantidad: 3, actualizadoEn: AHORA }];
+  const l = explotarMateriales({
+    ...base, items: [item()], stocks,
+    comprometido: [{ materialId: "mel", color: "Haya", cantidad: 50 }, { materialId: "mel", color: "Negro", cantidad: 99 }, { materialId: "reg", color: "Haya", cantidad: 99 }],
+  }).lineas[0]!;
+  expect(l.comprometidoOtros).toBe(50);
+  expect(l.disponible).toBe(0);
+  expect(l.faltante).toBeCloseTo(8.25);
+});
+
+test("stock comprometido: sin stock registrado sigue siendo 'sin dato' (null), no un faltante inventado", () => {
+  const l = explotarMateriales({ ...base, items: [item()], comprometido: [{ materialId: "mel", color: "Haya", cantidad: 6 }] }).lineas[0]!;
+  expect(l.faltante).toBeNull();
+  expect(l.disponible).toBeNull();
+});

@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { fireEvent, waitFor, within } from "@testing-library/react";
 import { eq } from "drizzle-orm";
-import { cambioEstadoItem, itemProyecto, optimizado, pieza, stock } from "../../db/schema";
+import { cambioEstadoItem, itemProyecto, optimizado, pieza, proyecto, stock } from "../../db/schema";
 import { proyectoConItems } from "../fixturas";
 import { entornoWeb, montar, screen, usarDom } from "../prueba";
 import type { Rol } from "../../domain/tipos";
@@ -172,4 +172,26 @@ test("por mueble: lo que no tiene consumo cargado dice «Sin estimar», no una c
   abrir();
   const tarjeta = (await screen.findByRole("heading", { name: "Mesa CPU aula 1" })).parentElement!;
   expect(within(tarjeta).getByText("Sin estimar")).toBeTruthy();
+});
+
+test("avisa cuánto del stock ya está comprometido en otros proyectos y cuánto queda disponible", async () => {
+  const { deps, versionId, mel, abrir } = await pantalla("planta");
+  await deps.db.insert(stock).values({ materialId: mel, color: "Haya", cantidad: 1, actualizadoEn: new Date() });
+  const [otro] = await deps.db.insert(proyecto).values({ nombre: "Otro colegio", cliente: "X", normaAplicable: "expediente" }).returning();
+  await deps.db.insert(itemProyecto).values({ proyectoId: otro!.id, descripcion: "Mesa CPU", cantidad: 10, versionModeloId: versionId, versionCongeladaId: versionId, estado: "aprobado_tecnico", colores: { melamina: "Haya", metal: "Negro", regaton: "Negro" } });
+  abrir();
+  const fila = (await enTabla("Melamina 18 mm")).closest("tr")!;
+  await within(fila).findByText(/ya comprometido en otros proyectos · disponible 0/);
+});
+
+test("la lista de compras dice cuánto comprar en unidades enteras y qué confirmar con Almacén", async () => {
+  const { deps, mel, abrir } = await pantalla("almacen");
+  await deps.db.insert(stock).values({ materialId: mel, color: "Haya", cantidad: 0.3, actualizadoEn: new Date() });
+  abrir();
+  await screen.findByRole("heading", { name: "Lista de compras" });
+  const fila = (await screen.findAllByText(/Melamina 18 mm · Haya/)).map((e: HTMLElement) => e.closest("tr")).find(Boolean)!;
+  expect(within(fila).getByText("1 plancha")).toBeTruthy(); // falta 0,51 → se compra 1
+  await screen.findByText(/Confirmar el stock con Almacén antes de comprar/);
+  expect(screen.getByRole("link", { name: "Descargar lista de compras (CSV)" })).toBeTruthy();
+  expect((screen.getByRole("link", { name: "Enviar lista de compras por WhatsApp" }) as HTMLAnchorElement).href).toContain("wa.me");
 });

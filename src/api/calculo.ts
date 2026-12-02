@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "../db/cliente";
 import { accesorioModelo, cambioEstadoItem, itemProyecto, material, optimizado, pieza, proyecto, stock } from "../db/schema";
 import { ErrorDominio } from "../domain/errores";
@@ -76,8 +76,22 @@ export function avisoDe(c: Calculo, materialId: string, color: string | null, pl
 
 export type LineaConNombre = LineaRequerimiento & { materialNombre: string; aviso: string | null };
 
-export function calcularRequerimiento(c: Calculo, config: Config): Omit<ResultadoExplosion, "lineas"> & { lineas: LineaConNombre[] } {
+/** Lo que necesitan los OTROS proyectos activos con ítems aprobados: ese stock ya tiene dueño. Los archivados no cuentan. */
+export async function comprometidoDeOtros(db: Db, config: Config, proyectoId: string): Promise<Comprometido> {
+  const otros = await db.select({ id: proyecto.id }).from(proyecto).where(and(eq(proyecto.estado, "activo"), ne(proyecto.id, proyectoId)));
+  const total: Comprometido = [];
+  for (const o of otros) {
+    const c = await cargarCalculo(db, o.id);
+    if (!c.items.some((i) => aprobado(i.estado))) continue;
+    for (const l of calcularRequerimiento(c, config).lineas) total.push({ materialId: l.materialId, color: l.color, cantidad: l.requerido });
+  }
+  return total;
+}
+export type Comprometido = { materialId: string; color: string | null; cantidad: number }[];
+
+export function calcularRequerimiento(c: Calculo, config: Config, comprometido: Comprometido = []): Omit<ResultadoExplosion, "lineas"> & { lineas: LineaConNombre[] } {
   const r = explotarMateriales({
+    comprometido,
     items: c.itemsCalculo,
     materiales: c.materiales.map((m) => ({ id: m.id, nombre: m.nombre, factorConversion: m.factorConversion, merma: m.merma })),
     optimizados: c.optimizados, stocks: c.stocks, ahora: new Date(), diasStockVigente: config.diasStockVigente,

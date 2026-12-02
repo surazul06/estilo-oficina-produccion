@@ -6,7 +6,7 @@ import { necesidadesPorItem } from "../domain/explosion";
 import { avisoDeAreas, tipoDeMueble } from "../domain/tipo-mueble";
 import type { Area } from "../domain/tipos";
 import type { AlmacenArchivos } from "./archivos";
-import { calcularRequerimiento, cargarCalculo } from "./calculo";
+import { calcularRequerimiento, cargarCalculo, comprometidoDeOtros } from "./calculo";
 import { urlsDeArchivos } from "./imagenes";
 import type { Config } from "./tipos";
 
@@ -17,7 +17,7 @@ export const visibleParaPlanta = (estado: string, config: Config) =>
 export async function calcularAvance(db: Db, almacen: AlmacenArchivos, config: Config, proyectoId: string) {
   const calculo = await cargarCalculo(db, proyectoId);
   const ahora = new Date();
-  const requerimiento = calcularRequerimiento(calculo, config);
+  const requerimiento = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, proyectoId));
   const itemIds = calculo.items.map((i) => i.id);
   const filas = itemIds.length ? await db.select().from(avanceItem).where(inArray(avanceItem.itemId, itemIds)) : [];
 

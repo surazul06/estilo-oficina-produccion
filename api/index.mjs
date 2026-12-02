@@ -64889,6 +64889,9 @@ function explotarMateriales(a) {
       estimados.set(k, { materialId: c.materialId, color: previo?.color ?? color, valor: (previo?.valor ?? 0) + parcial, conEstimacion: true });
     }
   }
+  const comprometidoPorClave = new Map;
+  for (const c of a.comprometido ?? [])
+    comprometidoPorClave.set(clave(c.materialId, c.color), (comprometidoPorClave.get(clave(c.materialId, c.color)) ?? 0) + c.cantidad);
   const optimizadoPorClave = new Map(a.optimizados.map((o) => [clave(o.materialId, o.color), o]));
   const stockPorClave = new Map;
   for (const s of a.stocks) {
@@ -64906,6 +64909,8 @@ function explotarMateriales(a) {
     const aplicaOptimizado = opt !== null && (!opt.desactualizado || !conEstimacion);
     const requerido = aplicaOptimizado ? opt.cantidad : valor;
     const st = stockPorClave.get(k) ?? null;
+    const comprometidoOtros = comprometidoPorClave.get(k) ?? 0;
+    const disponible = st ? Math.max(0, st.cantidad - comprometidoOtros) : null;
     return {
       materialId,
       color,
@@ -64915,7 +64920,9 @@ function explotarMateriales(a) {
       origenDato: aplicaOptimizado ? "optimizado" : "estimado",
       optimizadoDesactualizado: opt?.desactualizado === true,
       stock: st ? st.cantidad : null,
-      faltante: st ? Math.max(0, requerido - st.cantidad) : null,
+      comprometidoOtros,
+      disponible,
+      faltante: disponible === null ? null : Math.max(0, requerido - disponible),
       stockDesactualizado: st ? a.ahora.getTime() - st.actualizadoEn.getTime() > vigenciaMs : true
     };
   });
@@ -65105,8 +65112,21 @@ function avisoDe(c, materialId, color, planchas) {
     return null;
   return verificarOptimizado({ areaPiezasM2: area, areaPlanchaM2: m.planchaLargoMm * m.planchaAnchoMm / 1e6, planchas }).aviso;
 }
-function calcularRequerimiento(c, config) {
+async function comprometidoDeOtros(db, config, proyectoId) {
+  const otros = await db.select({ id: proyecto.id }).from(proyecto).where(and(eq(proyecto.estado, "activo"), ne(proyecto.id, proyectoId)));
+  const total = [];
+  for (const o of otros) {
+    const c = await cargarCalculo(db, o.id);
+    if (!c.items.some((i) => aprobado(i.estado)))
+      continue;
+    for (const l of calcularRequerimiento(c, config).lineas)
+      total.push({ materialId: l.materialId, color: l.color, cantidad: l.requerido });
+  }
+  return total;
+}
+function calcularRequerimiento(c, config, comprometido = []) {
   const r = explotarMateriales({
+    comprometido,
     items: c.itemsCalculo,
     materiales: c.materiales.map((m) => ({ id: m.id, nombre: m.nombre, factorConversion: m.factorConversion, merma: m.merma })),
     optimizados: c.optimizados,
@@ -65153,7 +65173,7 @@ var visibleParaPlanta = (estado, config) => config.liberacionActiva ? estado ===
 async function calcularAvance(db, almacen, config, proyectoId) {
   const calculo = await cargarCalculo(db, proyectoId);
   const ahora = new Date;
-  const requerimiento = calcularRequerimiento(calculo, config);
+  const requerimiento = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, proyectoId));
   const itemIds = calculo.items.map((i) => i.id);
   const filas = itemIds.length ? await db.select().from(avanceItem).where(inArray(avanceItem.itemId, itemIds)) : [];
   const versionIds = [...new Set(calculo.items.map((i) => i.versionCongeladaId ?? i.versionModeloId).filter((v) => !!v))];
@@ -65694,6 +65714,43 @@ function aCsv(filas) {
 `;
 }
 
+// src/domain/compras.ts
+var EPSILON = 0.000000001;
+var redondear = (n) => Math.round(n * 100) / 100;
+var numero = (n) => String(redondear(n));
+function listaDeCompras(lineas) {
+  const comprar = [];
+  const confirmarStock = [];
+  for (const l of lineas) {
+    if (l.stock === null || l.faltante === null || l.stockDesactualizado) {
+      confirmarStock.push({ materialNombre: l.materialNombre, color: l.color, unidad: l.unidad, requerido: l.requerido });
+    }
+    if (l.faltante !== null && l.faltante > EPSILON && l.stock !== null) {
+      comprar.push({ materialNombre: l.materialNombre, color: l.color, unidad: l.unidad, faltante: redondear(l.faltante), comprar: Math.ceil(l.faltante - EPSILON) });
+    }
+  }
+  return { comprar, confirmarStock };
+}
+var etiqueta = (nombre, color) => `${nombre}${color ? ` (${color})` : ""}`;
+function textoCompras(proyecto, lista) {
+  const bloque = (titulo, filas) => `${titulo}
+${filas.map((f) => `- ${f}`).join(`
+`)}`;
+  return [
+    `Lista de compras · ${proyecto}`,
+    lista.comprar.length > 0 ? bloque("Comprar:", lista.comprar.map((l) => `${etiqueta(l.materialNombre, l.color)}: ${l.comprar} ${l.unidad}`)) : "Nada que comprar con el stock que hay registrado",
+    ...lista.confirmarStock.length > 0 ? [bloque("Confirmar stock con Almacén:", lista.confirmarStock.map((l) => `${l.materialNombre}${l.color ? ` (${l.color})` : ""}: necesita ${numero(l.requerido)} ${l.unidad}`))] : []
+  ].join(`
+`);
+}
+var celda2 = (s) => /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+function aCsvCompras(lista) {
+  const filas = lista.comprar.map((l) => [celda2(l.materialNombre), celda2(l.color ?? ""), celda2(l.unidad), numero(l.faltante), l.comprar].join(","));
+  return ["material,color,unidad,faltante,comprar", ...filas].join(`
+`) + `
+`;
+}
+
 // src/domain/whatsapp.ts
 function resumenWhatsApp(a) {
   const sinDato = a.sinDatoStock ?? [];
@@ -65719,11 +65776,11 @@ var Optimizado = object({
   cantidad: number2().positive(),
   archivoId: string2().min(1).nullish()
 });
-var redondear = (n) => String(Math.round(n * 100) / 100);
+var redondear2 = (n) => String(Math.round(n * 100) / 100);
 function rutasRequerimiento({ db, config, almacen }) {
   const r = new Hono2;
   r.get("/:id/avance", requiereSesion, async (c) => c.json(await calcularAvance(db, almacen, config, c.req.param("id"))));
-  r.get("/:id/requerimiento", requiereSesion, async (c) => c.json(calcularRequerimiento(await cargarCalculo(db, c.req.param("id")), config)));
+  r.get("/:id/requerimiento", requiereSesion, async (c) => c.json(calcularRequerimiento(await cargarCalculo(db, c.req.param("id")), config, await comprometidoDeOtros(db, config, c.req.param("id")))));
   r.put("/:id/optimizado", guardia("optimizado.registrar"), async (c) => {
     const calculo = await cargarCalculo(db, c.req.param("id"));
     const { materialId, color, cantidad, archivoId } = await leerCuerpo(c, Optimizado);
@@ -65766,11 +65823,29 @@ function rutasRequerimiento({ db, config, almacen }) {
     }
     return c.json({ filas, metrosCanto: metrosCanto(filas) });
   });
+  r.get("/:id/compras", requiereSesion, async (c) => {
+    const calculo = await cargarCalculo(db, c.req.param("id"));
+    const { lineas } = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, c.req.param("id")));
+    const unidad = new Map(calculo.materiales.map((m) => [m.id, m.unidadCompra]));
+    const lista = listaDeCompras(lineas.map((l) => ({
+      materialNombre: l.materialNombre,
+      color: l.color,
+      unidad: unidad.get(l.materialId) ?? "",
+      requerido: l.requerido,
+      stock: l.stock,
+      faltante: l.faltante,
+      stockDesactualizado: l.stockDesactualizado
+    })));
+    if (c.req.query("formato") === "csv") {
+      return new Response(aCsvCompras(lista), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="lista-de-compras.csv"' } });
+    }
+    return c.json({ ...lista, whatsapp: enlaceWhatsApp(textoCompras(calculo.proyecto.nombre, lista)) });
+  });
   r.get("/:id/resumen", requiereSesion, async (c) => {
     const calculo = await cargarCalculo(db, c.req.param("id"));
-    const { lineas } = calcularRequerimiento(calculo, config);
+    const { lineas } = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, c.req.param("id")));
     const etiqueta = (l) => `${l.materialNombre}${l.color ? ` (${l.color})` : ""}`;
-    const faltantes = lineas.filter((l) => (l.faltante ?? 0) > 0).map((l) => `${etiqueta(l)}: ${redondear(l.faltante)}`);
+    const faltantes = lineas.filter((l) => (l.faltante ?? 0) > 0).map((l) => `${etiqueta(l)}: ${redondear2(l.faltante)}`);
     const sinDatoStock = lineas.filter((l) => l.stock === null || l.stockDesactualizado).map(etiqueta);
     const optimizadosPorRevisar = lineas.filter((l) => l.optimizadoDesactualizado || l.aviso === "por_debajo_del_minimo" || l.aviso === "muy_ajustado").map(etiqueta);
     const itemsAprobados = calculo.items.filter((i) => i.estado === "aprobado_tecnico" || i.estado === "liberado").length;

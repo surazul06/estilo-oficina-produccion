@@ -226,3 +226,76 @@ test("el resumen cuenta los optimizados que hay que revisar", async () => {
   const r = await leer<{ optimizadosPorRevisar: number }>(app, `/api/proyectos/${proyectoId}/resumen`);
   expect(r.optimizadosPorRevisar).toBe(1);
 });
+
+type LineaCom = Req["lineas"][number] & { comprometidoOtros: number; disponible: number | null };
+async function conSegundoProyecto(e: Awaited<ReturnType<typeof entorno>>, aprobar = true) {
+  const otro = ((await (await post(e.app, "/api/proyectos", "ventas", { nombre: "Segundo", cliente: "Otro", normaAplicable: "expediente" })).json()) as { id: string }).id;
+  const id = ((await (await post(e.app, `/api/proyectos/${otro}/items`, "ventas", { descripcion: "Cajonera", cantidad: 21, versionModeloId: e.v, colores: { melamina: "panela" } })).json()) as { id: string }).id;
+  if (aprobar) await post(e.app, `/api/items/${id}/transicion`, "diseno", { hacia: "aprobado_tecnico" });
+  return otro;
+}
+const lineaMel = async (e: Awaited<ReturnType<typeof entorno>>, proyecto: string) =>
+  (await leer<{ lineas: LineaCom[] }>(e.app, `/api/proyectos/${proyecto}/requerimiento`)).lineas.find((l) => l.materialId === e.mel)!;
+
+test("dos proyectos que usan el mismo stock se lo descuentan entre sí", async () => {
+  const e = await entorno();
+  await e.nuevoItem(21, true); // 8.654 planchas
+  const otro = await conSegundoProyecto(e);
+  await post(e.app, `/api/materiales/${e.mel}/stock`, "almacen", { color: "panela", cantidad: 10 }, "PUT");
+  for (const p of [e.proyectoId, otro]) {
+    const l = await lineaMel(e, p);
+    expect(l.stock).toBe(10);
+    expect(l.comprometidoOtros).toBeCloseTo(8.654, 2);
+    expect(l.disponible).toBeCloseTo(1.346, 2);
+    expect(l.faltante).toBeCloseTo(7.308, 2); // 8.654 − 1.346: solo uno de los dos puede quedarse con el stock
+  }
+});
+
+test("un proyecto archivado o sin ítems aprobados no compromete stock", async () => {
+  const e = await entorno();
+  await e.nuevoItem(21, true);
+  const otro = await conSegundoProyecto(e);
+  await post(e.app, `/api/materiales/${e.mel}/stock`, "almacen", { color: "panela", cantidad: 10 }, "PUT");
+  await post(e.app, `/api/proyectos/${otro}/archivar`, "gerencia");
+  expect((await lineaMel(e, e.proyectoId)).comprometidoOtros).toBe(0);
+  expect((await lineaMel(e, e.proyectoId)).faltante).toBe(0);
+  await post(e.app, `/api/proyectos/${otro}/restaurar`, "gerencia");
+  expect((await lineaMel(e, e.proyectoId)).comprometidoOtros).toBeGreaterThan(0);
+
+  const e2 = await entorno();
+  await e2.nuevoItem(21, true);
+  await conSegundoProyecto(e2, false); // por revisar: no cuenta
+  expect((await lineaMel(e2, e2.proyectoId)).comprometidoOtros).toBe(0);
+});
+
+test("el resumen y el avance también cuentan lo comprometido en otros proyectos", async () => {
+  const e = await entorno();
+  await e.nuevoItem(21, true);
+  await conSegundoProyecto(e);
+  await post(e.app, `/api/materiales/${e.mel}/stock`, "almacen", { color: "panela", cantidad: 10 }, "PUT");
+  const resumen = await leer<{ materialesConFaltante: number }>(e.app, `/api/proyectos/${e.proyectoId}/resumen`);
+  expect(resumen.materialesConFaltante).toBeGreaterThanOrEqual(1);
+  const avance = await leer<{ items: { necesidades: { materialId: string; estado: string }[] }[] }>(e.app, `/api/proyectos/${e.proyectoId}/avance`);
+  expect(avance.items[0]!.necesidades.find((n) => n.materialId === e.mel)!.estado).toBe("falta");
+});
+
+test("la lista de compras separa lo que se compra (entero) de lo que hay que confirmar con Almacén", async () => {
+  const e = await entorno();
+  await e.nuevoItem(21, true); // melamina 8.654 planchas; 84 regatones; tubo sin consumo en optimizado
+  await post(e.app, `/api/materiales/${e.mel}/stock`, "almacen", { color: "panela", cantidad: 3 }, "PUT");
+  const r = await leer<{ comprar: { materialNombre: string; color: string | null; comprar: number; unidad: string }[]; confirmarStock: { materialNombre: string }[]; whatsapp: string }>(e.app, `/api/proyectos/${e.proyectoId}/compras`);
+  expect(r.comprar).toMatchObject([{ materialNombre: "Melamina 18 mm", color: "panela", unidad: "plancha", comprar: 6 }]); // 8.654 − 3 = 5.654 → 6
+  expect(r.confirmarStock.map((x) => x.materialNombre)).toContain("Regatón"); // sin stock cargado
+  expect(r.whatsapp).toContain("https://wa.me/?text=");
+  expect(decodeURIComponent(r.whatsapp)).toContain("Comprar:");
+});
+
+test("la lista de compras se descarga en CSV", async () => {
+  const e = await entorno();
+  await e.nuevoItem(21, true);
+  await post(e.app, `/api/materiales/${e.mel}/stock`, "almacen", { color: "panela", cantidad: 3 }, "PUT");
+  const res = await e.app.request(`/api/proyectos/${e.proyectoId}/compras?formato=csv`, { headers: { "x-rol": "almacen" } });
+  expect(res.headers.get("content-type")).toContain("text/csv");
+  expect(res.headers.get("content-disposition")).toContain("lista-de-compras");
+  expect(await res.text()).toContain("Melamina 18 mm,panela,plancha,5.65,6");
+});
