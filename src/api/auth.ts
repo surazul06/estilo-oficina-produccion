@@ -1,6 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { ErrorDominio } from "../domain/errores";
 import type { Db } from "../db/cliente";
 import * as schema from "../db/schema";
@@ -55,6 +55,18 @@ export async function crearUsuarioInvitado(
     ]);
     throw e;
   }
+}
+
+/** Cambia la clave de un usuario y cierra sus sesiones abiertas. Es para quien administra (se corre desde un script, no desde la web). */
+export async function restablecerClave(db: Db, correo: string, claveNueva: string, opciones: Omit<OpcionesAuth, "permitirRegistro">): Promise<void> {
+  const [u] = await db.select({ id: schema.usuario.id }).from(schema.usuario).where(eq(schema.usuario.correo, correo));
+  if (!u) throw new ErrorDominio(`No existe un usuario con el correo ${correo}`, "no_encontrado");
+  const contexto = await crearAuth(db, opciones).$context;
+  const hash = await contexto.password.hash(claveNueva);
+  await db.batch([
+    db.update(schema.account).set({ password: hash, updatedAt: new Date() }).where(and(eq(schema.account.userId, u.id), eq(schema.account.providerId, "credential"))),
+    db.delete(schema.session).where(eq(schema.session.userId, u.id)),
+  ]);
 }
 
 export const resolverUsuarioDeAuth = (auth: Auth): ResolverUsuario => async (c) => {

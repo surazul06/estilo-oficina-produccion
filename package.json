@@ -11,7 +11,8 @@
     "empacar": "bun scripts/empacar.ts",
     "migrar": "bun scripts/migrar.ts",
     "usuarios": "bun scripts/crear-usuarios-equipo.ts",
-    "biblioteca": "bun scripts/cargar-piloto.ts --solo-biblioteca"
+    "biblioteca": "bun scripts/cargar-piloto.ts --solo-biblioteca",
+    "claves": "bun scripts/restablecer-claves.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

@@ -2,11 +2,11 @@ import { test, expect } from "bun:test";
 import { Hono } from "hono";
 import { crearApp } from "./app";
 import { autenticar, guardia } from "./auth-middleware";
-import { crearAuth, crearUsuarioInvitado, resolverUsuarioDeAuth } from "./auth";
+import { crearAuth, crearUsuarioInvitado, resolverUsuarioDeAuth, restablecerClave } from "./auth";
 import { depsDePrueba } from "./prueba";
 import type { VariablesApp } from "./tipos";
 import { eq } from "drizzle-orm";
-import { usuario } from "../db/schema";
+import { session, usuario } from "../db/schema";
 
 test("una ruta protegida sin sesión responde 401", async () => {
   const app = crearApp(await depsDePrueba());
@@ -114,4 +114,24 @@ test("invitar dos veces el mismo correo falla con un error claro y no cambia el 
   await expect(crearUsuarioInvitado(deps.db, { nombre: "Otro", correo: "bruno@x.pe", clave: "otra-clave-123", rol: "gerencia" }, o)).rejects.toThrow();
   const [u] = await deps.db.select().from(usuario).where(eq(usuario.correo, "bruno@x.pe"));
   expect(u!.rol).toBe("diseno");
+});
+
+test("restablecer la clave: la nueva entra, la vieja ya no, y las sesiones abiertas se cierran", async () => {
+  const deps = await depsDePrueba();
+  const opciones = { secret: "x".repeat(32), baseURL: "http://localhost" };
+  await crearUsuarioInvitado(deps.db, { nombre: "Ana", correo: "ana@prueba.pe", clave: "clave-vieja-1", rol: "planta" }, opciones);
+  const auth = crearAuth(deps.db, opciones);
+  const entrar = (clave: string) => auth.api.signInEmail({ body: { email: "ana@prueba.pe", password: clave } }).then(() => true, () => false);
+  expect(await entrar("clave-vieja-1")).toBe(true); // deja una sesión abierta
+  expect((await deps.db.select().from(session)).length).toBeGreaterThanOrEqual(2); // la del alta y la de esta entrada
+
+  await restablecerClave(deps.db, "ana@prueba.pe", "clave-nueva-2", opciones);
+  expect(await entrar("clave-nueva-2")).toBe(true);
+  expect(await entrar("clave-vieja-1")).toBe(false);
+  expect((await deps.db.select().from(session)).length).toBe(1); // solo la de la entrada nueva: la anterior se cerró
+});
+
+test("restablecer la clave de un correo que no existe da error claro", async () => {
+  const deps = await depsDePrueba();
+  await expect(restablecerClave(deps.db, "nadie@prueba.pe", "clave-nueva-2", { secret: "x".repeat(32), baseURL: "http://localhost" })).rejects.toThrow(/No existe/);
 });

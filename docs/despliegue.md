@@ -44,6 +44,12 @@ bun run biblioteca  # carga materiales y los 6 modelos en borrador (sin proyecto
 ### 5. Cargar la OP
 Abre el enlace → **Entrar para editar** (con el usuario de Diseño) → en Proyectos, **Importar OP** y elige el PDF. Se lee en tu navegador, sin costo.
 
+## Cada vez que se actualiza la plataforma
+1. Sube los cambios a GitHub (Vercel publica solo).
+2. Desde tu computadora, con el `.env` completo: `bun install` y `bun run migrar` (deja la base al día; se puede repetir).
+3. Si se agregó un usuario nuevo (por ejemplo el administrador): `bun run usuarios`. Los que ya existen se omiten; solo se crean los que faltan.
+4. Para cambiar las claves de todos o de algunos: `bun run claves` o `bun run claves correo@ejemplo.pe`. Muestra las nuevas una sola vez y cierra sus sesiones.
+
 ## Lista de comprobación tras publicar
 - [ ] `/api/salud` responde.
 - [ ] El enlace abre en modo «Solo lectura» sin pedir clave, en computadora y en celular.
