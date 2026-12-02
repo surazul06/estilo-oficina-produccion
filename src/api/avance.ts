@@ -1,7 +1,8 @@
-import { inArray } from "drizzle-orm";
+import { and, inArray, isNull } from "drizzle-orm";
 import type { Db } from "../db/cliente";
-import { accesorioModelo, avanceEstacion, avanceItem, modelo, pieza, versionModelo } from "../db/schema";
+import { accesorioModelo, avanceEstacion, avanceItem, despacho, modelo, pieza, versionModelo } from "../db/schema";
 import { areasDeItem, avanceProyecto, porcentajeItem, tiempoRestante } from "../domain/avance";
+import { resumenDespacho } from "../domain/despacho";
 import { resumenDeArea } from "../domain/estaciones";
 import { necesidadesPorItem } from "../domain/explosion";
 import { avisoDeAreas, tipoDeMueble } from "../domain/tipo-mueble";
@@ -21,6 +22,7 @@ export async function calcularAvance(db: Db, almacen: AlmacenArchivos, config: C
   const requerimiento = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, proyectoId));
   const itemIds = calculo.items.map((i) => i.id);
   const filas = itemIds.length ? await db.select().from(avanceItem).where(inArray(avanceItem.itemId, itemIds)) : [];
+  const despachos = itemIds.length ? await db.select({ itemId: despacho.itemId, cantidad: despacho.cantidad }).from(despacho).where(and(inArray(despacho.itemId, itemIds), isNull(despacho.anuladoEn))) : [];
   const estaciones = itemIds.length ? await db.select().from(avanceEstacion).where(inArray(avanceEstacion.itemId, itemIds)) : [];
 
   // Modelo de cada ítem, para mostrar su nombre y su foto referencial.
@@ -52,6 +54,7 @@ export async function calcularAvance(db: Db, almacen: AlmacenArchivos, config: C
     const mod = modelos.find((m) => m.id === versiones.find((v) => v.id === (it.versionCongeladaId ?? it.versionModeloId))?.modeloId);
     return {
       itemId: it.id, descripcion: it.descripcion, cantidad: it.cantidad, estado: it.estado, aprobado: visible,
+      despachadas: resumenDespacho(it.cantidad, despachos.filter((d) => d.itemId === it.id)).despachadas,
       porcentaje: porcentajeItem(areas, terminadas, it.cantidad),
       areas: areas.map((a) => {
         const r = resumenes.get(a)!;
@@ -72,7 +75,11 @@ export async function calcularAvance(db: Db, almacen: AlmacenArchivos, config: C
     };
   });
 
+  const unidades = items.reduce((s, i) => s + i.cantidad, 0);
+  const despachadas = items.reduce((s, i) => s + i.despachadas, 0);
   return {
+    // Lo despachado cuenta sobre TODAS las unidades del proyecto: «entregado» solo si salió todo.
+    despacho: { unidades, despachadas, completo: unidades > 0 && despachadas >= unidades },
     general: avanceProyecto(items.map((i) => ({ aprobado: i.aprobado, cantidad: i.cantidad, porcentaje: i.porcentaje }))),
     tiempo: {
       fechaEntrega: calculo.proyecto.fechaDespacho,

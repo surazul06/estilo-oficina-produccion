@@ -1,8 +1,10 @@
 import { Hono } from "hono";
 import { ErrorDominio } from "../domain/errores";
 import { autenticar, requiereSesion } from "./auth-middleware";
+import { cargarPendientes } from "./pendientes";
 import { rutasArchivos } from "./rutas/archivos";
 import { rutasChecklists } from "./rutas/checklists";
+import { rutasDespachos } from "./rutas/despachos";
 import { rutasItems } from "./rutas/items";
 import { rutasMateriales } from "./rutas/materiales";
 import { rutasModelos, rutasVersiones } from "./rutas/modelos";
@@ -33,6 +35,7 @@ export function crearApp(deps: Deps): Hono<{ Variables: VariablesApp }> {
   // Desde aquí, todo conoce al usuario de la sesión.
   app.use("/api/*", autenticar(deps.resolverUsuario, deps.config.accesoAbierto));
   app.get("/api/yo", requiereSesion, (c) => c.json(c.get("usuario")));
+  app.get("/api/pendientes", requiereSesion, async (c) => c.json(await cargarPendientes(deps.db, deps.almacen, deps.config, c.get("usuario")!.rol)));
   app.route("/api/materiales", rutasMateriales(deps));
   app.route("/api/modelos", rutasModelos(deps));
   app.route("/api/versiones", rutasVersiones(deps));
@@ -43,6 +46,7 @@ export function crearApp(deps: Deps): Hono<{ Variables: VariablesApp }> {
   app.route("/api/proyectos", rutasProyectos(deps));
   app.route("/api/proyectos", rutasRequerimiento(deps));
   app.route("/api/items", rutasItems(deps));
+  app.route("/api", rutasDespachos(deps));
 
   return app;
 }

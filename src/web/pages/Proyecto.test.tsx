@@ -161,3 +161,25 @@ test("avisa en la fila cuando la descripción dice metal y el modelo solo tiene 
   montar(`/proyectos/${proyectoId}`);
   await screen.findByText(/La descripción menciona metal/);
 });
+
+test("el proyecto muestra cuánto se despachó del total y por ítem", async () => {
+  const { deps } = await entornoWeb("almacen");
+  const { proyectoId, aprobado } = await proyectoConItems(deps);
+  const { despacho } = await import("../../db/schema");
+  await deps.db.insert(despacho).values({ itemId: aprobado, cantidad: 4, registradoPor: "usuario-almacen" });
+  montar(`/proyectos/${proyectoId}`);
+  await screen.findByText("4 de 15 unidades"); // 10 del ítem aprobado + 5 del que está por revisar
+  const fila = (await screen.findByRole("link", { name: "Mesa CPU aula 1" })).closest("tr")!;
+  await waitFor(() => expect(within(fila).getByText("4/10")).toBeTruthy());
+});
+
+test("cuando salieron todas las unidades el proyecto aparece como entregado", async () => {
+  const { deps } = await entornoWeb("almacen");
+  const { proyectoId, aprobado, porRevisar } = await proyectoConItems(deps);
+  const { despacho, itemProyecto } = await import("../../db/schema");
+  const { eq } = await import("drizzle-orm");
+  await deps.db.update(itemProyecto).set({ estado: "aprobado_tecnico", versionCongeladaId: (await deps.db.select().from(itemProyecto).where(eq(itemProyecto.id, aprobado)))[0]!.versionCongeladaId }).where(eq(itemProyecto.id, porRevisar));
+  await deps.db.insert(despacho).values([{ itemId: aprobado, cantidad: 10, registradoPor: "usuario-almacen" }, { itemId: porRevisar, cantidad: 5, registradoPor: "usuario-almacen" }]);
+  montar(`/proyectos/${proyectoId}`);
+  await screen.findByText("Entregado");
+});

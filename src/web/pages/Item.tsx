@@ -22,6 +22,10 @@ interface ItemDato {
 interface PiezaDato { id: string; nombre: string; area: "melamina" | "metal" | "tercero"; materialId: string | null; cantidadPorUnidad: number; largoMm: number | null; anchoMm: number | null }
 interface AccesorioDato { id: string; materialId: string; cantidadPorUnidad: number; area: string }
 interface VersionDato { id: string; numero: number; modeloId?: string; piezas: PiezaDato[]; accesorios: AccesorioDato[]; planoUrl: string | null; planoTipo: string | null }
+interface ListaDespachos {
+  despachos: { id: string; cantidad: number; documento: string | null; nota: string | null; fecha: string; anulado: boolean }[];
+  resumen: { despachadas: number; pendientes: number; estado: "sin_despachar" | "parcial" | "completo" };
+}
 interface Historial {
   cambios: { id: string; desde: EstadoItem; hacia: EstadoItem; motivo: string | null; creadoEn: string }[];
   revisiones: { id: string; numeroRevision: number; resultado: string; observaciones: string; puntosMarcados: string[]; creadoEn: string }[];
@@ -72,6 +76,8 @@ export function Item() {
   const proyecto = useCarga<ProyectoFila>(`/api/proyectos/${id}`);
   const avance = useCarga<AvanceProyecto>(`/api/proyectos/${id}/avance`);
   const historial = useCarga<Historial>(`/api/items/${itemId}/historial`);
+  const despachos = useCarga<ListaDespachos>(`/api/items/${itemId}/despachos`);
+  const [errorDespacho, setErrorDespacho] = useState<string | null>(null);
   const checklist = useCarga<ChecklistDato>(proyecto.datos ? `/api/checklists/${proyecto.datos.normaAplicable}` : null);
   const versionId = item.datos ? item.datos.versionCongeladaId ?? item.datos.versionModeloId : null;
   const version = useCarga<VersionDato>(versionId ? `/api/versiones/${versionId}` : null);
@@ -86,7 +92,7 @@ export function Item() {
   const [errorDatos, setErrorDatos] = useState<string | null>(null);
   const rol = usuario?.rol;
 
-  function recargarTodo() { item.recargar(); historial.recargar(); avance.recargar(); version.recargar(); }
+  function recargarTodo() { item.recargar(); historial.recargar(); avance.recargar(); version.recargar(); despachos.recargar(); }
 
   if (item.error) return <div className="flex flex-col gap-3"><Mensaje>{item.error}</Mensaje><Link className="underline" to={`/proyectos/${id}`}>← Proyecto</Link></div>;
   if (!item.datos || !rol) return <p className="text-gray-600">Cargando…</p>;
@@ -99,6 +105,7 @@ export function Item() {
   const checklistCompleto = puntos.length === 0 || puntos.every((p) => marcados.has(p.clave));
   const puedeEditarDatos = puede(rol, "item.cargar") && (it.estado === "por_revisar" || it.estado === "observado");
   const puedeAvance = puede(rol, "avance.registrar");
+  const puedeDespachar = puede(rol, "despacho.registrar");
   const ultimaRevision = historial.datos?.revisiones.at(-1);
   const versionesValidadas = (modelos.datos ?? []).flatMap((m) => {
     const v = [...m.versiones].filter((x) => x.estado === "validada").sort((a, b) => b.numero - a.numero)[0];
@@ -133,6 +140,33 @@ export function Item() {
     e.preventDefault();
     if (!pendiente) return;
     void transicionar(pendiente.hacia, (e.currentTarget.elements.namedItem("texto") as HTMLTextAreaElement).value, false);
+  }
+
+  async function registrarDespacho(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formulario = e.currentTarget;
+    const leer = (n: string) => (formulario.elements.namedItem(n) as HTMLInputElement).value.trim();
+    setErrorDespacho(null);
+    try {
+      await api(`/api/items/${it.id}/despachos`, {
+        method: "POST",
+        body: JSON.stringify({ cantidad: Number(leer("cantidad")), documento: leer("documento") || undefined, nota: leer("nota") || undefined }),
+      });
+      formulario.reset();
+      despachos.recargar(); avance.recargar();
+    } catch (err) {
+      setErrorDespacho(mensajeDe(err));
+    }
+  }
+
+  async function anularDespacho(despachoId: string) {
+    setErrorDespacho(null);
+    try {
+      await api(`/api/despachos/${despachoId}`, { method: "DELETE" });
+      despachos.recargar(); avance.recargar();
+    } catch (err) {
+      setErrorDespacho(mensajeDe(err));
+    }
   }
 
   async function marcarEstacion(area: string, estacion: string, terminadas: number) {
@@ -295,6 +329,38 @@ export function Item() {
                 ))}
               </ul>
               {errorAvance && <div className="mt-2"><Mensaje>{errorAvance}</Mensaje></div>}
+            </Tarjeta>
+          )}
+
+          {d?.aprobado && despachos.datos && (
+            <Tarjeta>
+              <h2 className="mb-1 text-lg font-semibold">Despachos</h2>
+              <p className="mb-3 text-base font-semibold">{`${despachos.datos.resumen.despachadas} de ${it.cantidad} despachadas`}</p>
+              {despachos.datos.despachos.length > 0 && (
+                <ul className="mb-3 flex flex-col divide-y divide-gray-100 text-sm">
+                  {despachos.datos.despachos.map((x) => (
+                    <li key={x.id} className={`flex flex-wrap items-center justify-between gap-2 py-2 ${x.anulado ? "text-gray-500 line-through" : ""}`}>
+                      <span className="flex flex-col">
+                        <span className="font-medium">{`${x.cantidad} u. · ${fechaCorta(x.fecha)}`}</span>
+                        {x.documento && <span>{x.documento}</span>}
+                        {x.nota && <span className="text-gray-600">{x.nota}</span>}
+                      </span>
+                      {x.anulado
+                        ? <Etiqueta tono="neutro">Anulado</Etiqueta>
+                        : puedeDespachar && <Boton variante="suave" aria-label={`Anular despacho de ${x.cantidad} unidades`} onClick={() => void anularDespacho(x.id)}>Anular</Boton>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {puedeDespachar && despachos.datos.resumen.pendientes > 0 && (
+                <form onSubmit={registrarDespacho} className="grid gap-3 sm:grid-cols-3">
+                  <Campo etiqueta="Unidades a despachar" id="despacho-cantidad" name="cantidad" type="number" min={1} max={despachos.datos.resumen.pendientes} step={1} required />
+                  <Campo etiqueta="Guía de remisión (opcional)" id="despacho-documento" name="documento" />
+                  <Campo etiqueta="Nota (opcional)" id="despacho-nota" name="nota" />
+                  <div className="sm:col-span-3"><Boton type="submit">Registrar despacho</Boton></div>
+                </form>
+              )}
+              {errorDespacho && <div className="mt-2"><Mensaje>{errorDespacho}</Mensaje></div>}
             </Tarjeta>
           )}
 

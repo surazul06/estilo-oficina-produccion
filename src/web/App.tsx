@@ -8,6 +8,7 @@ import { Login } from "./pages/Login";
 import { Materiales } from "./pages/Materiales";
 import { Modelo } from "./pages/Modelo";
 import { Modelos } from "./pages/Modelos";
+import { Pendientes } from "./pages/Pendientes";
 import { Proyecto } from "./pages/Proyecto";
 import { Proyectos } from "./pages/Proyectos";
 import { Requerimiento } from "./pages/Requerimiento";
@@ -32,6 +33,7 @@ export function App() {
         <Route path="/entrar" element={<Login />} />
         <Route element={<Protegida />}>
           <Route path="/" element={<Navigate to="/proyectos" replace />} />
+          <Route path="/pendientes" element={<Pendientes />} />
           <Route path="/proyectos" element={<Proyectos />} />
           <Route path="/proyectos/:id" element={<Proyecto />} />
           <Route path="/proyectos/:id/items/:itemId" element={<Item />} />

@@ -1023,7 +1023,7 @@ var cuid, cuid2, ulid, xid, ksuid, nanoid, duration, guid, uuid = (version) => {
   if (!version)
     return /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
   return new RegExp(`^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-${version}[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$`);
-}, email, _emoji = `^(?=[\\s\\S]*[\\p{Extended_Pictographic}\\p{Regional_Indicator}\\u20E3])[\\p{Extended_Pictographic}\\p{Emoji_Component}]+$`, ipv4, ipv6, cidrv4, cidrv6, base64, base64url, httpProtocol, e164, dateSource = `(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))`, date, anyString, bigint, integer, number, boolean, lowercase, uppercase;
+}, email, _emoji = `^(?=[\\s\\S]*[\\p{Extended_Pictographic}\\p{Regional_Indicator}\\u20E3])[\\p{Extended_Pictographic}\\p{Emoji_Component}]+$`, ipv4, ipv6, cidrv4, cidrv6, base64, base64url, httpProtocol, e164, dateSource = `(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))`, date, anyString, bigint, integer2, number, boolean, lowercase, uppercase;
 var init_regexes = __esm(() => {
   cuid = /^[cC][0-9a-z]{6,}$/;
   cuid2 = /^[0-9a-z]+$/;
@@ -1045,7 +1045,7 @@ var init_regexes = __esm(() => {
   date = /* @__PURE__ */ anchor(dateSource);
   anyString = /^[\s\S]{0,}$/;
   bigint = /^-?\d+n?$/;
-  integer = /^-?\d+$/;
+  integer2 = /^-?\d+$/;
   number = /^-?\d+(?:\.\d+)?$/;
   boolean = /^(?:true|false)$/i;
   lowercase = /^[^A-Z]*$/;
@@ -4609,7 +4609,7 @@ function stringifyKeyNames(bySchema, json, visited) {
     return rest;
   rest.type = "string";
   if (!values)
-    rest.pattern = (types.includes("number") ? number : integer).source;
+    rest.pattern = (types.includes("number") ? number : integer2).source;
   return rest;
 }
 function rewriteKeyNames(ctx) {
@@ -5207,7 +5207,7 @@ function looseObject(shape, params) {
     ...normalizeParams(params)
   });
 }
-function union(options, params) {
+function union2(options, params) {
   return new ZodUnion({
     type: "union",
     options,
@@ -5402,7 +5402,7 @@ var init_schemas2 = __esm(() => {
       return array(this);
     },
     or(arg) {
-      return union([this, arg]);
+      return union2([this, arg]);
     },
     and(arg) {
       return intersection(this, arg);
@@ -35811,7 +35811,7 @@ var MAX_ATTEMPTS = 5, scalar, readSchema, setSchema, mutationSchema, counterSche
 var init_atomic_fallback = __esm(() => {
   init_error2();
   init_zod();
-  scalar = union([
+  scalar = union2([
     string2(),
     number2(),
     boolean2(),
@@ -55813,6 +55813,7 @@ __export(exports_schema, {
   avanceItem: () => avanceItem,
   cambioEstadoItem: () => cambioEstadoItem,
   checklistNorma: () => checklistNorma,
+  despacho: () => despacho,
   itemProyecto: () => itemProyecto,
   material: () => material,
   modelo: () => modelo,
@@ -58702,7 +58703,8 @@ var PERMITIDOS = {
   "optimizado.registrar": ["planta"],
   "avance.registrar": ["planta", "coordinacion"],
   "proyecto.fecha": ["ventas", "coordinacion", "gerencia"],
-  "proyecto.archivar": ["ventas", "coordinacion", "gerencia"]
+  "proyecto.archivar": ["ventas", "coordinacion", "gerencia"],
+  "despacho.registrar": ["almacen", "coordinacion", "gerencia"]
 };
 var puede = (rol, accion) => rol === "admin" || rol !== "visor" && PERMITIDOS[accion].includes(rol);
 
@@ -60055,10 +60057,6 @@ function max(expression) {
   return sql`max(${expression})`.mapWith(is(expression, Column) ? expression : String);
 }
 
-// src/api/rutas/archivos.ts
-init_zod();
-import { basename } from "node:path";
-
 // node_modules/drizzle-orm/sqlite-core/checks.js
 class CheckBuilder {
   constructor(name, value) {
@@ -60416,7 +60414,7 @@ class SQLiteBoolean extends SQLiteBaseInteger {
     return value ? 1 : 0;
   }
 }
-function integer2(a, b) {
+function integer(a, b) {
   const { name, config } = getColumnNameAndConfig(a, b);
   if (config?.mode === "timestamp" || config?.mode === "timestamp_ms") {
     return new SQLiteTimestampBuilder(name, config.mode);
@@ -60630,7 +60628,7 @@ function getSQLiteColumnBuilders() {
   return {
     blob,
     customType,
-    integer: integer2,
+    integer,
     numeric,
     real,
     text
@@ -61762,12 +61760,12 @@ function createSetOperator(type, isAll) {
   };
 }
 var getSQLiteSetOperators = () => ({
-  union: union2,
+  union,
   unionAll,
   intersect,
   except
 });
-var union2 = createSetOperator("union", false);
+var union = createSetOperator("union", false);
 var unionAll = createSetOperator("union", true);
 var intersect = createSetOperator("intersect", false);
 var except = createSetOperator("except", false);
@@ -62580,13 +62578,13 @@ var CLAVES_COLOR = ["melamina", "canto", "metal", "regaton", "asiento", "respald
 
 // src/db/schema.ts
 var id = () => text("id").primaryKey().$defaultFn(() => crypto.randomUUID());
-var fecha = (nombre) => integer2(nombre, { mode: "timestamp_ms" });
+var fecha = (nombre) => integer(nombre, { mode: "timestamp_ms" });
 var creadoEn = () => fecha("creado_en").notNull().$defaultFn(() => new Date);
 var usuario = sqliteTable("usuario", {
   id: id(),
   nombre: text("nombre").notNull(),
   correo: text("correo").notNull().unique(),
-  correoVerificado: integer2("correo_verificado", { mode: "boolean" }).notNull().default(false),
+  correoVerificado: integer("correo_verificado", { mode: "boolean" }).notNull().default(false),
   image: text("image"),
   rol: text("rol", { enum: ROLES }).notNull(),
   creadoEn: creadoEn(),
@@ -62596,13 +62594,13 @@ var material = sqliteTable("material", {
   id: id(),
   nombre: text("nombre").notNull(),
   tipo: text("tipo", { enum: ["tablero", "tubo", "accesorio", "pintura", "otro"] }).notNull(),
-  espesorMm: integer2("espesor_mm"),
+  espesorMm: integer("espesor_mm"),
   unidadCompra: text("unidad_compra").notNull(),
   unidadConsumo: text("unidad_consumo").notNull(),
   factorConversion: real("factor_conversion").notNull(),
   merma: real("merma").notNull().default(0),
-  planchaLargoMm: integer2("plancha_largo_mm"),
-  planchaAnchoMm: integer2("plancha_ancho_mm"),
+  planchaLargoMm: integer("plancha_largo_mm"),
+  planchaAnchoMm: integer("plancha_ancho_mm"),
   imagenArchivoId: text("imagen_archivo_id").references(() => archivo.id)
 }, (t) => [
   check("material_factor_positivo", sql`${t.factorConversion} > 0`),
@@ -62628,7 +62626,7 @@ var archivo = sqliteTable("archivo", {
   tipo: text("tipo").notNull(),
   clave: text("clave").notNull(),
   nombreOriginal: text("nombre_original").notNull(),
-  tamanoBytes: integer2("tamano_bytes").notNull(),
+  tamanoBytes: integer("tamano_bytes").notNull(),
   url: text("url"),
   subidoPor: text("subido_por").references(() => usuario.id),
   creadoEn: creadoEn()
@@ -62636,7 +62634,7 @@ var archivo = sqliteTable("archivo", {
 var versionModelo = sqliteTable("version_modelo", {
   id: id(),
   modeloId: text("modelo_id").notNull().references(() => modelo.id),
-  numero: integer2("numero").notNull(),
+  numero: integer("numero").notNull(),
   estado: text("estado", { enum: ["borrador", "validada", "obsoleta"] }).notNull().default("borrador"),
   fuente: text("fuente", { enum: ["manual", "propuesta_ia"] }).notNull().default("manual"),
   normaRef: text("norma_ref"),
@@ -62651,13 +62649,13 @@ var pieza = sqliteTable("pieza", {
   nombre: text("nombre").notNull(),
   area: text("area", { enum: AREAS }).notNull(),
   materialId: text("material_id").references(() => material.id),
-  cantidadPorUnidad: integer2("cantidad_por_unidad").notNull().default(1),
+  cantidadPorUnidad: integer("cantidad_por_unidad").notNull().default(1),
   consumoPorUnidad: real("consumo_por_unidad"),
   claveColor: text("clave_color", { enum: CLAVES_COLOR }),
-  largoMm: integer2("largo_mm"),
-  anchoMm: integer2("ancho_mm"),
-  espesorMm: integer2("espesor_mm"),
-  respetarVeta: integer2("respetar_veta", { mode: "boolean" }).notNull().default(false),
+  largoMm: integer("largo_mm"),
+  anchoMm: integer("ancho_mm"),
+  espesorMm: integer("espesor_mm"),
+  respetarVeta: integer("respetar_veta", { mode: "boolean" }).notNull().default(false),
   cantoL1: text("canto_l1", { enum: CANTOS }),
   cantoL2: text("canto_l2", { enum: CANTOS }),
   cantoA1: text("canto_a1", { enum: CANTOS }),
@@ -62688,14 +62686,14 @@ var itemProyecto = sqliteTable("item_proyecto", {
   id: id(),
   proyectoId: text("proyecto_id").notNull().references(() => proyecto.id),
   descripcion: text("descripcion").notNull(),
-  cantidad: integer2("cantidad").notNull(),
+  cantidad: integer("cantidad").notNull(),
   versionModeloId: text("version_modelo_id").references(() => versionModelo.id),
   versionCongeladaId: text("version_congelada_id").references(() => versionModelo.id),
   estado: text("estado", { enum: ESTADOS_ITEM }).notNull().default("por_revisar"),
-  revision: integer2("revision").notNull().default(1),
+  revision: integer("revision").notNull().default(1),
   colores: text("colores", { mode: "json" }).notNull().$type().default(sql`'{}'`),
   archivoFuenteId: text("archivo_fuente_id").references(() => archivo.id),
-  paginaFuente: integer2("pagina_fuente"),
+  paginaFuente: integer("pagina_fuente"),
   imagenArchivoId: text("imagen_archivo_id").references(() => archivo.id),
   fichaArchivoId: text("ficha_archivo_id").references(() => archivo.id)
 }, (t) => [check("item_cantidad_positiva", sql`${t.cantidad} > 0`)]);
@@ -62711,20 +62709,20 @@ var cambioEstadoItem = sqliteTable("cambio_estado_item", {
 var checklistNorma = sqliteTable("checklist_norma", {
   id: id(),
   norma: text("norma", { enum: ["minedu_ebr", "expediente"] }).notNull(),
-  version: integer2("version").notNull(),
-  vigente: integer2("vigente", { mode: "boolean" }).notNull().default(false)
+  version: integer("version").notNull(),
+  vigente: integer("vigente", { mode: "boolean" }).notNull().default(false)
 }, (t) => [uniqueIndex("checklist_norma_version").on(t.norma, t.version)]);
 var puntoChecklist = sqliteTable("punto_checklist", {
   id: id(),
   checklistId: text("checklist_id").notNull().references(() => checklistNorma.id),
   clave: text("clave").notNull(),
   texto: text("texto").notNull(),
-  orden: integer2("orden").notNull()
+  orden: integer("orden").notNull()
 }, (t) => [uniqueIndex("punto_checklist_clave").on(t.checklistId, t.clave)]);
 var revision = sqliteTable("revision", {
   id: id(),
   itemId: text("item_id").notNull().references(() => itemProyecto.id),
-  numeroRevision: integer2("numero_revision").notNull(),
+  numeroRevision: integer("numero_revision").notNull(),
   usuarioId: text("usuario_id").notNull().references(() => usuario.id),
   resultado: text("resultado", { enum: ["conforme", "observado"] }).notNull(),
   observaciones: text("observaciones").notNull().default(""),
@@ -62779,7 +62777,7 @@ var avanceItem = sqliteTable("avance_item", {
   itemId: text("item_id").notNull().references(() => itemProyecto.id),
   area: text("area", { enum: AREAS }).notNull(),
   estado: text("estado", { enum: ESTADOS_AVANCE }).notNull().default("pendiente"),
-  terminadas: integer2("terminadas").notNull().default(0),
+  terminadas: integer("terminadas").notNull().default(0),
   horasEstimadas: real("horas_estimadas"),
   actualizadoPor: text("actualizado_por").references(() => usuario.id),
   actualizadoEn: fecha("actualizado_en").notNull().$defaultFn(() => new Date)
@@ -62793,13 +62791,530 @@ var avanceEstacion = sqliteTable("avance_estacion", {
   itemId: text("item_id").notNull().references(() => itemProyecto.id),
   area: text("area", { enum: AREAS }).notNull(),
   estacion: text("estacion").notNull(),
-  terminadas: integer2("terminadas").notNull().default(0),
+  terminadas: integer("terminadas").notNull().default(0),
   actualizadoPor: text("actualizado_por").references(() => usuario.id),
   actualizadoEn: fecha("actualizado_en").notNull().$defaultFn(() => new Date)
 }, (t) => [
   uniqueIndex("avance_estacion_unica").on(t.itemId, t.area, t.estacion),
   check("avance_estacion_no_negativas", sql`${t.terminadas} >= 0`)
 ]);
+var despacho = sqliteTable("despacho", {
+  id: id(),
+  itemId: text("item_id").notNull().references(() => itemProyecto.id),
+  cantidad: integer("cantidad").notNull(),
+  documento: text("documento"),
+  nota: text("nota"),
+  fecha: fecha("fecha").notNull().$defaultFn(() => new Date),
+  registradoPor: text("registrado_por").notNull().references(() => usuario.id),
+  anuladoEn: fecha("anulado_en"),
+  anuladoPor: text("anulado_por").references(() => usuario.id),
+  creadoEn: creadoEn()
+}, (t) => [check("despacho_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+
+// src/domain/pendientes.ts
+var plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+var DIAS_AVISO = 3;
+var ORDEN = { error: 0, aviso: 1, info: 2 };
+function pendientesDe(rol, proyectos, config) {
+  const todo = rol === "gerencia" || rol === "admin" || rol === "visor";
+  const ve = (...roles) => todo || roles.includes(rol);
+  const salida = [];
+  for (const p of proyectos) {
+    const agregar = (tipo, texto, severidad) => salida.push({ clave: `${p.id}:${tipo}:${salida.length}`, proyectoId: p.id, proyecto: p.nombre, tipo, texto, severidad });
+    const cuantos = (f) => p.items.filter(f).length;
+    const visibleParaPlanta = (i) => config.liberacionActiva ? i.estado === "liberado" : i.estado === "aprobado_tecnico" || i.estado === "liberado";
+    if (ve("diseno")) {
+      const n = cuantos((i) => i.estado === "por_revisar");
+      if (n > 0)
+        agregar("revisar", `${plural(n, "ítem", "ítems")} por revisar`, "aviso");
+    }
+    if (ve("ventas")) {
+      const n = cuantos((i) => i.estado === "observado");
+      if (n > 0)
+        agregar("corregir", `${plural(n, "ítem observado", "ítems observados")}: corregir y volver a enviar`, "aviso");
+    }
+    if (ve("coordinacion")) {
+      if (config.liberacionActiva) {
+        const n = cuantos((i) => i.estado === "aprobado_tecnico");
+        if (n > 0)
+          agregar("liberar", `${plural(n, "ítem aprobado espera", "ítems aprobados esperan")} su liberación`, "aviso");
+      }
+      if (!p.despachoCompleto && p.diasRestantes !== null) {
+        if (p.diasRestantes < 0)
+          agregar("entrega", `Entrega vencida hace ${plural(-p.diasRestantes, "día", "días")}`, "error");
+        else if (p.diasRestantes <= DIAS_AVISO)
+          agregar("entrega", p.diasRestantes === 0 ? "Entrega hoy" : `Entrega en ${plural(p.diasRestantes, "día", "días")}`, "aviso");
+      }
+    }
+    if (ve("planta")) {
+      const sinEmpezar = cuantos((i) => visibleParaPlanta(i) && i.porcentaje === 0);
+      const enProduccion = cuantos((i) => visibleParaPlanta(i) && i.porcentaje > 0 && i.porcentaje < 100);
+      if (sinEmpezar > 0)
+        agregar("producir", `${plural(sinEmpezar, "ítem aprobado", "ítems aprobados")} sin empezar`, "info");
+      if (enProduccion > 0)
+        agregar("producir", `${plural(enProduccion, "ítem", "ítems")} en producción`, "info");
+    }
+    if (ve("almacen")) {
+      if (p.materialesConFaltante > 0)
+        agregar("materiales", `Faltan ${plural(p.materialesConFaltante, "material", "materiales")}`, "error");
+      if (p.materialesSinDatoStock > 0)
+        agregar("materiales", `Confirmar el stock de ${plural(p.materialesSinDatoStock, "material", "materiales")}`, "aviso");
+      const porDespachar = cuantos((i) => i.porcentaje >= 100 && i.despachadas < i.cantidad);
+      if (porDespachar > 0)
+        agregar("despachar", `${plural(porDespachar, "ítem terminado", "ítems terminados")} por despachar`, "aviso");
+    }
+  }
+  return salida.map((p, i) => ({ p, i })).sort((a, b) => ORDEN[a.p.severidad] - ORDEN[b.p.severidad] || a.i - b.i).map((x) => x.p);
+}
+
+// src/domain/despacho.ts
+function resumenDespacho(cantidad, despachos) {
+  const despachadas = Math.min(cantidad, despachos.reduce((s, d) => s + d.cantidad, 0));
+  return {
+    despachadas,
+    pendientes: cantidad - despachadas,
+    estado: despachadas === 0 ? "sin_despachar" : despachadas >= cantidad ? "completo" : "parcial"
+  };
+}
+function validarDespacho(cantidad, yaDespachadas, nuevo) {
+  if (!Number.isInteger(nuevo) || nuevo <= 0)
+    throw new ErrorDominio("La cantidad a despachar debe ser un entero mayor que 0");
+  const pendientes = cantidad - yaDespachadas;
+  if (pendientes <= 0)
+    throw new ErrorDominio("Este ítem ya está despachado por completo", "conflicto");
+  if (nuevo > pendientes)
+    throw new ErrorDominio(`Solo quedan ${pendientes} unidades por despachar (pediste ${nuevo})`, "conflicto");
+}
+
+// src/domain/estaciones.ts
+var ESTACIONES = {
+  melamina: ["corte", "canteado", "taladrado", "armado"],
+  metal: ["corte", "soldadura", "pintura", "armado"],
+  tercero: ["recibido"]
+};
+var esEstacionDe = (area, estacion) => ESTACIONES[area].includes(estacion);
+function resumenDeArea(area, contadores, cantidad) {
+  const estaciones = ESTACIONES[area].map((estacion) => ({ estacion, terminadas: Math.min(Math.max(contadores[estacion] ?? 0, 0), cantidad) }));
+  const equivalente = estaciones.reduce((s, e) => s + e.terminadas, 0) / estaciones.length;
+  return { estaciones, terminadas: estaciones.at(-1).terminadas, equivalente, estado: estadoDeArea(equivalente, cantidad) };
+}
+
+// src/domain/texto.ts
+var normalizarTexto = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+// src/domain/explosion.ts
+var DIA_MS2 = 24 * 60 * 60 * 1000;
+var colorClave = (color) => normalizarTexto(color ?? "");
+var clave = (materialId, color) => `${materialId}\x00${colorClave(color)}`;
+var entra = (i) => i.estado === "aprobado_tecnico" || i.estado === "liberado";
+var colorDe = (i, c) => c.claveColor ? i.colores[c.claveColor] ?? null : null;
+function validarItems(items) {
+  for (const i of items) {
+    if (!Number.isInteger(i.cantidad) || i.cantidad <= 0) {
+      throw new ErrorDominio(`La cantidad del ítem ${i.itemId} debe ser un entero mayor que 0`);
+    }
+  }
+}
+function explotarMateriales(a) {
+  validarItems(a.items);
+  for (const m of a.materiales) {
+    if (!(m.factorConversion > 0))
+      throw new ErrorDominio(`El factor de conversión de ${m.nombre} debe ser mayor que 0`);
+    if (!(m.merma >= 0 && m.merma <= 1))
+      throw new ErrorDominio(`La merma de ${m.nombre} debe estar entre 0 y 1`);
+  }
+  const materiales = new Map(a.materiales.map((m) => [m.id, m]));
+  const vigenciaMs = (a.diasStockVigente ?? 30) * DIA_MS2;
+  const estimados = new Map;
+  const pedidosTerceros = [];
+  for (const item of a.items.filter(entra)) {
+    for (const c of item.componentes) {
+      if (c.origen === "tercero") {
+        pedidosTerceros.push({ itemId: item.itemId, descripcion: c.descripcion, cantidad: item.cantidad * (c.consumoPorUnidad ?? c.cantidadPorUnidad) });
+        continue;
+      }
+      if (c.materialId === null || c.consumoPorUnidad === null)
+        continue;
+      const material = materiales.get(c.materialId);
+      if (!material)
+        throw new ErrorDominio(`Material desconocido: ${c.materialId}`);
+      const color = colorDe(item, c);
+      const k = clave(c.materialId, color);
+      const parcial = item.cantidad * c.consumoPorUnidad / material.factorConversion * (1 + material.merma);
+      const previo = estimados.get(k);
+      estimados.set(k, { materialId: c.materialId, color: previo?.color ?? color, valor: (previo?.valor ?? 0) + parcial, conEstimacion: true });
+    }
+  }
+  const comprometidoPorClave = new Map;
+  for (const c of a.comprometido ?? [])
+    comprometidoPorClave.set(clave(c.materialId, c.color), (comprometidoPorClave.get(clave(c.materialId, c.color)) ?? 0) + c.cantidad);
+  const optimizadoPorClave = new Map(a.optimizados.map((o) => [clave(o.materialId, o.color), o]));
+  const stockPorClave = new Map;
+  for (const s of a.stocks) {
+    const k = clave(s.materialId, s.color);
+    const previo = stockPorClave.get(k);
+    if (!previo || s.actualizadoEn > previo.actualizadoEn)
+      stockPorClave.set(k, s);
+  }
+  for (const [k, o] of optimizadoPorClave) {
+    if (!estimados.has(k))
+      estimados.set(k, { materialId: o.materialId, color: o.color, valor: 0, conEstimacion: false });
+  }
+  const lineas = [...estimados.entries()].map(([k, { materialId, color, valor, conEstimacion }]) => {
+    const opt = optimizadoPorClave.get(k) ?? null;
+    const aplicaOptimizado = opt !== null && (!opt.desactualizado || !conEstimacion);
+    const requerido = aplicaOptimizado ? opt.cantidad : valor;
+    const st = stockPorClave.get(k) ?? null;
+    const comprometidoOtros = comprometidoPorClave.get(k) ?? 0;
+    const disponible = st ? Math.max(0, st.cantidad - comprometidoOtros) : null;
+    return {
+      materialId,
+      color,
+      estimado: valor,
+      optimizado: opt ? opt.cantidad : null,
+      requerido,
+      origenDato: aplicaOptimizado ? "optimizado" : "estimado",
+      optimizadoDesactualizado: opt?.desactualizado === true,
+      stock: st ? st.cantidad : null,
+      comprometidoOtros,
+      disponible,
+      faltante: disponible === null ? null : Math.max(0, requerido - disponible),
+      stockDesactualizado: st ? a.ahora.getTime() - st.actualizadoEn.getTime() > vigenciaMs : true
+    };
+  });
+  return { lineas, pedidosTerceros };
+}
+function piezasPorArea(items, area) {
+  validarItems(items);
+  return items.filter(entra).flatMap((item) => item.componentes.filter((c) => c.origen === area).map((c) => ({ itemId: item.itemId, materialId: c.materialId, descripcion: c.descripcion, cantidadTotal: item.cantidad * c.cantidadPorUnidad })));
+}
+function areaPiezasM2(items, materialId, color) {
+  validarItems(items);
+  let total = 0;
+  for (const item of items.filter(entra)) {
+    for (const c of item.componentes) {
+      if (c.materialId !== materialId || colorClave(colorDe(item, c)) !== colorClave(color))
+        continue;
+      if (c.largoMm === null || c.anchoMm === null)
+        continue;
+      total += c.largoMm * c.anchoMm * c.cantidadPorUnidad * item.cantidad / 1e6;
+    }
+  }
+  return total;
+}
+function verificarOptimizado(a) {
+  if (!(a.areaPlanchaM2 > 0))
+    throw new ErrorDominio("El área de la plancha debe ser mayor que 0");
+  if (!(a.planchas > 0))
+    throw new ErrorDominio("El número de planchas debe ser mayor que 0");
+  const minimoTeorico = Math.ceil(a.areaPiezasM2 / a.areaPlanchaM2 - 0.000000001);
+  const utilizacion = a.areaPiezasM2 / (a.planchas * a.areaPlanchaM2);
+  const aviso = a.planchas < minimoTeorico ? "por_debajo_del_minimo" : utilizacion > (a.umbralUtilizacion ?? 0.95) ? "muy_ajustado" : "ninguno";
+  return { minimoTeorico, utilizacion, aviso };
+}
+function necesidadesPorItem(items, lineas, materiales = []) {
+  const porMaterial = new Map(materiales.map((m) => [m.id, m]));
+  const porClave = new Map(lineas.map((l) => [clave(l.materialId, l.color), l]));
+  const salida = {};
+  for (const item of items.filter(entra)) {
+    const vistos = new Set;
+    const estimados = new Map;
+    for (const c of item.componentes) {
+      if (c.origen === "tercero" || c.materialId === null)
+        continue;
+      const k = clave(c.materialId, colorDe(item, c));
+      const m = porMaterial.get(c.materialId);
+      if (c.consumoPorUnidad === null || !m) {
+        estimados.set(k, null);
+        continue;
+      }
+      const previo = estimados.get(k);
+      if (previo === null)
+        continue;
+      estimados.set(k, (previo ?? 0) + item.cantidad * c.consumoPorUnidad / m.factorConversion * (1 + m.merma));
+    }
+    salida[item.itemId] = [];
+    for (const c of item.componentes) {
+      if (c.origen === "tercero" || c.materialId === null)
+        continue;
+      const color = colorDe(item, c);
+      const k = clave(c.materialId, color);
+      if (vistos.has(k))
+        continue;
+      vistos.add(k);
+      const l = porClave.get(k);
+      const base = { materialId: c.materialId, color: l?.color ?? color, estimado: estimados.get(k) ?? null };
+      if (!l)
+        salida[item.itemId].push({ ...base, estado: "sin_calculo", faltante: null, stock: null, stockDesactualizado: false });
+      else if (l.stock === null)
+        salida[item.itemId].push({ ...base, estado: "sin_dato_stock", faltante: null, stock: null, stockDesactualizado: true });
+      else
+        salida[item.itemId].push({ ...base, estado: (l.faltante ?? 0) > 0 ? "falta" : "hay", faltante: l.faltante, stock: l.stock, stockDesactualizado: l.stockDesactualizado });
+    }
+  }
+  return salida;
+}
+
+// src/domain/tipo-mueble.ts
+var PALABRAS = [
+  ["escritorio", /\bescritorio/],
+  ["librero", /\blibrero/],
+  ["anaquel", /\banaquel/],
+  ["estante", /\bestante/],
+  ["armario", /\barmario|\bgabinete/],
+  ["casillero", /\bcasillero|\blocker/],
+  ["taburete", /\btaburete/],
+  ["banca", /\bbanca/],
+  ["silla", /\bsilla/],
+  ["mesa", /\bmesa/]
+];
+function tipoDeMueble(descripcion) {
+  const t = normalizarTexto(descripcion);
+  return PALABRAS.find(([, re]) => re.test(t))?.[0] ?? "otro";
+}
+function avisoDeAreas(descripcion, areasDelModelo) {
+  if (areasDelModelo.length === 0)
+    return null;
+  const t = normalizarTexto(descripcion);
+  const faltan = [];
+  if (/melamin/.test(t) && !areasDelModelo.includes("melamina"))
+    faltan.push("melamina");
+  if (/\bmetal/.test(t) && !areasDelModelo.includes("metal"))
+    faltan.push("metal");
+  if (faltan.length === 0)
+    return null;
+  return `La descripción menciona ${faltan.join(" y ")}, pero el modelo asignado no tiene piezas de ${faltan.length === 1 ? "ese material" : "esos materiales"}. Revisa que sea el modelo correcto.`;
+}
+
+// src/api/calculo.ts
+var aprobado = (estado) => estado === "aprobado_tecnico" || estado === "liberado";
+async function cargarCalculo(db, proyectoId) {
+  const [p] = await db.select().from(proyecto).where(eq(proyecto.id, proyectoId));
+  if (!p)
+    throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
+  const items = await db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, proyectoId));
+  const versiones = [...new Set(items.filter((i) => aprobado(i.estado)).map((i) => i.versionCongeladaId).filter((v) => !!v))];
+  const [piezas, accesorios, materiales, optimizados, stocks, cambios] = await Promise.all([
+    versiones.length ? db.select().from(pieza).where(inArray(pieza.versionModeloId, versiones)) : [],
+    versiones.length ? db.select().from(accesorioModelo).where(inArray(accesorioModelo.versionModeloId, versiones)) : [],
+    db.select().from(material),
+    db.select().from(optimizado).where(eq(optimizado.proyectoId, proyectoId)),
+    db.select().from(stock),
+    items.length ? db.select({ desde: cambioEstadoItem.desde, hacia: cambioEstadoItem.hacia, creadoEn: cambioEstadoItem.creadoEn }).from(cambioEstadoItem).where(inArray(cambioEstadoItem.itemId, items.map((i) => i.id))) : []
+  ]);
+  const ultimoCambioDeAprobados = Math.max(0, ...cambios.filter((c) => aprobado(c.desde) !== aprobado(c.hacia)).map((c) => c.creadoEn.getTime()));
+  const nombre = new Map(materiales.map((m) => [m.id, m.nombre]));
+  const itemsCalculo = items.map((i) => {
+    const componentes = !aprobado(i.estado) ? [] : [
+      ...piezas.filter((x) => x.versionModeloId === i.versionCongeladaId).map((x) => ({
+        materialId: x.materialId,
+        origen: x.area,
+        consumoPorUnidad: x.consumoPorUnidad,
+        claveColor: x.claveColor,
+        descripcion: x.nombre,
+        cantidadPorUnidad: x.cantidadPorUnidad,
+        largoMm: x.largoMm,
+        anchoMm: x.anchoMm
+      })),
+      ...accesorios.filter((x) => x.versionModeloId === i.versionCongeladaId).map((x) => ({
+        materialId: x.materialId,
+        origen: x.area,
+        consumoPorUnidad: x.cantidadPorUnidad,
+        claveColor: x.claveColor,
+        descripcion: nombre.get(x.materialId) ?? x.materialId,
+        cantidadPorUnidad: x.cantidadPorUnidad,
+        largoMm: null,
+        anchoMm: null
+      }))
+    ];
+    return { itemId: i.id, estado: i.estado, cantidad: i.cantidad, colores: i.colores, componentes };
+  });
+  const itemsCorte = items.map((i) => ({
+    itemId: i.id,
+    estado: i.estado,
+    cantidad: i.cantidad,
+    colores: i.colores,
+    piezas: !aprobado(i.estado) ? [] : piezas.filter((x) => x.versionModeloId === i.versionCongeladaId && x.materialId && x.largoMm && x.anchoMm).map((x) => ({
+      descripcion: x.nombre,
+      materialId: x.materialId,
+      claveColor: x.claveColor,
+      largoMm: x.largoMm,
+      anchoMm: x.anchoMm,
+      cantidadPorUnidad: x.cantidadPorUnidad,
+      respetarVeta: x.respetarVeta,
+      cantoL1: x.cantoL1,
+      cantoL2: x.cantoL2,
+      cantoA1: x.cantoA1,
+      cantoA2: x.cantoA2
+    }))
+  }));
+  return {
+    proyecto: p,
+    items,
+    itemsCalculo,
+    itemsCorte,
+    materiales,
+    nombreDe: (id) => nombre.get(id) ?? id,
+    optimizados: optimizados.map((o) => ({ materialId: o.materialId, color: o.color, cantidad: o.cantidad, desactualizado: o.registradoEn.getTime() < ultimoCambioDeAprobados })),
+    stocks: stocks.map((s) => ({ materialId: s.materialId, color: s.color, cantidad: s.cantidad, actualizadoEn: s.actualizadoEn }))
+  };
+}
+function avisoDe(c, materialId, color, planchas) {
+  const m = c.materiales.find((x) => x.id === materialId);
+  if (!m?.planchaLargoMm || !m.planchaAnchoMm)
+    return null;
+  const area = areaPiezasM2(c.itemsCalculo, materialId, color);
+  if (area === 0)
+    return null;
+  return verificarOptimizado({ areaPiezasM2: area, areaPlanchaM2: m.planchaLargoMm * m.planchaAnchoMm / 1e6, planchas }).aviso;
+}
+async function comprometidoDeOtros(db, config, proyectoId) {
+  const otros = await db.select({ id: proyecto.id }).from(proyecto).where(and(eq(proyecto.estado, "activo"), ne(proyecto.id, proyectoId)));
+  const total = [];
+  for (const o of otros) {
+    const c = await cargarCalculo(db, o.id);
+    if (!c.items.some((i) => aprobado(i.estado)))
+      continue;
+    for (const l of calcularRequerimiento(c, config).lineas)
+      total.push({ materialId: l.materialId, color: l.color, cantidad: l.requerido });
+  }
+  return total;
+}
+function calcularRequerimiento(c, config, comprometido = []) {
+  const r = explotarMateriales({
+    comprometido,
+    items: c.itemsCalculo,
+    materiales: c.materiales.map((m) => ({ id: m.id, nombre: m.nombre, factorConversion: m.factorConversion, merma: m.merma })),
+    optimizados: c.optimizados,
+    stocks: c.stocks,
+    ahora: new Date,
+    diasStockVigente: config.diasStockVigente
+  });
+  return {
+    ...r,
+    lineas: r.lineas.map((l) => ({
+      ...l,
+      materialNombre: c.nombreDe(l.materialId),
+      aviso: l.optimizado === null ? null : avisoDe(c, l.materialId, l.color, l.optimizado)
+    }))
+  };
+}
+
+// src/api/imagenes.ts
+async function urlDeArchivo(almacen, fila) {
+  try {
+    return await almacen.urlLectura(fila.clave, fila.url);
+  } catch {
+    return null;
+  }
+}
+async function urlsDeArchivos(db, almacen, ids) {
+  const unicos = [...new Set(ids.filter((x) => !!x))];
+  if (unicos.length === 0)
+    return new Map;
+  const filas = await db.select({ id: archivo.id, clave: archivo.clave, url: archivo.url }).from(archivo).where(inArray(archivo.id, unicos));
+  const urls = await Promise.all(filas.map(async (f) => [f.id, await urlDeArchivo(almacen, f)]));
+  return new Map(urls.filter((x) => x[1] !== null));
+}
+async function verificarImagen(db, archivoId) {
+  const [a] = await db.select({ tipo: archivo.tipo }).from(archivo).where(eq(archivo.id, archivoId));
+  if (!a)
+    throw new ErrorDominio("El archivo no existe: sube la imagen primero");
+  if (!a.tipo.startsWith("image/"))
+    throw new ErrorDominio("La foto debe ser una imagen JPEG, PNG o WebP, no un PDF");
+}
+
+// src/api/avance.ts
+var visibleParaPlanta = (estado, config) => config.liberacionActiva ? estado === "liberado" : estado === "aprobado_tecnico" || estado === "liberado";
+async function calcularAvance(db, almacen, config, proyectoId) {
+  const calculo = await cargarCalculo(db, proyectoId);
+  const ahora = new Date;
+  const requerimiento = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, proyectoId));
+  const itemIds = calculo.items.map((i) => i.id);
+  const filas = itemIds.length ? await db.select().from(avanceItem).where(inArray(avanceItem.itemId, itemIds)) : [];
+  const despachos = itemIds.length ? await db.select({ itemId: despacho.itemId, cantidad: despacho.cantidad }).from(despacho).where(and(inArray(despacho.itemId, itemIds), isNull(despacho.anuladoEn))) : [];
+  const estaciones = itemIds.length ? await db.select().from(avanceEstacion).where(inArray(avanceEstacion.itemId, itemIds)) : [];
+  const versionIds = [...new Set(calculo.items.map((i) => i.versionCongeladaId ?? i.versionModeloId).filter((v) => !!v))];
+  const versiones = versionIds.length ? await db.select({ id: versionModelo.id, modeloId: versionModelo.modeloId }).from(versionModelo).where(inArray(versionModelo.id, versionIds)) : [];
+  const modelos = versiones.length ? await db.select().from(modelo).where(inArray(modelo.id, [...new Set(versiones.map((v) => v.modeloId))])) : [];
+  const [piezasModelo, accesoriosModelo] = versionIds.length ? await Promise.all([
+    db.select({ version: pieza.versionModeloId, origen: pieza.area }).from(pieza).where(inArray(pieza.versionModeloId, versionIds)),
+    db.select({ version: accesorioModelo.versionModeloId, origen: accesorioModelo.area }).from(accesorioModelo).where(inArray(accesorioModelo.versionModeloId, versionIds))
+  ]) : [[], []];
+  const urls = await urlsDeArchivos(db, almacen, [...modelos.map((m) => m.imagenArchivoId), ...calculo.materiales.map((m) => m.imagenArchivoId), ...calculo.items.flatMap((i) => [i.imagenArchivoId, i.fichaArchivoId])]);
+  const necesidades = necesidadesPorItem(calculo.itemsCalculo.filter((i) => visibleParaPlanta(i.estado, config)), requerimiento.lineas, calculo.materiales.map((m) => ({ id: m.id, nombre: m.nombre, factorConversion: m.factorConversion, merma: m.merma })));
+  const material = new Map(calculo.materiales.map((m) => [m.id, m]));
+  const items = calculo.items.map((it) => {
+    const visible = visibleParaPlanta(it.estado, config);
+    const componentes = calculo.itemsCalculo.find((x) => x.itemId === it.id).componentes;
+    const areas = visible ? areasDeItem(componentes) : [];
+    const registros = filas.filter((f) => f.itemId === it.id);
+    const resumenes = new Map(areas.map((ar) => [ar, resumenDeArea(ar, Object.fromEntries(estaciones.filter((e) => e.itemId === it.id && e.area === ar).map((e) => [e.estacion, e.terminadas])), it.cantidad)]));
+    const terminadas = Object.fromEntries(areas.map((ar) => [ar, resumenes.get(ar).equivalente]));
+    const versionDelItem = it.versionCongeladaId ?? it.versionModeloId;
+    const areasModelo = areasDeItem([...piezasModelo, ...accesoriosModelo].filter((x) => x.version === versionDelItem));
+    const mod = modelos.find((m) => m.id === versiones.find((v) => v.id === (it.versionCongeladaId ?? it.versionModeloId))?.modeloId);
+    return {
+      itemId: it.id,
+      descripcion: it.descripcion,
+      cantidad: it.cantidad,
+      estado: it.estado,
+      aprobado: visible,
+      despachadas: resumenDespacho(it.cantidad, despachos.filter((d) => d.itemId === it.id)).despachadas,
+      porcentaje: porcentajeItem(areas, terminadas, it.cantidad),
+      areas: areas.map((a) => {
+        const r = resumenes.get(a);
+        return { area: a, estaciones: r.estaciones, terminadas: r.terminadas, equivalente: r.equivalente, cantidad: it.cantidad, estado: r.estado, horasEstimadas: registros.find((f) => f.area === a)?.horasEstimadas ?? null };
+      }),
+      tipo: (mod ? tipoDeMueble(mod.categoria) : "otro") !== "otro" ? tipoDeMueble(mod.categoria) : tipoDeMueble(it.descripcion),
+      areasModelo,
+      aviso: avisoDeAreas(it.descripcion, areasModelo),
+      modeloNombre: mod?.nombre ?? null,
+      imagenUrl: (mod?.imagenArchivoId ? urls.get(mod.imagenArchivoId) : undefined) ?? (it.imagenArchivoId ? urls.get(it.imagenArchivoId) : undefined) ?? null,
+      fichaUrl: it.fichaArchivoId ? urls.get(it.fichaArchivoId) ?? null : null,
+      necesidades: (necesidades[it.id] ?? []).map((n) => {
+        const m = material.get(n.materialId);
+        return { ...n, materialNombre: m?.nombre ?? n.materialId, tipo: m?.tipo ?? null, imagenUrl: m?.imagenArchivoId ? urls.get(m.imagenArchivoId) ?? null : null };
+      })
+    };
+  });
+  const unidades = items.reduce((s, i) => s + i.cantidad, 0);
+  const despachadas = items.reduce((s, i) => s + i.despachadas, 0);
+  return {
+    despacho: { unidades, despachadas, completo: unidades > 0 && despachadas >= unidades },
+    general: avanceProyecto(items.map((i) => ({ aprobado: i.aprobado, cantidad: i.cantidad, porcentaje: i.porcentaje }))),
+    tiempo: {
+      fechaEntrega: calculo.proyecto.fechaDespacho,
+      ...tiempoRestante({ areas: items.flatMap((i) => i.areas.map((x) => ({ terminadas: x.equivalente, cantidad: x.cantidad, horasEstimadas: x.horasEstimadas }))), fechaEntrega: calculo.proyecto.fechaDespacho, ahora })
+    },
+    items
+  };
+}
+
+// src/api/pendientes.ts
+async function cargarPendientes(db, almacen, config, rol) {
+  const activos = await db.select().from(proyecto).where(eq(proyecto.estado, "activo"));
+  const hechos = [];
+  for (const p of activos) {
+    const avance = await calcularAvance(db, almacen, config, p.id);
+    const { lineas } = calcularRequerimiento(await cargarCalculo(db, p.id), config, await comprometidoDeOtros(db, config, p.id));
+    hechos.push({
+      id: p.id,
+      nombre: p.nombre,
+      codigoOp: p.codigoOp,
+      diasRestantes: avance.tiempo.diasRestantes,
+      despachoCompleto: avance.despacho.completo,
+      materialesConFaltante: lineas.filter((l) => (l.faltante ?? 0) > 0).length,
+      materialesSinDatoStock: lineas.filter((l) => l.stock === null || l.stockDesactualizado).length,
+      items: avance.items.map((i) => ({ id: i.itemId, estado: i.estado, porcentaje: i.porcentaje, cantidad: i.cantidad, despachadas: i.despachadas }))
+    });
+  }
+  return pendientesDe(rol, hechos, config);
+}
+
+// src/api/rutas/archivos.ts
+init_zod();
+import { basename } from "node:path";
 
 // node_modules/is-node-process/lib/index.mjs
 function isNodeProcess() {
@@ -64829,21 +65344,60 @@ async function prepararRevision(db, a) {
   return { valores, sentencia: db.insert(revision).values(valores) };
 }
 
+// src/api/rutas/despachos.ts
+init_zod();
+var Nuevo = object({
+  cantidad: number2(),
+  documento: string2().trim().min(1).max(60).nullish(),
+  nota: string2().trim().min(1).max(300).nullish(),
+  fecha: exports_coerce.date().nullish()
+});
+function rutasDespachos({ db, config }) {
+  const r = new Hono2;
+  const cargarItem = async (id) => {
+    const [it] = await db.select().from(itemProyecto).where(eq(itemProyecto.id, id));
+    if (!it)
+      throw new ErrorDominio("Ítem no encontrado", "no_encontrado");
+    return it;
+  };
+  const vigentes = (itemId) => and(eq(despacho.itemId, itemId), isNull(despacho.anuladoEn));
+  r.get("/items/:id/despachos", requiereSesion, async (c) => {
+    const it = await cargarItem(c.req.param("id"));
+    const filas = await db.select().from(despacho).where(eq(despacho.itemId, it.id)).orderBy(asc(despacho.fecha), sql`rowid`);
+    return c.json({
+      despachos: filas.map((d) => ({ id: d.id, cantidad: d.cantidad, documento: d.documento, nota: d.nota, fecha: d.fecha, anulado: d.anuladoEn !== null })),
+      resumen: resumenDespacho(it.cantidad, filas.filter((d) => d.anuladoEn === null))
+    });
+  });
+  r.post("/items/:id/despachos", guardia("despacho.registrar"), async (c) => {
+    const datos = await leerCuerpo(c, Nuevo);
+    const it = await cargarItem(c.req.param("id"));
+    if (!visibleParaPlanta(it.estado, config))
+      throw new ErrorDominio(`Solo se despachan ítems ${config.liberacionActiva ? "liberados" : "aprobados"}`, "conflicto");
+    const previas = await db.select({ cantidad: despacho.cantidad }).from(despacho).where(vigentes(it.id));
+    validarDespacho(it.cantidad, resumenDespacho(it.cantidad, previas).despachadas, datos.cantidad);
+    const id = crypto.randomUUID();
+    const creado = await db.insert(despacho).select(sql`select ${id}, ${it.id}, ${datos.cantidad}, ${datos.documento ?? null}, ${datos.nota ?? null}, ${(datos.fecha ?? new Date).getTime()}, ${c.get("usuario").id}, null, null, ${Date.now()}
+      where (select coalesce(sum(cantidad), 0) from despacho where item_id = ${it.id} and anulado_en is null) + ${datos.cantidad} <= ${it.cantidad}`).returning({ id: despacho.id });
+    if (creado.length === 0)
+      throw new ErrorDominio("Otra salida se registró al mismo tiempo. Recarga y revisa cuántas unidades quedan.", "conflicto");
+    const todas = await db.select({ cantidad: despacho.cantidad }).from(despacho).where(vigentes(it.id));
+    return c.json({ id, resumen: resumenDespacho(it.cantidad, todas) }, 201);
+  });
+  r.delete("/despachos/:id", guardia("despacho.registrar"), async (c) => {
+    const [d] = await db.select().from(despacho).where(eq(despacho.id, c.req.param("id")));
+    if (!d)
+      throw new ErrorDominio("Despacho no encontrado", "no_encontrado");
+    const [anulado] = await db.update(despacho).set({ anuladoEn: new Date, anuladoPor: c.get("usuario").id }).where(and(eq(despacho.id, d.id), isNull(despacho.anuladoEn))).returning({ id: despacho.id });
+    if (!anulado)
+      throw new ErrorDominio("Este despacho ya estaba anulado", "conflicto");
+    return c.json({ id: d.id, anulado: true });
+  });
+  return r;
+}
+
 // src/api/rutas/items.ts
 init_zod();
-
-// src/domain/estaciones.ts
-var ESTACIONES = {
-  melamina: ["corte", "canteado", "taladrado", "armado"],
-  metal: ["corte", "soldadura", "pintura", "armado"],
-  tercero: ["recibido"]
-};
-var esEstacionDe = (area, estacion) => ESTACIONES[area].includes(estacion);
-function resumenDeArea(area, contadores, cantidad) {
-  const estaciones = ESTACIONES[area].map((estacion) => ({ estacion, terminadas: Math.min(Math.max(contadores[estacion] ?? 0, 0), cantidad) }));
-  const equivalente = estaciones.reduce((s, e) => s + e.terminadas, 0) / estaciones.length;
-  return { estaciones, terminadas: estaciones.at(-1).terminadas, equivalente, estado: estadoDeArea(equivalente, cantidad) };
-}
 
 // src/domain/estados.ts
 var APROBADOS = ["aprobado_tecnico", "liberado"];
@@ -64867,393 +65421,6 @@ function aplicarTransicion(item, hacia, rol, motivo) {
   if (t.exigeMotivo && !motivo?.trim())
     throw new ErrorDominio("Este cambio exige un motivo escrito", "invalido");
   return { estado: hacia, revision: t.subeRevision ? item.revision + 1 : item.revision };
-}
-
-// src/domain/texto.ts
-var normalizarTexto = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-
-// src/domain/explosion.ts
-var DIA_MS2 = 24 * 60 * 60 * 1000;
-var colorClave = (color) => normalizarTexto(color ?? "");
-var clave = (materialId, color) => `${materialId}\x00${colorClave(color)}`;
-var entra = (i) => i.estado === "aprobado_tecnico" || i.estado === "liberado";
-var colorDe = (i, c) => c.claveColor ? i.colores[c.claveColor] ?? null : null;
-function validarItems(items) {
-  for (const i of items) {
-    if (!Number.isInteger(i.cantidad) || i.cantidad <= 0) {
-      throw new ErrorDominio(`La cantidad del ítem ${i.itemId} debe ser un entero mayor que 0`);
-    }
-  }
-}
-function explotarMateriales(a) {
-  validarItems(a.items);
-  for (const m of a.materiales) {
-    if (!(m.factorConversion > 0))
-      throw new ErrorDominio(`El factor de conversión de ${m.nombre} debe ser mayor que 0`);
-    if (!(m.merma >= 0 && m.merma <= 1))
-      throw new ErrorDominio(`La merma de ${m.nombre} debe estar entre 0 y 1`);
-  }
-  const materiales = new Map(a.materiales.map((m) => [m.id, m]));
-  const vigenciaMs = (a.diasStockVigente ?? 30) * DIA_MS2;
-  const estimados = new Map;
-  const pedidosTerceros = [];
-  for (const item of a.items.filter(entra)) {
-    for (const c of item.componentes) {
-      if (c.origen === "tercero") {
-        pedidosTerceros.push({ itemId: item.itemId, descripcion: c.descripcion, cantidad: item.cantidad * (c.consumoPorUnidad ?? c.cantidadPorUnidad) });
-        continue;
-      }
-      if (c.materialId === null || c.consumoPorUnidad === null)
-        continue;
-      const material = materiales.get(c.materialId);
-      if (!material)
-        throw new ErrorDominio(`Material desconocido: ${c.materialId}`);
-      const color = colorDe(item, c);
-      const k = clave(c.materialId, color);
-      const parcial = item.cantidad * c.consumoPorUnidad / material.factorConversion * (1 + material.merma);
-      const previo = estimados.get(k);
-      estimados.set(k, { materialId: c.materialId, color: previo?.color ?? color, valor: (previo?.valor ?? 0) + parcial, conEstimacion: true });
-    }
-  }
-  const comprometidoPorClave = new Map;
-  for (const c of a.comprometido ?? [])
-    comprometidoPorClave.set(clave(c.materialId, c.color), (comprometidoPorClave.get(clave(c.materialId, c.color)) ?? 0) + c.cantidad);
-  const optimizadoPorClave = new Map(a.optimizados.map((o) => [clave(o.materialId, o.color), o]));
-  const stockPorClave = new Map;
-  for (const s of a.stocks) {
-    const k = clave(s.materialId, s.color);
-    const previo = stockPorClave.get(k);
-    if (!previo || s.actualizadoEn > previo.actualizadoEn)
-      stockPorClave.set(k, s);
-  }
-  for (const [k, o] of optimizadoPorClave) {
-    if (!estimados.has(k))
-      estimados.set(k, { materialId: o.materialId, color: o.color, valor: 0, conEstimacion: false });
-  }
-  const lineas = [...estimados.entries()].map(([k, { materialId, color, valor, conEstimacion }]) => {
-    const opt = optimizadoPorClave.get(k) ?? null;
-    const aplicaOptimizado = opt !== null && (!opt.desactualizado || !conEstimacion);
-    const requerido = aplicaOptimizado ? opt.cantidad : valor;
-    const st = stockPorClave.get(k) ?? null;
-    const comprometidoOtros = comprometidoPorClave.get(k) ?? 0;
-    const disponible = st ? Math.max(0, st.cantidad - comprometidoOtros) : null;
-    return {
-      materialId,
-      color,
-      estimado: valor,
-      optimizado: opt ? opt.cantidad : null,
-      requerido,
-      origenDato: aplicaOptimizado ? "optimizado" : "estimado",
-      optimizadoDesactualizado: opt?.desactualizado === true,
-      stock: st ? st.cantidad : null,
-      comprometidoOtros,
-      disponible,
-      faltante: disponible === null ? null : Math.max(0, requerido - disponible),
-      stockDesactualizado: st ? a.ahora.getTime() - st.actualizadoEn.getTime() > vigenciaMs : true
-    };
-  });
-  return { lineas, pedidosTerceros };
-}
-function piezasPorArea(items, area) {
-  validarItems(items);
-  return items.filter(entra).flatMap((item) => item.componentes.filter((c) => c.origen === area).map((c) => ({ itemId: item.itemId, materialId: c.materialId, descripcion: c.descripcion, cantidadTotal: item.cantidad * c.cantidadPorUnidad })));
-}
-function areaPiezasM2(items, materialId, color) {
-  validarItems(items);
-  let total = 0;
-  for (const item of items.filter(entra)) {
-    for (const c of item.componentes) {
-      if (c.materialId !== materialId || colorClave(colorDe(item, c)) !== colorClave(color))
-        continue;
-      if (c.largoMm === null || c.anchoMm === null)
-        continue;
-      total += c.largoMm * c.anchoMm * c.cantidadPorUnidad * item.cantidad / 1e6;
-    }
-  }
-  return total;
-}
-function verificarOptimizado(a) {
-  if (!(a.areaPlanchaM2 > 0))
-    throw new ErrorDominio("El área de la plancha debe ser mayor que 0");
-  if (!(a.planchas > 0))
-    throw new ErrorDominio("El número de planchas debe ser mayor que 0");
-  const minimoTeorico = Math.ceil(a.areaPiezasM2 / a.areaPlanchaM2 - 0.000000001);
-  const utilizacion = a.areaPiezasM2 / (a.planchas * a.areaPlanchaM2);
-  const aviso = a.planchas < minimoTeorico ? "por_debajo_del_minimo" : utilizacion > (a.umbralUtilizacion ?? 0.95) ? "muy_ajustado" : "ninguno";
-  return { minimoTeorico, utilizacion, aviso };
-}
-function necesidadesPorItem(items, lineas, materiales = []) {
-  const porMaterial = new Map(materiales.map((m) => [m.id, m]));
-  const porClave = new Map(lineas.map((l) => [clave(l.materialId, l.color), l]));
-  const salida = {};
-  for (const item of items.filter(entra)) {
-    const vistos = new Set;
-    const estimados = new Map;
-    for (const c of item.componentes) {
-      if (c.origen === "tercero" || c.materialId === null)
-        continue;
-      const k = clave(c.materialId, colorDe(item, c));
-      const m = porMaterial.get(c.materialId);
-      if (c.consumoPorUnidad === null || !m) {
-        estimados.set(k, null);
-        continue;
-      }
-      const previo = estimados.get(k);
-      if (previo === null)
-        continue;
-      estimados.set(k, (previo ?? 0) + item.cantidad * c.consumoPorUnidad / m.factorConversion * (1 + m.merma));
-    }
-    salida[item.itemId] = [];
-    for (const c of item.componentes) {
-      if (c.origen === "tercero" || c.materialId === null)
-        continue;
-      const color = colorDe(item, c);
-      const k = clave(c.materialId, color);
-      if (vistos.has(k))
-        continue;
-      vistos.add(k);
-      const l = porClave.get(k);
-      const base = { materialId: c.materialId, color: l?.color ?? color, estimado: estimados.get(k) ?? null };
-      if (!l)
-        salida[item.itemId].push({ ...base, estado: "sin_calculo", faltante: null, stock: null, stockDesactualizado: false });
-      else if (l.stock === null)
-        salida[item.itemId].push({ ...base, estado: "sin_dato_stock", faltante: null, stock: null, stockDesactualizado: true });
-      else
-        salida[item.itemId].push({ ...base, estado: (l.faltante ?? 0) > 0 ? "falta" : "hay", faltante: l.faltante, stock: l.stock, stockDesactualizado: l.stockDesactualizado });
-    }
-  }
-  return salida;
-}
-
-// src/domain/tipo-mueble.ts
-var PALABRAS = [
-  ["escritorio", /\bescritorio/],
-  ["librero", /\blibrero/],
-  ["anaquel", /\banaquel/],
-  ["estante", /\bestante/],
-  ["armario", /\barmario|\bgabinete/],
-  ["casillero", /\bcasillero|\blocker/],
-  ["taburete", /\btaburete/],
-  ["banca", /\bbanca/],
-  ["silla", /\bsilla/],
-  ["mesa", /\bmesa/]
-];
-function tipoDeMueble(descripcion) {
-  const t = normalizarTexto(descripcion);
-  return PALABRAS.find(([, re]) => re.test(t))?.[0] ?? "otro";
-}
-function avisoDeAreas(descripcion, areasDelModelo) {
-  if (areasDelModelo.length === 0)
-    return null;
-  const t = normalizarTexto(descripcion);
-  const faltan = [];
-  if (/melamin/.test(t) && !areasDelModelo.includes("melamina"))
-    faltan.push("melamina");
-  if (/\bmetal/.test(t) && !areasDelModelo.includes("metal"))
-    faltan.push("metal");
-  if (faltan.length === 0)
-    return null;
-  return `La descripción menciona ${faltan.join(" y ")}, pero el modelo asignado no tiene piezas de ${faltan.length === 1 ? "ese material" : "esos materiales"}. Revisa que sea el modelo correcto.`;
-}
-
-// src/api/calculo.ts
-var aprobado = (estado) => estado === "aprobado_tecnico" || estado === "liberado";
-async function cargarCalculo(db, proyectoId) {
-  const [p] = await db.select().from(proyecto).where(eq(proyecto.id, proyectoId));
-  if (!p)
-    throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
-  const items = await db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, proyectoId));
-  const versiones = [...new Set(items.filter((i) => aprobado(i.estado)).map((i) => i.versionCongeladaId).filter((v) => !!v))];
-  const [piezas, accesorios, materiales, optimizados, stocks, cambios] = await Promise.all([
-    versiones.length ? db.select().from(pieza).where(inArray(pieza.versionModeloId, versiones)) : [],
-    versiones.length ? db.select().from(accesorioModelo).where(inArray(accesorioModelo.versionModeloId, versiones)) : [],
-    db.select().from(material),
-    db.select().from(optimizado).where(eq(optimizado.proyectoId, proyectoId)),
-    db.select().from(stock),
-    items.length ? db.select({ desde: cambioEstadoItem.desde, hacia: cambioEstadoItem.hacia, creadoEn: cambioEstadoItem.creadoEn }).from(cambioEstadoItem).where(inArray(cambioEstadoItem.itemId, items.map((i) => i.id))) : []
-  ]);
-  const ultimoCambioDeAprobados = Math.max(0, ...cambios.filter((c) => aprobado(c.desde) !== aprobado(c.hacia)).map((c) => c.creadoEn.getTime()));
-  const nombre = new Map(materiales.map((m) => [m.id, m.nombre]));
-  const itemsCalculo = items.map((i) => {
-    const componentes = !aprobado(i.estado) ? [] : [
-      ...piezas.filter((x) => x.versionModeloId === i.versionCongeladaId).map((x) => ({
-        materialId: x.materialId,
-        origen: x.area,
-        consumoPorUnidad: x.consumoPorUnidad,
-        claveColor: x.claveColor,
-        descripcion: x.nombre,
-        cantidadPorUnidad: x.cantidadPorUnidad,
-        largoMm: x.largoMm,
-        anchoMm: x.anchoMm
-      })),
-      ...accesorios.filter((x) => x.versionModeloId === i.versionCongeladaId).map((x) => ({
-        materialId: x.materialId,
-        origen: x.area,
-        consumoPorUnidad: x.cantidadPorUnidad,
-        claveColor: x.claveColor,
-        descripcion: nombre.get(x.materialId) ?? x.materialId,
-        cantidadPorUnidad: x.cantidadPorUnidad,
-        largoMm: null,
-        anchoMm: null
-      }))
-    ];
-    return { itemId: i.id, estado: i.estado, cantidad: i.cantidad, colores: i.colores, componentes };
-  });
-  const itemsCorte = items.map((i) => ({
-    itemId: i.id,
-    estado: i.estado,
-    cantidad: i.cantidad,
-    colores: i.colores,
-    piezas: !aprobado(i.estado) ? [] : piezas.filter((x) => x.versionModeloId === i.versionCongeladaId && x.materialId && x.largoMm && x.anchoMm).map((x) => ({
-      descripcion: x.nombre,
-      materialId: x.materialId,
-      claveColor: x.claveColor,
-      largoMm: x.largoMm,
-      anchoMm: x.anchoMm,
-      cantidadPorUnidad: x.cantidadPorUnidad,
-      respetarVeta: x.respetarVeta,
-      cantoL1: x.cantoL1,
-      cantoL2: x.cantoL2,
-      cantoA1: x.cantoA1,
-      cantoA2: x.cantoA2
-    }))
-  }));
-  return {
-    proyecto: p,
-    items,
-    itemsCalculo,
-    itemsCorte,
-    materiales,
-    nombreDe: (id) => nombre.get(id) ?? id,
-    optimizados: optimizados.map((o) => ({ materialId: o.materialId, color: o.color, cantidad: o.cantidad, desactualizado: o.registradoEn.getTime() < ultimoCambioDeAprobados })),
-    stocks: stocks.map((s) => ({ materialId: s.materialId, color: s.color, cantidad: s.cantidad, actualizadoEn: s.actualizadoEn }))
-  };
-}
-function avisoDe(c, materialId, color, planchas) {
-  const m = c.materiales.find((x) => x.id === materialId);
-  if (!m?.planchaLargoMm || !m.planchaAnchoMm)
-    return null;
-  const area = areaPiezasM2(c.itemsCalculo, materialId, color);
-  if (area === 0)
-    return null;
-  return verificarOptimizado({ areaPiezasM2: area, areaPlanchaM2: m.planchaLargoMm * m.planchaAnchoMm / 1e6, planchas }).aviso;
-}
-async function comprometidoDeOtros(db, config, proyectoId) {
-  const otros = await db.select({ id: proyecto.id }).from(proyecto).where(and(eq(proyecto.estado, "activo"), ne(proyecto.id, proyectoId)));
-  const total = [];
-  for (const o of otros) {
-    const c = await cargarCalculo(db, o.id);
-    if (!c.items.some((i) => aprobado(i.estado)))
-      continue;
-    for (const l of calcularRequerimiento(c, config).lineas)
-      total.push({ materialId: l.materialId, color: l.color, cantidad: l.requerido });
-  }
-  return total;
-}
-function calcularRequerimiento(c, config, comprometido = []) {
-  const r = explotarMateriales({
-    comprometido,
-    items: c.itemsCalculo,
-    materiales: c.materiales.map((m) => ({ id: m.id, nombre: m.nombre, factorConversion: m.factorConversion, merma: m.merma })),
-    optimizados: c.optimizados,
-    stocks: c.stocks,
-    ahora: new Date,
-    diasStockVigente: config.diasStockVigente
-  });
-  return {
-    ...r,
-    lineas: r.lineas.map((l) => ({
-      ...l,
-      materialNombre: c.nombreDe(l.materialId),
-      aviso: l.optimizado === null ? null : avisoDe(c, l.materialId, l.color, l.optimizado)
-    }))
-  };
-}
-
-// src/api/imagenes.ts
-async function urlDeArchivo(almacen, fila) {
-  try {
-    return await almacen.urlLectura(fila.clave, fila.url);
-  } catch {
-    return null;
-  }
-}
-async function urlsDeArchivos(db, almacen, ids) {
-  const unicos = [...new Set(ids.filter((x) => !!x))];
-  if (unicos.length === 0)
-    return new Map;
-  const filas = await db.select({ id: archivo.id, clave: archivo.clave, url: archivo.url }).from(archivo).where(inArray(archivo.id, unicos));
-  const urls = await Promise.all(filas.map(async (f) => [f.id, await urlDeArchivo(almacen, f)]));
-  return new Map(urls.filter((x) => x[1] !== null));
-}
-async function verificarImagen(db, archivoId) {
-  const [a] = await db.select({ tipo: archivo.tipo }).from(archivo).where(eq(archivo.id, archivoId));
-  if (!a)
-    throw new ErrorDominio("El archivo no existe: sube la imagen primero");
-  if (!a.tipo.startsWith("image/"))
-    throw new ErrorDominio("La foto debe ser una imagen JPEG, PNG o WebP, no un PDF");
-}
-
-// src/api/avance.ts
-var visibleParaPlanta = (estado, config) => config.liberacionActiva ? estado === "liberado" : estado === "aprobado_tecnico" || estado === "liberado";
-async function calcularAvance(db, almacen, config, proyectoId) {
-  const calculo = await cargarCalculo(db, proyectoId);
-  const ahora = new Date;
-  const requerimiento = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, proyectoId));
-  const itemIds = calculo.items.map((i) => i.id);
-  const filas = itemIds.length ? await db.select().from(avanceItem).where(inArray(avanceItem.itemId, itemIds)) : [];
-  const estaciones = itemIds.length ? await db.select().from(avanceEstacion).where(inArray(avanceEstacion.itemId, itemIds)) : [];
-  const versionIds = [...new Set(calculo.items.map((i) => i.versionCongeladaId ?? i.versionModeloId).filter((v) => !!v))];
-  const versiones = versionIds.length ? await db.select({ id: versionModelo.id, modeloId: versionModelo.modeloId }).from(versionModelo).where(inArray(versionModelo.id, versionIds)) : [];
-  const modelos = versiones.length ? await db.select().from(modelo).where(inArray(modelo.id, [...new Set(versiones.map((v) => v.modeloId))])) : [];
-  const [piezasModelo, accesoriosModelo] = versionIds.length ? await Promise.all([
-    db.select({ version: pieza.versionModeloId, origen: pieza.area }).from(pieza).where(inArray(pieza.versionModeloId, versionIds)),
-    db.select({ version: accesorioModelo.versionModeloId, origen: accesorioModelo.area }).from(accesorioModelo).where(inArray(accesorioModelo.versionModeloId, versionIds))
-  ]) : [[], []];
-  const urls = await urlsDeArchivos(db, almacen, [...modelos.map((m) => m.imagenArchivoId), ...calculo.materiales.map((m) => m.imagenArchivoId), ...calculo.items.flatMap((i) => [i.imagenArchivoId, i.fichaArchivoId])]);
-  const necesidades = necesidadesPorItem(calculo.itemsCalculo.filter((i) => visibleParaPlanta(i.estado, config)), requerimiento.lineas, calculo.materiales.map((m) => ({ id: m.id, nombre: m.nombre, factorConversion: m.factorConversion, merma: m.merma })));
-  const material = new Map(calculo.materiales.map((m) => [m.id, m]));
-  const items = calculo.items.map((it) => {
-    const visible = visibleParaPlanta(it.estado, config);
-    const componentes = calculo.itemsCalculo.find((x) => x.itemId === it.id).componentes;
-    const areas = visible ? areasDeItem(componentes) : [];
-    const registros = filas.filter((f) => f.itemId === it.id);
-    const resumenes = new Map(areas.map((ar) => [ar, resumenDeArea(ar, Object.fromEntries(estaciones.filter((e) => e.itemId === it.id && e.area === ar).map((e) => [e.estacion, e.terminadas])), it.cantidad)]));
-    const terminadas = Object.fromEntries(areas.map((ar) => [ar, resumenes.get(ar).equivalente]));
-    const versionDelItem = it.versionCongeladaId ?? it.versionModeloId;
-    const areasModelo = areasDeItem([...piezasModelo, ...accesoriosModelo].filter((x) => x.version === versionDelItem));
-    const mod = modelos.find((m) => m.id === versiones.find((v) => v.id === (it.versionCongeladaId ?? it.versionModeloId))?.modeloId);
-    return {
-      itemId: it.id,
-      descripcion: it.descripcion,
-      cantidad: it.cantidad,
-      estado: it.estado,
-      aprobado: visible,
-      porcentaje: porcentajeItem(areas, terminadas, it.cantidad),
-      areas: areas.map((a) => {
-        const r = resumenes.get(a);
-        return { area: a, estaciones: r.estaciones, terminadas: r.terminadas, equivalente: r.equivalente, cantidad: it.cantidad, estado: r.estado, horasEstimadas: registros.find((f) => f.area === a)?.horasEstimadas ?? null };
-      }),
-      tipo: (mod ? tipoDeMueble(mod.categoria) : "otro") !== "otro" ? tipoDeMueble(mod.categoria) : tipoDeMueble(it.descripcion),
-      areasModelo,
-      aviso: avisoDeAreas(it.descripcion, areasModelo),
-      modeloNombre: mod?.nombre ?? null,
-      imagenUrl: (mod?.imagenArchivoId ? urls.get(mod.imagenArchivoId) : undefined) ?? (it.imagenArchivoId ? urls.get(it.imagenArchivoId) : undefined) ?? null,
-      fichaUrl: it.fichaArchivoId ? urls.get(it.fichaArchivoId) ?? null : null,
-      necesidades: (necesidades[it.id] ?? []).map((n) => {
-        const m = material.get(n.materialId);
-        return { ...n, materialNombre: m?.nombre ?? n.materialId, tipo: m?.tipo ?? null, imagenUrl: m?.imagenArchivoId ? urls.get(m.imagenArchivoId) ?? null : null };
-      })
-    };
-  });
-  return {
-    general: avanceProyecto(items.map((i) => ({ aprobado: i.aprobado, cantidad: i.cantidad, porcentaje: i.porcentaje }))),
-    tiempo: {
-      fechaEntrega: calculo.proyecto.fechaDespacho,
-      ...tiempoRestante({ areas: items.flatMap((i) => i.areas.map((x) => ({ terminadas: x.equivalente, cantidad: x.cantidad, horasEstimadas: x.horasEstimadas }))), fechaEntrega: calculo.proyecto.fechaDespacho, ahora })
-    },
-    items
-  };
 }
 
 // src/api/rutas/proyectos.ts
@@ -65983,6 +66150,7 @@ function crearApp(deps) {
     app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
   app.use("/api/*", autenticar(deps.resolverUsuario, deps.config.accesoAbierto));
   app.get("/api/yo", requiereSesion, (c) => c.json(c.get("usuario")));
+  app.get("/api/pendientes", requiereSesion, async (c) => c.json(await cargarPendientes(deps.db, deps.almacen, deps.config, c.get("usuario").rol)));
   app.route("/api/materiales", rutasMateriales(deps));
   app.route("/api/modelos", rutasModelos(deps));
   app.route("/api/versiones", rutasVersiones(deps));
@@ -65995,6 +66163,7 @@ function crearApp(deps) {
   app.route("/api/proyectos", rutasProyectos(deps));
   app.route("/api/proyectos", rutasRequerimiento(deps));
   app.route("/api/items", rutasItems(deps));
+  app.route("/api", rutasDespachos(deps));
   return app;
 }
 // node_modules/@better-auth/core/dist/db/index.mjs
@@ -81765,7 +81934,7 @@ async function resolveUserId(ctx, userId) {
     });
   return resolvedUserId;
 }
-var accountSelectionSchema = union([strictObject({
+var accountSelectionSchema = union2([strictObject({
   accountId: string2().meta({ description: "The Better Auth account ID" }),
   userId: string2().meta({ description: "The user ID associated with the account" }).optional()
 }), strictObject({

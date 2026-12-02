@@ -4,7 +4,7 @@ import { ROLES, type Rol } from "./tipos";
 
 const PERMITIDOS_PARA_PRUEBA: Record<Accion, true> = {
   "proyecto.crear": true, "item.cargar": true, "biblioteca.editar": true, "checklist.editar": true, "item.revisar": true,
-  "item.liberar": true, "stock.editar": true, "optimizado.registrar": true, "avance.registrar": true, "proyecto.fecha": true, "proyecto.archivar": true,
+  "item.liberar": true, "stock.editar": true, "optimizado.registrar": true, "avance.registrar": true, "proyecto.fecha": true, "proyecto.archivar": true, "despacho.registrar": true,
 };
 
 test("matriz de permisos del spec", () => {
@@ -39,6 +39,7 @@ test("cada acción la pueden exactamente los roles del spec", () => {
     "avance.registrar": ["planta", "coordinacion"],
     "proyecto.fecha": ["ventas", "coordinacion", "gerencia"],
     "proyecto.archivar": ["ventas", "coordinacion", "gerencia"],
+    "despacho.registrar": ["almacen", "coordinacion", "gerencia"],
   };
   for (const [accion, roles] of Object.entries(esperado) as [Accion, Rol[]][]) {
     expect(ROLES.filter((r) => r !== "admin" && puede(r, accion))).toEqual(ROLES.filter((r) => roles.includes(r)));

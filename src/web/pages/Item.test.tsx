@@ -205,3 +205,48 @@ test("si el ítem trae su ficha como imagen, el visor muestra esa imagen y no el
   expect(screen.queryByTitle(/Plano/)).toBeNull(); // sin marco de PDF
   expect(((await screen.findByRole("link", { name: "Ver la OP completa (PDF)" })) as HTMLAnchorElement).href).toContain("/op.pdf");
 });
+
+test("Almacén registra un despacho con su guía y se ve en la lista con lo que falta por despachar", async () => {
+  await ficha("almacen", "aprobado");
+  await screen.findByRole("heading", { name: "Despachos" });
+  expect(screen.getByText("0 de 10 despachadas")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Unidades a despachar"), { target: { value: "4" } });
+  fireEvent.change(screen.getByLabelText("Guía de remisión (opcional)"), { target: { value: "T001-000123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Registrar despacho" }));
+  await screen.findByText("4 de 10 despachadas");
+  expect(screen.getByText("T001-000123")).toBeTruthy();
+});
+
+test("un despacho mayor a lo que falta no se envía: el campo tiene como máximo lo que queda", async () => {
+  await ficha("almacen", "aprobado");
+  await screen.findByRole("heading", { name: "Despachos" });
+  fireEvent.change(screen.getByLabelText("Unidades a despachar"), { target: { value: "11" } });
+  fireEvent.click(screen.getByRole("button", { name: "Registrar despacho" }));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.getByText("0 de 10 despachadas")).toBeTruthy(); // el navegador no deja enviar 11 (el motivo del servidor lo cubren las pruebas de la API)
+  expect((screen.getByLabelText("Unidades a despachar") as HTMLInputElement).max).toBe("10");
+});
+
+test("una salida equivocada se anula y deja de contar, pero sigue visible como anulada", async () => {
+  await ficha("almacen", "aprobado");
+  await screen.findByRole("heading", { name: "Despachos" });
+  fireEvent.change(screen.getByLabelText("Unidades a despachar"), { target: { value: "6" } });
+  fireEvent.click(screen.getByRole("button", { name: "Registrar despacho" }));
+  await screen.findByText("6 de 10 despachadas");
+  fireEvent.click(screen.getByRole("button", { name: "Anular despacho de 6 unidades" }));
+  await screen.findByText("0 de 10 despachadas");
+  expect(screen.getByText("Anulado")).toBeTruthy();
+});
+
+test("Ventas ve los despachos pero no el formulario para registrarlos", async () => {
+  await ficha("ventas", "aprobado");
+  await screen.findByRole("heading", { name: "Despachos" });
+  expect(screen.getByText("0 de 10 despachadas")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Registrar despacho" })).toBeNull();
+});
+
+test("un ítem sin aprobar no muestra la sección de despachos", async () => {
+  await ficha("almacen", "porRevisar");
+  await screen.findByText("Avance de fabricación").catch(() => undefined);
+  expect(screen.queryByRole("heading", { name: "Despachos" })).toBeNull();
+});

@@ -55,6 +55,7 @@ await como("planta", `/api/items/${item.id}/avance/melamina`, "PUT", { terminada
 for (const [estacion, n] of [["corte", item.cantidad], ["soldadura", Math.floor(item.cantidad * 0.6)], ["pintura", Math.floor(item.cantidad * 0.2)]] as const) {
   await como("planta", `/api/items/${item.id}/avance/metal/${estacion}`, "PUT", { terminadas: n });
 }
+await como("almacen", `/api/items/${item.id}/despachos`, "POST", { cantidad: 5, documento: "T001-000001", nota: "Primer envío" });
 const materiales = await leer<{ id: string; nombre: string }[]>(como("almacen", "/api/materiales"));
 const melamina = materiales.find((m) => /melamina/i.test(m.nombre));
 if (melamina) await como("almacen", `/api/materiales/${melamina.id}/stock`, "PUT", { color: "Haya", cantidad: 3 });

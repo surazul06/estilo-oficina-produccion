@@ -19,12 +19,13 @@ export interface Necesidad {
   estado: "hay" | "falta" | "sin_dato_stock" | "sin_calculo"; estimado: number | null; faltante: number | null; stock: number | null; stockDesactualizado: boolean;
 }
 export interface AvanceItemDato {
-  itemId: string; descripcion: string; cantidad: number; aprobado: boolean; porcentaje: number; modeloNombre: string | null; imagenUrl: string | null; fichaUrl: string | null;
+  itemId: string; descripcion: string; cantidad: number; despachadas: number; aprobado: boolean; porcentaje: number; modeloNombre: string | null; imagenUrl: string | null; fichaUrl: string | null;
   areas: { area: "melamina" | "metal" | "tercero"; estado: "pendiente" | "en_proceso" | "terminado"; terminadas: number; equivalente: number; cantidad: number; horasEstimadas: number | null; estaciones: { estacion: string; terminadas: number }[] }[];
   tipo: TipoMueble; areasModelo: ("melamina" | "metal" | "tercero")[]; aviso: string | null;
   necesidades: Necesidad[];
 }
 export interface AvanceProyecto {
+  despacho: { unidades: number; despachadas: number; completo: boolean };
   general: { porcentaje: number | null; itemsContados: number; itemsSinAprobar: number };
   tiempo: { fechaEntrega: string | null; diasRestantes: number | null; horasRestantes: number | null; areasSinEstimar: number };
   items: AvanceItemDato[];
@@ -163,7 +164,7 @@ export function Proyecto() {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <Indicador titulo="Ítems aprobados" tono={aprobados === p.items.length && p.items.length > 0 ? "ok" : "aviso"}
           valor={`${aprobados} de ${p.items.length}`} detalle={p.items.length - aprobados > 0 ? `${p.items.length - aprobados} por aprobar` : "Todos aprobados"} />
         <Indicador titulo="Avance de fabricación" tono={estadoGeneral.tono}
@@ -173,6 +174,9 @@ export function Proyecto() {
           valor={resumen.datos ? resumen.datos.materialesConFaltante : "—"}
           detalle={resumen.datos ? (resumen.datos.materialesSinDatoDeStock > 0 ? `Sin dato de stock en ${resumen.datos.materialesSinDatoDeStock} material${resumen.datos.materialesSinDatoDeStock === 1 ? "" : "es"}` : "Con el stock al día") : undefined} />
         <Indicador titulo="Entrega" tono={tonoEntrega(dias) ?? "neutro"} valor={fechaCorta(a?.tiempo.fechaEntrega ?? p.fechaDespacho)} detalle={a ? textoDias(a.tiempo.diasRestantes) : undefined} />
+        <Indicador titulo="Despacho" tono={!a ? undefined : a.despacho.completo ? "ok" : a.despacho.despachadas > 0 ? "aviso" : "neutro"}
+          valor={a ? (a.despacho.completo ? "Entregado" : `${a.despacho.despachadas} de ${a.despacho.unidades} unidades`) : "—"}
+          detalle={a ? (a.despacho.completo ? "Salieron todas las unidades" : a.despacho.despachadas === 0 ? "Todavía no sale nada" : `Faltan ${a.despacho.unidades - a.despacho.despachadas} por despachar`) : undefined} />
         <Indicador titulo="Horas restantes estimadas"
           valor={a ? (a.tiempo.horasRestantes === null ? "Sin estimar" : `${a.tiempo.horasRestantes} h`) : "—"}
           detalle={a && a.tiempo.areasSinEstimar > 0 ? `Solo lo estimado · ${a.tiempo.areasSinEstimar} área${a.tiempo.areasSinEstimar === 1 ? "" : "s"} sin estimar` : undefined} />
@@ -241,7 +245,7 @@ export function Proyecto() {
       {p.items.length === 0
         ? <p className="text-gray-600">Este proyecto todavía no tiene ítems.</p>
         : (
-          <Tabla columnas={["Foto", "Ítem", "Cantidad", "Tipo y áreas", "Estado", "Avance", "Producción", "Materiales y accesorios"]}>
+          <Tabla columnas={["Foto", "Ítem", "Cantidad", "Tipo y áreas", "Estado", "Avance", "Producción", "Despacho", "Materiales y accesorios"]}>
             {p.items.map((i) => {
               const d = avanceDe.get(i.id);
               const prod = produccionDe(d?.aprobado ? d.porcentaje : null);
@@ -273,6 +277,7 @@ export function Proyecto() {
                   <Celda etiqueta="Estado" tono={TONO_ESTADO_ITEM[i.estado]}>{ETIQUETA_ESTADO_ITEM[i.estado]}</Celda>
                   <Celda etiqueta="Avance">{d?.aprobado ? <Barra valor={d.porcentaje} /> : "—"}</Celda>
                   <Celda etiqueta="Producción" tono={prod.tono}>{prod.texto}</Celda>
+                  <Celda etiqueta="Despacho" tono={!d ? undefined : d.despachadas >= i.cantidad ? "ok" : d.despachadas > 0 ? "aviso" : "neutro"}>{d ? `${d.despachadas}/${i.cantidad}` : "…"}</Celda>
                   <Celda etiqueta="Materiales y accesorios" tono={mats.tono}>{mats.texto}</Celda>
                 </Fila>
               );

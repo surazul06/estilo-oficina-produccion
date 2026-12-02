@@ -258,3 +258,18 @@ export const avanceEstacion = sqliteTable("avance_estacion", {
   uniqueIndex("avance_estacion_unica").on(t.itemId, t.area, t.estacion),
   check("avance_estacion_no_negativas", sql`${t.terminadas} >= 0`),
 ]);
+
+/** Unidades de un ítem que salieron hacia el cliente (una fila por salida). Una salida equivocada se anula, no se borra. */
+export const despacho = sqliteTable("despacho", {
+  id: id(),
+  itemId: text("item_id").notNull().references(() => itemProyecto.id),
+  cantidad: integer("cantidad").notNull(),
+  /** Número de la guía de remisión u otro documento de salida (opcional). */
+  documento: text("documento"),
+  nota: text("nota"),
+  fecha: fecha("fecha").notNull().$defaultFn(() => new Date()),
+  registradoPor: text("registrado_por").notNull().references(() => usuario.id),
+  anuladoEn: fecha("anulado_en"),
+  anuladoPor: text("anulado_por").references(() => usuario.id),
+  creadoEn: creadoEn(),
+}, (t) => [check("despacho_cantidad_positiva", sql`${t.cantidad} > 0`)]);

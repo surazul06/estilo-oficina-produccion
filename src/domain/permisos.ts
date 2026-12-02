@@ -3,7 +3,7 @@ import type { Rol, RolSesion } from "./tipos";
 export type Accion =
   | "proyecto.crear" | "item.cargar" | "biblioteca.editar" | "checklist.editar"
   | "item.revisar" | "item.liberar" | "stock.editar" | "optimizado.registrar"
-  | "avance.registrar" | "proyecto.fecha" | "proyecto.archivar";
+  | "avance.registrar" | "proyecto.fecha" | "proyecto.archivar" | "despacho.registrar";
 
 const PERMITIDOS: Record<Accion, readonly Rol[]> = {
   "proyecto.crear": ["ventas", "diseno", "gerencia"],
@@ -17,6 +17,7 @@ const PERMITIDOS: Record<Accion, readonly Rol[]> = {
   "avance.registrar": ["planta", "coordinacion"],
   "proyecto.fecha": ["ventas", "coordinacion", "gerencia"],
   "proyecto.archivar": ["ventas", "coordinacion", "gerencia"],
+  "despacho.registrar": ["almacen", "coordinacion", "gerencia"],
 };
 
 /** El administrador puede todo; el visor, nada. */

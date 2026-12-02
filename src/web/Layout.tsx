@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useEffect } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { puede } from "../domain/permisos";
 import type { Rol } from "../domain/tipos";
 import { Boton } from "./ui";
 import { useSesion } from "./sesion";
+import { useCarga } from "./useApi";
 
 export const ETIQUETA_ROL: Record<Rol | "visor", string> = {
   ventas: "Ventas", diseno: "Diseño", coordinacion: "Coordinación", planta: "Planta", almacen: "Almacén", gerencia: "Gerencia", admin: "Administrador", visor: "Solo lectura",
@@ -13,6 +15,7 @@ const Icono = ({ children }: { children: ReactNode }) => (
   <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
 );
 const ICONOS = {
+  pendientes: <Icono><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8" /><path d="M13.7 20a2 2 0 0 1-3.4 0" /></Icono>,
   proyectos: <Icono><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M8 4v5" /></Icono>,
   modelos: <Icono><path d="M3 9l9-5 9 5-9 5-9-5z" /><path d="M3 14l9 5 9-5" /></Icono>,
   materiales: <Icono><path d="M4 7l8-4 8 4v10l-8 4-8-4V7z" /><path d="M4 7l8 4 8-4M12 11v10" /></Icono>,
@@ -22,8 +25,14 @@ const ICONOS = {
 export function Layout() {
   const { usuario, conSesion, salir } = useSesion();
   const navegar = useNavigate();
+  const lugar = useLocation();
+  // El número del menú se vuelve a pedir al cambiar de pantalla, para que no quede viejo después de resolver algo.
+  const pendientes = useCarga<unknown[]>(usuario ? "/api/pendientes" : null);
+  useEffect(() => { pendientes.recargar(); }, [lugar.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!usuario) return null;
+  const cuantos = pendientes.datos?.length ?? 0;
   const enlaces = [
+    { a: "/pendientes", texto: "Pendientes", icono: ICONOS.pendientes, ver: true, cuenta: cuantos },
     { a: "/proyectos", texto: "Proyectos", icono: ICONOS.proyectos, ver: true },
     { a: "/modelos", texto: "Modelos", icono: ICONOS.modelos, ver: true },
     { a: "/materiales", texto: "Materiales", icono: ICONOS.materiales, ver: usuario.rol !== "ventas" },
@@ -42,7 +51,7 @@ export function Layout() {
             {enlaces.map((e) => (
               <NavLink key={e.a} to={e.a}
                 className={({ isActive }) => `flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold md:py-4 ${isActive ? "border-blue-600 text-blue-700" : "border-transparent text-gray-600 hover:text-gray-900"}`}>
-                {e.icono}{e.texto}
+                {e.icono}{e.texto}{(e.cuenta ?? 0) > 0 && <span className="ml-1 rounded-full bg-red-600 px-1.5 text-xs font-bold text-white" aria-label={`${e.cuenta} pendientes`}>{e.cuenta}</span>}
               </NavLink>
             ))}
           </nav>
