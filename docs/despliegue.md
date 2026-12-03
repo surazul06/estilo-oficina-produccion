@@ -1,5 +1,7 @@
 # Publicar la plataforma en internet (gratis)
 
+> Si la plataforma se va a usar con datos reales de clientes, mira primero [docs/servidor-propio.md](servidor-propio.md): Vercel Hobby es solo para uso no comercial.
+
 Resultado: un enlace (por ejemplo `https://estilo-oficina.vercel.app`) que abre la plataforma en computadora o celular, **sin pedir clave para mirar**. Para editar, cada persona entra con su usuario.
 
 Piezas: **Vercel** (la página y el servidor), **Turso** (la base de datos) y **Vercel Blob** (fotos y planos).

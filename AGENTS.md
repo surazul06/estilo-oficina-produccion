@@ -5,6 +5,7 @@ Plataforma de producción y despiece de Estilo Oficina. Spec y plan en `docs/sup
 ## Comandos
 - `bun test`: toda la suite. Debe quedar en verde antes de cada commit.
 - `bun run dev`: servidor de desarrollo.
+- `bun run servidor`: plataforma completa para una Mac de la oficina (ver `docs/servidor-propio.md`).
 
 ## Reglas
 - `src/db/schema.ts` es la única fuente de los datos. Si cambia, se genera la migración.
