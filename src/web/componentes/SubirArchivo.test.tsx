@@ -90,3 +90,15 @@ test("si falla la subida a Blob se muestra un error claro y no se confirma nada"
   await screen.findByText(/No se pudo subir el archivo/);
   expect((await deps.db.select().from(archivo))[0]!.url).toBeNull();
 });
+
+test("ofrece «Tomar foto» con la cámara y sube lo que se toma", async () => {
+  await entornoWeb("diseno");
+  const recibidos: string[] = [];
+  render(<SubirArchivo etiqueta="Archivo" tipos="plano" alSubir={async (id) => { recibidos.push(id); }} />);
+  const camara = screen.getByLabelText("Tomar foto de Archivo") as HTMLInputElement;
+  expect(camara.getAttribute("capture")).toBe("environment");
+  expect(camara.accept).toBe("image/*");
+  fireEvent.change(camara, { target: { files: [foto()] } });
+  await screen.findByText("Archivo subido");
+  expect(recibidos.length).toBe(1);
+});

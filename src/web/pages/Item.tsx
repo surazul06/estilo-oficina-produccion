@@ -7,6 +7,7 @@ import { api } from "../api";
 import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { EstacionesArea } from "../componentes/EstacionesArea";
 import { VisorPlano } from "../componentes/VisorPlano";
+import { SubirArchivo } from "../componentes/SubirArchivo";
 import { ETIQUETA_AREA, ETIQUETA_ESTADO_AVANCE, ETIQUETA_ESTADO_ITEM, fechaCorta, TONO_AVANCE, TONO_ESTADO_ITEM } from "../formato";
 import { useSesion } from "../sesion";
 import { Boton, Campo, Celda, Dato, EstadoGrande, Etiqueta, Fila, Mensaje, rellenoDe, Selector, Tabla, Tarjeta, Ubicacion, type Tono } from "../ui";
@@ -241,6 +242,12 @@ export function Item() {
         <section aria-label="Plano" className="lg:sticky lg:top-20 lg:self-start">
           <VisorPlano url={planoUrl} tipo={planoTipo} nombre={planoNombre} pagina={it.paginaFuente} />
           {faltaFicha && <p className="mt-2 text-sm text-gray-700">Este ítem todavía no tiene su ficha. En el proyecto, usa «Cargar fichas desde la OP» para asignar la hoja de cada mueble.</p>}
+          {puede(rol, "item.cargar") && (
+            <div className="mt-3">
+              <SubirArchivo etiqueta="Foto o ficha del ítem" tipos="imagen" id="foto-item"
+                alSubir={async (archivoId) => { await api(`/api/items/${it.id}/ficha`, { method: "PUT", body: JSON.stringify({ archivoId }) }); recargarTodo(); }} />
+            </div>
+          )}
           {fuentePdf && <a className="mt-2 inline-block text-sm text-blue-700 hover:underline" href={archivoFuente.datos?.url} target="_blank" rel="noreferrer">Ver la OP completa (PDF)</a>}
         </section>
 

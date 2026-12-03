@@ -273,3 +273,18 @@ test("el aviso de que el modelo es de otro tipo de mueble aparece junto al títu
   montar(`/proyectos/${it[0]!.proyectoId}/items/${itemId}`);
   await screen.findByText(/El ítem es un anaquel, pero el modelo asignado es de mesas/);
 });
+
+test("Ventas puede subir o tomar la foto/ficha de un ítem y pasa a ser su imagen", async () => {
+  const { deps, itemId } = await ficha("ventas");
+  const entrada = await screen.findByLabelText("Foto o ficha del ítem");
+  fireEvent.change(entrada, { target: { files: [new File([new Uint8Array([255, 216, 255])], "ficha.jpg", { type: "image/jpeg" })] } });
+  await screen.findByText("Archivo subido");
+  await waitFor(async () => expect((await deps.db.select().from(itemProyecto).where(eq(itemProyecto.id, itemId)))[0]!.fichaArchivoId).not.toBeNull());
+  expect(screen.getByLabelText("Tomar foto de Foto o ficha del ítem")).toBeTruthy();
+});
+
+test("Planta no ve dónde subir la foto del ítem", async () => {
+  await ficha("planta");
+  await screen.findByRole("heading", { name: "Mesa CPU aula 2" });
+  expect(screen.queryByLabelText("Foto o ficha del ítem")).toBeNull();
+});
