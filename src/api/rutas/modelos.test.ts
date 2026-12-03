@@ -193,3 +193,33 @@ test("solo Diseño cambia el plano (403) y una versión validada ya no lo cambia
   await app.request(`/api/versiones/${v}/validar`, json("diseno"));
   expect((await app.request(`/api/versiones/${v}/plano`, json("diseno", { archivoId: pdf }, "PUT"))).status).toBe(409);
 });
+
+test("clonar un modelo crea otro con código nuevo, versión 1 en borrador y el despiece copiado", async () => {
+  const { app, mel, tubo } = await entorno();
+  const { m, v } = await modeloConVersion(app);
+  await app.request(`/api/versiones/${v}/despiece`, json("diseno", despiece(mel, tubo), "PUT"));
+  await app.request(`/api/versiones/${v}/validar`, json("diseno", {}));
+
+  const res = await app.request(`/api/modelos/${m}/clonar`, json("diseno", { codigo: "M-A2", nombre: "Mesa 1.20x0.60" }));
+  expect(res.status).toBe(201);
+  const copia = (await res.json()) as { id: string; codigo: string; nivel: string; categoria: string; versionId: string };
+  expect(copia).toMatchObject({ codigo: "M-A2", nivel: "secundaria", categoria: "mesa" });
+  expect(copia.id).not.toBe(m);
+
+  const lectura = (await (await app.request(`/api/versiones/${copia.versionId}`, { headers: { "x-rol": "planta" } })).json()) as { numero: number; estado: string; piezas: { nombre: string; materialId: string }[] };
+  expect(lectura).toMatchObject({ numero: 1, estado: "borrador" });
+  expect(lectura.piezas.map((p) => p.nombre).sort()).toEqual(["Pata", "Tablero"]);
+
+  // el original queda igual (validada, con sus 2 piezas)
+  const original = (await (await app.request(`/api/versiones/${v}`, { headers: { "x-rol": "planta" } })).json()) as { estado: string; piezas: unknown[] };
+  expect(original).toMatchObject({ estado: "validada" });
+  expect(original.piezas).toHaveLength(2);
+});
+
+test("clonar con un código que ya existe → 409; sin permiso de biblioteca → 403; modelo inexistente → 404", async () => {
+  const { app } = await entorno();
+  const { m } = await modeloConVersion(app);
+  expect((await app.request(`/api/modelos/${m}/clonar`, json("diseno", { codigo: "M-A1", nombre: "Otra" }))).status).toBe(409);
+  expect((await app.request(`/api/modelos/${m}/clonar`, json("ventas", { codigo: "M-X", nombre: "Otra" }))).status).toBe(403);
+  expect((await app.request(`/api/modelos/no-existe/clonar`, json("diseno", { codigo: "M-X", nombre: "Otra" }))).status).toBe(404);
+});

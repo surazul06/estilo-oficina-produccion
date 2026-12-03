@@ -108,3 +108,21 @@ test("en una versión validada no se puede cambiar el plano", async () => {
   await screen.findByText("Tablero superior");
   expect(screen.queryByLabelText("Subir plano (PDF o imagen)")).toBeNull();
 });
+
+test("Diseño clona el modelo con otro código y llega al modelo nuevo con el despiece copiado", async () => {
+  const { m } = await conVersion("diseno", "validada");
+  montar(`/modelos/${m}`);
+  await screen.findByText("Tablero superior");
+  fireEvent.change(screen.getByLabelText("Código del modelo nuevo"), { target: { value: "MES-CPU-800" } });
+  fireEvent.change(screen.getByLabelText("Nombre del modelo nuevo"), { target: { value: "Mesa CPU 800" } });
+  fireEvent.click(screen.getByRole("button", { name: "Clonar modelo" }));
+  await screen.findByRole("heading", { name: "Mesa CPU 800" });
+  await screen.findByDisplayValue("Tablero superior"); // la copia queda en borrador y editable
+});
+
+test("Planta no ve el formulario para clonar", async () => {
+  const { m } = await conVersion("planta", "validada");
+  montar(`/modelos/${m}`);
+  await screen.findByText("Tablero superior");
+  expect(screen.queryByRole("button", { name: "Clonar modelo" })).toBeNull();
+});

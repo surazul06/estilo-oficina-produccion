@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
 import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { useSesion } from "../sesion";
 import { SubirArchivo } from "../componentes/SubirArchivo";
-import { Boton, Mensaje, Tarjeta } from "../ui";
+import { Boton, Campo, Mensaje, Tarjeta } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
 import { ETIQUETA_VERSION, type VersionResumen } from "./Modelos";
 
@@ -165,6 +165,7 @@ export function Modelo() {
   const materiales = useCarga<MaterialMin[]>("/api/materiales");
   const [elegida, setElegida] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const irA = useNavigate();
 
   const ordenadas = [...(modelo.datos?.versiones ?? [])].sort((a, b) => a.numero - b.numero);
   const versionId = elegida ?? ordenadas[ordenadas.length - 1]?.id ?? null;
@@ -179,6 +180,20 @@ export function Modelo() {
       modelo.recargar(); version.recargar();
     } catch (e) {
       setError(mensajeDe(e));
+    }
+  }
+
+  async function clonar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    const campos = e.currentTarget.elements;
+    const leer = (n: string) => (campos.namedItem(n) as HTMLInputElement).value.trim();
+    try {
+      const r = await api<{ id: string }>(`/api/modelos/${id}/clonar`, { method: "POST", body: JSON.stringify({ codigo: leer("codigo"), nombre: leer("nombre") }) });
+      setElegida(null);
+      irA(`/modelos/${r.id}`);
+    } catch (err) {
+      setError(mensajeDe(err));
     }
   }
 
@@ -225,6 +240,17 @@ export function Modelo() {
         </div>
         {editor && v?.estado === "borrador" && <p className="mt-2 text-sm text-gray-600">Guarda el despiece antes de validar. Una versión validada ya no se edita: se crea una versión nueva.</p>}
       </Tarjeta>
+
+      {editor && (
+        <Tarjeta>
+          <form onSubmit={(e) => void clonar(e)} className="flex flex-wrap items-end gap-3">
+            <Campo etiqueta="Código del modelo nuevo" id="clon-codigo" name="codigo" required />
+            <Campo etiqueta="Nombre del modelo nuevo" id="clon-nombre" name="nombre" required />
+            <Boton type="submit" variante="suave">Clonar modelo</Boton>
+          </form>
+          <p className="mt-2 text-sm text-gray-600">Copia el despiece de este modelo a uno nuevo en borrador, para ajustar las medidas.</p>
+        </Tarjeta>
+      )}
 
       {v && (v.planoUrl || (editor && v.estado === "borrador")) && (
         <Tarjeta>

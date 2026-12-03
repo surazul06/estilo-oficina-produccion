@@ -96,6 +96,31 @@ export function rutasModelos({ db, almacen }: Deps) {
     return c.json(v, 201);
   });
 
+  // Modelo nuevo a partir de otro (familias: misma estructura, otra medida). Copia el despiece
+  // de la última versión validada (o, si no hay, de la más reciente) a una versión 1 en borrador.
+  r.post("/:id/clonar", guardia("biblioteca.editar"), async (c) => {
+    const [origen] = await db.select().from(modelo).where(eq(modelo.id, c.req.param("id")));
+    if (!origen) throw noEncontrado("Modelo");
+    const datos = await leerCuerpo(c, z.object({ codigo: z.string().trim().min(1), nombre: z.string().trim().min(1) }));
+    const [igual] = await db.select().from(modelo).where(eq(modelo.codigo, datos.codigo));
+    if (igual) throw new ErrorDominio(`Ya existe un modelo con el código ${datos.codigo}`, "conflicto");
+
+    const versiones = await db.select().from(versionModelo).where(eq(versionModelo.modeloId, origen.id));
+    const fuente = [...versiones].sort((a, b) => Number(b.estado === "validada") - Number(a.estado === "validada") || b.numero - a.numero)[0];
+
+    const [copia] = await db.insert(modelo).values({ ...datos, nivel: origen.nivel, categoria: origen.categoria, imagenArchivoId: origen.imagenArchivoId }).returning();
+    const [v] = await db.insert(versionModelo).values({ modeloId: copia!.id, numero: 1, planoArchivoId: fuente?.planoArchivoId ?? null, notas: `Copia de ${origen.codigo}` }).returning();
+    if (fuente) {
+      const [piezas, accesorios] = await Promise.all([
+        db.select().from(pieza).where(eq(pieza.versionModeloId, fuente.id)),
+        db.select().from(accesorioModelo).where(eq(accesorioModelo.versionModeloId, fuente.id)),
+      ]);
+      if (piezas.length) await db.insert(pieza).values(piezas.map(({ id: _id, ...p }) => ({ ...p, versionModeloId: v!.id })));
+      if (accesorios.length) await db.insert(accesorioModelo).values(accesorios.map(({ id: _id, ...a }) => ({ ...a, versionModeloId: v!.id })));
+    }
+    return c.json({ ...copia!, versionId: v!.id }, 201);
+  });
+
   return r;
 }
 
