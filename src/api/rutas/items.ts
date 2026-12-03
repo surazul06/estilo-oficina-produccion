@@ -131,6 +131,14 @@ export function rutasItems({ db, config }: Deps) {
 
     const nuevo = aplicarTransicion({ estado: it.estado, revision: it.revision }, hacia, usuario.rol, motivo);
 
+    // Lo mismo al liberar: un ítem aprobado antes de este control no debe llegar a Planta con el modelo de otro mueble.
+    if (hacia === "liberado" && it.versionCongeladaId) {
+      const [dueno] = await db.select({ categoria: modelo.categoria, nombre: modelo.nombre }).from(versionModelo)
+        .innerJoin(modelo, eq(modelo.id, versionModelo.modeloId)).where(eq(versionModelo.id, it.versionCongeladaId));
+      const aviso = dueno ? avisoDeTipo(it.descripcion, dueno) : null;
+      if (aviso) throw new ErrorDominio(`${aviso} Pulsa «Volver a revisión» para corregirlo.`, "conflicto");
+    }
+
     if (hacia === "aprobado_tecnico") {
       if (!it.versionModeloId) throw new ErrorDominio("Enlaza el ítem a un modelo antes de aprobarlo", "conflicto");
       // Un anaquel no se aprueba con el modelo de una mesa: se corrige el modelo antes.

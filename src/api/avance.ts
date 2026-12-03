@@ -52,6 +52,8 @@ export async function calcularAvance(db: Db, almacen: AlmacenArchivos, config: C
     const versionDelItem = it.versionCongeladaId ?? it.versionModeloId;
     const areasModelo = areasDeItem([...piezasModelo, ...accesoriosModelo].filter((x) => x.version === versionDelItem));
     const mod = modelos.find((m) => m.id === versiones.find((v) => v.id === (it.versionCongeladaId ?? it.versionModeloId))?.modeloId);
+    // Si el modelo es de otro tipo de mueble (un anaquel con el modelo de una mesa), su foto no sirve para este ítem.
+    const avisoTipo = mod ? avisoDeTipo(it.descripcion, mod) : null;
     return {
       itemId: it.id, descripcion: it.descripcion, cantidad: it.cantidad, estado: it.estado, aprobado: visible,
       despachadas: resumenDespacho(it.cantidad, despachos.filter((d) => d.itemId === it.id)).despachadas,
@@ -64,10 +66,10 @@ export async function calcularAvance(db: Db, almacen: AlmacenArchivos, config: C
       tipo: (mod ? tipoDeMueble(mod.categoria) : "otro") !== "otro" ? tipoDeMueble(mod!.categoria) : tipoDeMueble(it.descripcion),
       areasModelo,
       // Primero el desajuste de tipo (anaquel con el modelo de una mesa) y, si no hay, el de materiales.
-      aviso: (mod ? avisoDeTipo(it.descripcion, mod) : null) ?? avisoDeAreas(it.descripcion, areasModelo),
+      aviso: avisoTipo ?? avisoDeAreas(it.descripcion, areasModelo),
       modeloNombre: mod?.nombre ?? null,
       // La foto del modelo de la biblioteca manda; si no tiene, la imagen sacada de la OP. La ficha es la página de este ítem.
-      imagenUrl: (mod?.imagenArchivoId ? urls.get(mod.imagenArchivoId) : undefined) ?? (it.imagenArchivoId ? urls.get(it.imagenArchivoId) : undefined) ?? null,
+      imagenUrl: (mod?.imagenArchivoId && !avisoTipo ? urls.get(mod.imagenArchivoId) : undefined) ?? (it.imagenArchivoId ? urls.get(it.imagenArchivoId) : undefined) ?? null,
       fichaUrl: it.fichaArchivoId ? urls.get(it.fichaArchivoId) ?? null : null,
       necesidades: (necesidades[it.id] ?? []).map((n) => {
         const m = material.get(n.materialId);

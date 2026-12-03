@@ -1,7 +1,8 @@
 import { test, expect } from "bun:test";
 import { crearApp } from "../app";
 import { depsDePrueba, json } from "../prueba";
-import { material } from "../../db/schema";
+import { eq } from "drizzle-orm";
+import { itemProyecto, material } from "../../db/schema";
 
 type App = ReturnType<typeof crearApp>;
 const PROYECTO = { nombre: "CETPRO Guadalupe", cliente: "Consorcio A8", codigoOp: "Z0100-164", normaAplicable: "expediente" };
@@ -226,4 +227,17 @@ test("la ficha debe ser una imagen que exista; la cargan Ventas, Diseño y Geren
   const ok = await subirImagen(deps);
   expect((await post(app, `/api/items/${id}/ficha`, "planta", { archivoId: ok }, "PUT")).status).toBe(403);
   for (const rol of ["diseno", "gerencia", "admin"]) expect((await post(app, `/api/items/${id}/ficha`, rol, { archivoId: ok }, "PUT")).status).toBe(200);
+});
+
+test("un ítem ya aprobado con el modelo de otro tipo de mueble no se libera a Planta", async () => {
+  const { deps, app, proyectoId, mel } = await entorno();
+  const v = await versionDeModelo(app, mel, true); // modelo de categoría «mesa»
+  const id = await itemCon(app, proyectoId, v);
+  expect((await transicion(app, id, "diseno", { hacia: "aprobado_tecnico" })).status).toBe(200);
+  // Caso real: se aprobó antes de que existiera el control de tipo, y la descripción es de un anaquel.
+  await deps.db.update(itemProyecto).set({ descripcion: "ANAQUEL METALICO CON DIVISIONES 80X50X1.80" }).where(eq(itemProyecto.id, id));
+  const r = await transicion(app, id, "coordinacion", { hacia: "liberado" });
+  expect(r.status).toBe(409);
+  expect(((await r.json()) as { error: string }).error).toMatch(/anaquel.*mesas/);
+  expect((await item(app, id)).estado).toBe("aprobado_tecnico");
 });

@@ -63284,6 +63284,7 @@ async function calcularAvance(db, almacen, config, proyectoId) {
     const versionDelItem = it.versionCongeladaId ?? it.versionModeloId;
     const areasModelo = areasDeItem([...piezasModelo, ...accesoriosModelo].filter((x) => x.version === versionDelItem));
     const mod = modelos.find((m) => m.id === versiones.find((v) => v.id === (it.versionCongeladaId ?? it.versionModeloId))?.modeloId);
+    const avisoTipo = mod ? avisoDeTipo(it.descripcion, mod) : null;
     return {
       itemId: it.id,
       descripcion: it.descripcion,
@@ -63298,9 +63299,9 @@ async function calcularAvance(db, almacen, config, proyectoId) {
       }),
       tipo: (mod ? tipoDeMueble(mod.categoria) : "otro") !== "otro" ? tipoDeMueble(mod.categoria) : tipoDeMueble(it.descripcion),
       areasModelo,
-      aviso: (mod ? avisoDeTipo(it.descripcion, mod) : null) ?? avisoDeAreas(it.descripcion, areasModelo),
+      aviso: avisoTipo ?? avisoDeAreas(it.descripcion, areasModelo),
       modeloNombre: mod?.nombre ?? null,
-      imagenUrl: (mod?.imagenArchivoId ? urls.get(mod.imagenArchivoId) : undefined) ?? (it.imagenArchivoId ? urls.get(it.imagenArchivoId) : undefined) ?? null,
+      imagenUrl: (mod?.imagenArchivoId && !avisoTipo ? urls.get(mod.imagenArchivoId) : undefined) ?? (it.imagenArchivoId ? urls.get(it.imagenArchivoId) : undefined) ?? null,
       fichaUrl: it.fichaArchivoId ? urls.get(it.fichaArchivoId) ?? null : null,
       necesidades: (necesidades[it.id] ?? []).map((n) => {
         const m = material.get(n.materialId);
@@ -65664,6 +65665,12 @@ function rutasItems({ db, config }) {
     const usuario = c.get("usuario");
     const { hacia, motivo, observaciones, puntosMarcados } = await leerCuerpo(c, Transicion);
     const nuevo = aplicarTransicion({ estado: it.estado, revision: it.revision }, hacia, usuario.rol, motivo);
+    if (hacia === "liberado" && it.versionCongeladaId) {
+      const [dueno] = await db.select({ categoria: modelo.categoria, nombre: modelo.nombre }).from(versionModelo).innerJoin(modelo, eq(modelo.id, versionModelo.modeloId)).where(eq(versionModelo.id, it.versionCongeladaId));
+      const aviso = dueno ? avisoDeTipo(it.descripcion, dueno) : null;
+      if (aviso)
+        throw new ErrorDominio(`${aviso} Pulsa «Volver a revisión» para corregirlo.`, "conflicto");
+    }
     if (hacia === "aprobado_tecnico") {
       if (!it.versionModeloId)
         throw new ErrorDominio("Enlaza el ítem a un modelo antes de aprobarlo", "conflicto");

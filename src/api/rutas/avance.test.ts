@@ -203,6 +203,15 @@ test("la foto del modelo se guarda y sale en la lista, en el modelo y en el avan
   expect((await avanceDe(app, proyectoId)).items[0]).toMatchObject({ modeloNombre: "Modelo MESA", imagenUrl: "https://almacen.falso/mesa.jpg" });
 });
 
+test("si el modelo es de otro tipo de mueble, no se muestra su foto: sale la ficha del propio ítem", async () => {
+  const { app, proyectoId, mesa, imagen } = await entorno();
+  await llamar(app, `/api/modelos/${mesa.m}/imagen`, "diseno", { archivoId: await imagen("mesa.jpg") }, "PUT");
+  const id = ((await (await llamar(app, `/api/proyectos/${proyectoId}/items`, "ventas", { descripcion: "ANAQUEL METALICO 80X50X1.80", cantidad: 6, versionModeloId: mesa.v, colores: {} })).json()) as { id: string }).id;
+  expect((await avanceDe(app, proyectoId)).items[0]!.imagenUrl).toBe(null); // antes salía la foto de la mesa
+  await llamar(app, `/api/items/${id}/ficha`, "ventas", { archivoId: await imagen("ficha-item-7.jpg") }, "PUT");
+  expect((await avanceDe(app, proyectoId)).items[0]!.imagenUrl).toBe("https://almacen.falso/ficha-item-7.jpg");
+});
+
 test("la foto del modelo debe ser una imagen: un PDF se rechaza (400); solo Diseño la cambia (403)", async () => {
   const { app, mesa, imagen } = await entorno();
   const pdf = await imagen("plano.pdf", "application/pdf");
