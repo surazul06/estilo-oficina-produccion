@@ -5,7 +5,7 @@ import type { Hono } from "hono";
 
 export interface ModeloSemilla {
   codigo: string; nombre: string; categoria: string;
-  piezas: object[]; accesorios: { material: keyof typeof MATERIALES; cantidadPorUnidad: number; area: "melamina" | "metal"; claveColor?: string }[];
+  piezas: object[]; accesorios: { material: ClaveMaterial; cantidadPorUnidad: number; area: "melamina" | "metal"; claveColor?: string }[];
   pendientes: string[];
 }
 
@@ -16,6 +16,13 @@ export const MATERIALES = {
   jaladorInox: { nombre: "Jalador de acero inoxidable en C 100 mm", tipo: "accesorio", unidadCompra: "unidad", unidadConsumo: "unidad", factorConversion: 1 },
   chapaSeguridad: { nombre: "Chapa de seguridad con 2 llaves", tipo: "accesorio", unidadCompra: "unidad", unidadConsumo: "unidad", factorConversion: 1 },
 } as const;
+
+/** Materiales que solo necesitan los ítems 7 a 13 (el resto ya los trae MATERIALES). */
+export const MATERIALES_FAMILIAS = {
+  esquineroMetalico: { nombre: "Esquinero metálico", tipo: "accesorio", unidadCompra: "unidad", unidadConsumo: "unidad", factorConversion: 1 },
+  pernoTuercaUnicromado: { nombre: "Perno con tuerca unicromado", tipo: "accesorio", unidadCompra: "unidad", unidadConsumo: "unidad", factorConversion: 1 },
+} as const;
+type ClaveMaterial = keyof typeof MATERIALES | keyof typeof MATERIALES_FAMILIAS;
 
 const GRUESO_4 = { cantoL1: "grueso", cantoL2: "grueso", cantoA1: "grueso", cantoA2: "grueso" } as const;
 const mel = (nombre: string, largoMm: number, anchoMm: number, extra: object = {}) =>
@@ -92,6 +99,98 @@ export const MODELOS: ModeloSemilla[] = [
   },
 ];
 
+/**
+ * Ítems 7 a 13 de la OP Z0100-164. Solo se carga lo que la ficha dice con certeza; el resto va en `pendientes`.
+ * Las fichas de libreros, estante y banca no listan piezas, así que esos modelos quedan sin piezas hasta que Diseño las defina.
+ */
+export const MODELOS_FAMILIAS: ModeloSemilla[] = [
+  {
+    codigo: "ANAQ-MET-800", nombre: "Anaquel metálico 80x50x1.80 con 4 bandejas", categoria: "anaquel",
+    piezas: [],
+    accesorios: [
+      { material: "regatonPvc", cantidadPorUnidad: 4, area: "metal", claveColor: "regaton" },
+      { material: "esquineroMetalico", cantidadPorUnidad: 8, area: "metal" },
+      { material: "pernoTuercaUnicromado", cantidadPorUnidad: 56, area: "metal" },
+    ],
+    pendientes: [
+      "Largo de los 4 ángulos de 1½\"×1½\"×2 mm LAC: la ficha dice 2.10 m de alto pero la OP y el dibujo dicen 1.80 m.",
+      "4 bandejas de 0.80×0.50 m de 0.8 mm LAF con viga: espesor, plegado y sección y largo de la viga.",
+      "Tubo, ángulo y platina: largo de cada tramo (Planta).",
+      "Confirmar 8 esquineros y 56 pernos con tuerca: la ficha de la estantería (ítem 12) repite los mismos números con más ángulos y bandejas.",
+      "Pintura electrostática al horno: cantidad por unidad.",
+    ],
+  },
+  {
+    codigo: "LIBR-1", nombre: "Librero de melamina con divisiones 1.60x40x2.10", categoria: "librero",
+    piezas: [],
+    accesorios: [],
+    pendientes: [
+      "Laterales, techo, piso, zócalo integrado (50 mm), respaldo y repisas: medidas de cada pieza.",
+      "La OP dice 5 divisiones horizontales y el dibujo muestra 3 niveles (660, 670 y 670 mm) con una división vertical: confirmar.",
+      "Cantos: 3 mm hacia el exterior; el resto no se indica.",
+      "Cornifix dobles, tornillos Spax 4×50, deslizadores y tapatornillos autoadhesivos: cantidades.",
+    ],
+  },
+  {
+    codigo: "M-A2", nombre: "Mesa de melamina para el personal 60×80×80 con base tubular", categoria: "mesa",
+    piezas: [mel("Tablero superior", 800, 600, GRUESO_4)],
+    accesorios: [],
+    pendientes: [
+      "Estructura tubular de 2\"×2\"×1.2 mm y bastidores internos: metros por mesa (Planta).",
+      "Ángulos de fijación 1\"×1\"×2\" de 1.2 mm, tornillos de cabeza plana 4×20 y regatones antideslizantes: cantidad por mesa.",
+      "Misma familia que M-A1: puede ser un solo modelo base con otra medida.",
+    ],
+  },
+  {
+    codigo: "BANCA-RED-300", nombre: "Banca redonda metálica con asiento de madera D=0.30 H=0.80 regulable", categoria: "banca",
+    piezas: [],
+    accesorios: [],
+    pendientes: [
+      "Asiento de madera cachimbo de 30 mm, D=300: ¿lo hace Estilo Oficina o es de un tercero? (Coordinación). Según eso se carga como pieza propia o de tercero.",
+      "Tubo de 1\", plancha de 4\"×4\"×3 mm, vástago con rosca de 1\" y platina de 1/8\": largos (Planta).",
+      "Rango de regulación en altura: la OP dice H=0.80 regulable, sin rango.",
+      "Soldadura, pintura y tornillos: cantidad por banca.",
+    ],
+  },
+  {
+    codigo: "M-A1", nombre: "Mesa de melamina 100×200×75 con base y parantes metálicos", categoria: "mesa",
+    piezas: [mel("Tablero superior", 2000, 1000, GRUESO_4)],
+    accesorios: [],
+    pendientes: [
+      "Estructura tubular de 2\"×2\"×1.2 mm y bastidores internos: metros por mesa (Planta).",
+      "Ángulos de fijación, tornillos de cabeza plana y regatones: cantidad por mesa.",
+      "Con 2 m de largo, Planta debe confirmar que el tablero va en una sola pieza y con qué veta.",
+    ],
+  },
+  {
+    codigo: "ESTANT-MET-1500", nombre: "Estantería metálica 1.50x40x2.10 con 5 niveles de bandejas", categoria: "estante",
+    piezas: [],
+    accesorios: [
+      { material: "regatonPvc", cantidadPorUnidad: 6, area: "metal", claveColor: "regaton" },
+      { material: "esquineroMetalico", cantidadPorUnidad: 8, area: "metal" },
+      { material: "pernoTuercaUnicromado", cantidadPorUnidad: 56, area: "metal" },
+    ],
+    pendientes: [
+      "10 bandejas de 0.75×0.40 m de 0.8 mm LAF con viga (2 por nivel): espesor, plegado y viga.",
+      "6 ángulos de 1½\"×1½\"×2 mm LAC de 2.10 m: confirmar largo y cantidad de tramos (Planta).",
+      "Confirmar 8 esquineros y 56 pernos con tuerca (idénticos al anaquel, con más ángulos y bandejas).",
+      "Pintura electrostática al horno: cantidad por unidad.",
+    ],
+  },
+  {
+    codigo: "EST", nombre: "Estante de melamina 1.20x60x2.10", categoria: "estante",
+    piezas: [],
+    accesorios: [],
+    pendientes: [
+      "Laterales, techo, piso, zócalo integrado (50 mm), friso (120 mm), respaldo y repisas: medidas de cada pieza.",
+      "Repisas distribuidas en «L/5»: confirmar si son 5 espacios iguales y cuántas repisas son.",
+      "Cantos de cada pieza (3 mm hacia el exterior).",
+      "Cornifix dobles, tornillos Spax 4×50, deslizadores y tapatornillos autoadhesivos: cantidades.",
+      "Misma familia que LIBR-1: puede ser un solo modelo base con otras medidas.",
+    ],
+  },
+];
+
 const COLORES_MELAMINA = { melamina: "Haya", canto: "Negro", regaton: "Negro" };
 const COLORES_SILLA = { asiento: "Negro", metal: "RAL negro texturado", regaton: "Negro" };
 
@@ -112,6 +211,20 @@ async function pedir<T>(app: Hono<any>, ruta: string, cabeceras: Record<string, 
   return datos as T;
 }
 
+/** Crea el modelo, su versión 1 en borrador (fuente propuesta_ia, con los pendientes anotados) y su despiece. Devuelve el id de la versión. */
+async function crearModelo(app: Hono<any>, m: ModeloSemilla, materialId: Record<string, string>): Promise<string> {
+  const modelo = await pedir<{ id: string }>(app, "/api/modelos", DISENO, { codigo: m.codigo, nombre: m.nombre, categoria: m.categoria });
+  const version = await pedir<{ id: string }>(app, `/api/modelos/${modelo.id}/versiones`, DISENO, {
+    fuente: "propuesta_ia",
+    notas: `Borrador propuesto desde los planos de la OP Z0100-164. Pendiente de completar y validar por Diseño:\n${m.pendientes.map((p) => `- ${p}`).join("\n")}`,
+  });
+  await pedir(app, `/api/versiones/${version.id}/despiece`, DISENO, {
+    piezas: m.piezas.map((p: any) => ({ ...p, material: undefined, materialId: p.material ? materialId[p.material] : undefined })),
+    accesorios: m.accesorios.map((a) => ({ materialId: materialId[a.material], cantidadPorUnidad: a.cantidadPorUnidad, area: a.area, claveColor: a.claveColor })),
+  }, "PUT");
+  return version.id;
+}
+
 /** `app` debe resolver el rol desde el encabezado x-rol (como la app de pruebas o el script de carga). */
 export async function cargarPilotoOp164(app: Hono<any>, opciones: { sinProyecto?: boolean } = {}): Promise<{ proyectoId: string; modelos: Record<string, string> }> {
   const existentes = await (await app.request("/api/modelos", { headers: DISENO })).json() as { codigo: string }[];
@@ -121,18 +234,7 @@ export async function cargarPilotoOp164(app: Hono<any>, opciones: { sinProyecto?
   for (const [clave, datos] of Object.entries(MATERIALES)) materialId[clave] = (await pedir<{ id: string }>(app, "/api/materiales", ALMACEN, datos)).id;
 
   const versiones: Record<string, string> = {};
-  for (const m of MODELOS) {
-    const modelo = await pedir<{ id: string }>(app, "/api/modelos", DISENO, { codigo: m.codigo, nombre: m.nombre, categoria: m.categoria });
-    const version = await pedir<{ id: string }>(app, `/api/modelos/${modelo.id}/versiones`, DISENO, {
-      fuente: "propuesta_ia",
-      notas: `Borrador propuesto desde los planos de la OP Z0100-164. Pendiente de completar y validar por Diseño:\n${m.pendientes.map((p) => `- ${p}`).join("\n")}`,
-    });
-    await pedir(app, `/api/versiones/${version.id}/despiece`, DISENO, {
-      piezas: m.piezas.map((p: any) => ({ ...p, material: undefined, materialId: p.material ? materialId[p.material] : undefined })),
-      accesorios: m.accesorios.map((a) => ({ materialId: materialId[a.material], cantidadPorUnidad: a.cantidadPorUnidad, area: a.area, claveColor: a.claveColor })),
-    }, "PUT");
-    versiones[m.codigo] = version.id;
-  }
+  for (const m of MODELOS) versiones[m.codigo] = await crearModelo(app, m, materialId);
 
   // Con `sinProyecto` solo queda la biblioteca (materiales y modelos en borrador): el proyecto se importa después desde el PDF de la OP.
   if (opciones.sinProyecto) return { proyectoId: "", modelos: versiones };
@@ -145,4 +247,35 @@ export async function cargarPilotoOp164(app: Hono<any>, opciones: { sinProyecto?
     await pedir(app, `/api/proyectos/${proyecto.id}/items`, DISENO, { descripcion: i.descripcion, cantidad: i.cantidad, versionModeloId: versiones[i.modelo], colores: i.colores });
   }
   return { proyectoId: proyecto.id, modelos: versiones };
+}
+
+/**
+ * Carga los modelos de los ítems 7 a 13 que todavía no existan, sin tocar los demás. Se puede repetir:
+ * reutiliza los materiales que ya están (por nombre) y crea solo los que faltan. Devuelve código → id de versión de lo cargado.
+ */
+export async function cargarModelosDeFamilias(app: Hono<any>): Promise<Record<string, string>> {
+  const modelos = await (await app.request("/api/modelos", { headers: DISENO })).json() as { codigo: string }[];
+  const faltan = MODELOS_FAMILIAS.filter((m) => !modelos.some((e) => e.codigo === m.codigo));
+  if (!faltan.length) return {};
+
+  const catalogo = { ...MATERIALES, ...MATERIALES_FAMILIAS };
+  const usados = new Set(faltan.flatMap((m) => [...m.piezas.map((p: any) => p.material as string | undefined), ...m.accesorios.map((a) => a.material)]).filter((x): x is ClaveMaterial => !!x));
+  const existentes = await (await app.request("/api/materiales", { headers: ALMACEN })).json() as { id: string; nombre: string }[];
+  const materialId: Record<string, string> = {};
+  for (const clave of usados) {
+    const datos = catalogo[clave];
+    materialId[clave] = existentes.find((e) => e.nombre === datos.nombre)?.id ?? (await pedir<{ id: string }>(app, "/api/materiales", ALMACEN, datos)).id;
+  }
+
+  const versiones: Record<string, string> = {};
+  for (const m of faltan) versiones[m.codigo] = await crearModelo(app, m, materialId);
+  return versiones;
+}
+
+/** Lo que hace `bun run biblioteca`: los 6 modelos base si todavía no están y, siempre, los de las familias que falten. Se puede repetir. */
+export async function cargarBibliotecaPiloto(app: Hono<any>): Promise<{ base: number; familias: number }> {
+  const modelos = await (await app.request("/api/modelos", { headers: DISENO })).json() as { codigo: string }[];
+  const hayBase = modelos.some((m) => MODELOS.some((s) => s.codigo === m.codigo));
+  const base = hayBase ? 0 : Object.keys((await cargarPilotoOp164(app, { sinProyecto: true })).modelos).length;
+  return { base, familias: Object.keys(await cargarModelosDeFamilias(app)).length };
 }
