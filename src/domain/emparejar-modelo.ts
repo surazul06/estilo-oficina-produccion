@@ -1,4 +1,5 @@
 import { normalizarTexto } from "./texto";
+import { tiposCompatibles } from "./tipo-mueble";
 
 export interface ModeloBiblioteca {
   modeloId: string;
@@ -6,6 +7,8 @@ export interface ModeloBiblioteca {
   versionId: string | null;
   codigo: string;
   nombre: string;
+  /** Categoría del modelo (mesa, silla…): permite descartar modelos de otro tipo de mueble. */
+  categoria?: string;
 }
 export interface Emparejamiento {
   modeloId: string;
@@ -67,6 +70,8 @@ function puntaje(descripcion: string, modelo: ModeloBiblioteca): { valor: number
 export function emparejarModelo(descripcion: string, biblioteca: ModeloBiblioteca[]): Emparejamiento | null {
   let mejor: { modelo: ModeloBiblioteca; valor: number; medidasCoinciden: boolean } | null = null;
   for (const modelo of biblioteca) {
+    // Un escritorio no es una mesa aunque se parezcan las palabras y las medidas.
+    if (!tiposCompatibles(descripcion, { categoria: modelo.categoria ?? "", nombre: modelo.nombre })) continue;
     const p = puntaje(descripcion, modelo);
     if (!mejor || p.valor > mejor.valor) mejor = { modelo, ...p };
   }

@@ -123,7 +123,7 @@ test("cada ítem trae su tipo de mueble y las áreas de su modelo (aunque aún n
 
 test("avisa cuando la descripción de la OP habla de metal y el modelo solo tiene melamina", async () => {
   const { app, proyectoId, tabla } = await entorno();
-  await llamar(app, `/api/proyectos/${proyectoId}/items`, "ventas", { descripcion: "ANAQUEL METALICO CON DIVISIONES 80X50X1.80", cantidad: 6, versionModeloId: tabla.v });
+  await llamar(app, `/api/proyectos/${proyectoId}/items`, "ventas", { descripcion: "MESA METALICA CON DIVISIONES 80X50X1.80", cantidad: 6, versionModeloId: tabla.v });
   const [item] = (await avanceDe(app, proyectoId)).items;
   expect(item).toMatchObject({ tipo: "mesa", areasModelo: ["melamina"] });
   expect(item!.aviso).toMatch(/metal/i);
@@ -292,4 +292,12 @@ test("las horas estimadas siguen siendo por área y no tocan las estaciones", as
   const mel = (await avanceDe(app, proyectoId)).items[0]!.areas.find((x) => x.area === "melamina")!;
   expect(mel.horasEstimadas).toBe(8);
   expect(mel.estaciones[0]!.terminadas).toBe(7);
+});
+
+test("el aviso del ítem dice cuando el modelo es de otro tipo de mueble", async () => {
+  const { app, proyectoId, mesa } = await entorno();
+  await llamar(app, `/api/proyectos/${proyectoId}/items`, "ventas", { descripcion: "ANAQUEL METALICO CON DIVISIONES 80X50X1.80", cantidad: 6, versionModeloId: mesa.v });
+  const [item] = (await avanceDe(app, proyectoId)).items;
+  expect(item!.aviso).toMatch(/anaquel/);
+  expect(item!.aviso).toMatch(/mesas/);
 });

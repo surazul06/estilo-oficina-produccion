@@ -42,3 +42,23 @@ test("no avisa cuando todo coincide, cuando no hay modelo o cuando la descripci�
   expect(avisoDeAreas("ANAQUEL METALICO", [])).toBeNull();
   expect(avisoDeAreas("Silla Prisma", ["tercero", "metal"])).toBeNull();
 });
+
+import { avisoDeTipo } from "./tipo-mueble";
+
+test("avisa cuando el modelo asignado es de otro tipo de mueble que la descripción", () => {
+  const aviso = avisoDeTipo("ANAQUEL METALICO CON DIVISIONES HORIZONTALES 80X50X1.80", { categoria: "mesa", nombre: "Mesa de melamina con parantes metálicos, porta CPU y porta teclado 65×65×80" });
+  expect(aviso).toMatch(/anaquel/);
+  expect(aviso).toMatch(/mesa/);
+});
+
+test("no avisa cuando coinciden, cuando alguno no se puede clasificar o cuando son de la misma familia de estantes", () => {
+  expect(avisoDeTipo("Mesa de melamina 100x50x80", { categoria: "mesa", nombre: "Mesa CPU" })).toBeNull();
+  expect(avisoDeTipo("Pizarra acrílica", { categoria: "mesa", nombre: "Mesa" })).toBeNull(); // la descripción no se reconoce
+  expect(avisoDeTipo("Mesa de melamina", { categoria: "cajonera", nombre: "Cajonera 3 cajones" })).toBeNull(); // el modelo no se reconoce
+  expect(avisoDeTipo("ESTANTERIA METALICA 1.50x40x2.10", { categoria: "anaquel", nombre: "Anaquel metálico" })).toBeNull();
+  expect(avisoDeTipo("LIBRERO DE MELAMINE", { categoria: "estante", nombre: "Estante de melamina" })).toBeNull();
+});
+
+test("si la categoría no dice el tipo se usa el nombre del modelo", () => {
+  expect(avisoDeTipo("Silla Prisma docente", { categoria: "general", nombre: "Escritorio para docente" })).toMatch(/silla/);
+});

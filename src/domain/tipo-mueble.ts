@@ -54,3 +54,26 @@ export function avisoDeAreas(descripcion: string, areasDelModelo: Area[]): strin
   if (faltan.length === 0) return null;
   return `La descripción menciona ${faltan.join(" y ")}, pero el modelo asignado no tiene piezas de ${faltan.length === 1 ? "ese material" : "esos materiales"}. Revisa que sea el modelo correcto.`;
 }
+
+// Muebles de la misma familia que en la OP se nombran de forma intercambiable (estantería, anaquel, estante, librero).
+const FAMILIA_ESTANTES: readonly TipoMueble[] = ["anaquel", "estante", "librero"];
+const mismaFamilia = (a: TipoMueble, b: TipoMueble) => a === b || (FAMILIA_ESTANTES.includes(a) && FAMILIA_ESTANTES.includes(b));
+
+/** Tipo de mueble de un modelo de la biblioteca: el de su categoría o, si esa no lo dice, el de su nombre. */
+export function tipoDeModelo(modelo: { categoria: string; nombre: string }): TipoMueble {
+  const porCategoria = tipoDeMueble(modelo.categoria);
+  return porCategoria !== "otro" ? porCategoria : tipoDeMueble(modelo.nombre);
+}
+
+/** ¿Pueden ser el mismo mueble? Si alguno no se puede clasificar, se da por posible (no se inventan conflictos). */
+export function tiposCompatibles(descripcion: string, modelo: { categoria: string; nombre: string }): boolean {
+  const a = tipoDeMueble(descripcion);
+  const b = tipoDeModelo(modelo);
+  return a === "otro" || b === "otro" || mismaFamilia(a, b);
+}
+
+/** Avisa si el modelo asignado es de otro tipo de mueble que el ítem de la OP (por ejemplo, un anaquel con el modelo de una mesa). */
+export function avisoDeTipo(descripcion: string, modelo: { categoria: string; nombre: string }): string | null {
+  if (tiposCompatibles(descripcion, modelo)) return null;
+  return `El ítem es un ${tipoDeMueble(descripcion)}, pero el modelo asignado es de ${nombreDeTipo(tipoDeModelo(modelo), 2)}. Cambia el modelo o déjalo sin modelo.`;
+}

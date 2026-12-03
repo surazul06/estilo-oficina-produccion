@@ -205,9 +205,14 @@ export function Item() {
 
   // Si el ítem trae su ficha como imagen (sacada de la OP), se muestra esa; si no, el PDF o plano de la versión.
   const fichaUrl = d?.fichaUrl ?? null;
-  const planoUrl = fichaUrl ?? archivoFuente.datos?.url ?? version.datos?.planoUrl ?? null;
-  const planoTipo = fichaUrl ? "image/jpeg" : archivoFuente.datos?.tipo ?? version.datos?.planoTipo ?? null;
-  const planoNombre = fichaUrl ? "(ficha técnica del ítem)" : archivoFuente.datos?.nombre ?? (version.datos?.planoUrl ? "de la versión" : null);
+  // Un PDF adjunto puede ser la OP entera (varias páginas de varios muebles): solo se incrusta si se indicó la página de este ítem.
+  // Una imagen adjunta es una sola hoja y sí se muestra.
+  const fuentePdf = archivoFuente.datos?.tipo === "application/pdf";
+  const usaPaginaDeLaOp = !fichaUrl && archivoFuente.datos !== undefined && (it.paginaFuente !== null || !fuentePdf);
+  const planoUrl = fichaUrl ?? (usaPaginaDeLaOp ? archivoFuente.datos!.url : null) ?? version.datos?.planoUrl ?? null;
+  const planoTipo = fichaUrl ? "image/jpeg" : usaPaginaDeLaOp ? archivoFuente.datos!.tipo : version.datos?.planoTipo ?? null;
+  const planoNombre = fichaUrl ? "(ficha técnica del ítem)" : usaPaginaDeLaOp ? archivoFuente.datos!.nombre : version.datos?.planoUrl ? "de la versión" : null;
+  const faltaFicha = !fichaUrl && !usaPaginaDeLaOp && !version.datos?.planoUrl && fuentePdf;
 
   return (
     <div className="flex flex-col gap-4">
@@ -219,6 +224,7 @@ export function Item() {
             <div>
               <p className="text-sm text-gray-500">Ítem del proyecto</p>
               <h1 className="text-2xl font-bold text-gray-900">{it.descripcion}</h1>
+              {d?.aviso && <p className="mt-1 text-sm font-medium text-amber-800">{`⚠ ${d.aviso}`}</p>}
             </div>
           </div>
           <EstadoGrande tono={TONO_ESTADO_ITEM[it.estado]}>{ETIQUETA_ESTADO_ITEM[it.estado]}</EstadoGrande>
@@ -234,7 +240,8 @@ export function Item() {
       <div className="grid gap-6 lg:grid-cols-2">
         <section aria-label="Plano" className="lg:sticky lg:top-20 lg:self-start">
           <VisorPlano url={planoUrl} tipo={planoTipo} nombre={planoNombre} pagina={it.paginaFuente} />
-          {fichaUrl && archivoFuente.datos && <a className="mt-2 inline-block text-sm text-blue-700 hover:underline" href={archivoFuente.datos.url} target="_blank" rel="noreferrer">Ver la OP completa (PDF)</a>}
+          {faltaFicha && <p className="mt-2 text-sm text-gray-700">Este ítem todavía no tiene su ficha. En el proyecto, usa «Cargar fichas desde la OP» para asignar la hoja de cada mueble.</p>}
+          {fuentePdf && <a className="mt-2 inline-block text-sm text-blue-700 hover:underline" href={archivoFuente.datos?.url} target="_blank" rel="noreferrer">Ver la OP completa (PDF)</a>}
         </section>
 
         <div className="flex flex-col gap-4">

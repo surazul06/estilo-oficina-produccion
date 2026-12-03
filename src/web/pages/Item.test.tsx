@@ -250,3 +250,26 @@ test("un ítem sin aprobar no muestra la sección de despachos", async () => {
   await screen.findByText("Avance de fabricación").catch(() => undefined);
   expect(screen.queryByRole("heading", { name: "Despachos" })).toBeNull();
 });
+
+test("un ítem importado de la OP sin su ficha no vuelca el PDF completo: avisa cómo asignarla", async () => {
+  const { deps, itemId } = await ficha("diseno");
+  const [op] = await deps.db.insert(archivo).values({ tipo: "application/pdf", clave: "op.pdf", nombreOriginal: "OP.pdf", tamanoBytes: 5 }).returning();
+  await deps.db.update(itemProyecto).set({ archivoFuenteId: op!.id }).where(eq(itemProyecto.id, itemId));
+  const { cleanup } = await import("@testing-library/react");
+  cleanup();
+  const it = await deps.db.select().from(itemProyecto).where(eq(itemProyecto.id, itemId));
+  montar(`/proyectos/${it[0]!.proyectoId}/items/${itemId}`);
+  await screen.findByText(/Este ítem todavía no tiene su ficha/);
+  expect(screen.queryByTitle(/Plano/)).toBeNull(); // sin marco de PDF
+  expect(screen.getByRole("link", { name: "Ver la OP completa (PDF)" })).toBeTruthy();
+});
+
+test("el aviso de que el modelo es de otro tipo de mueble aparece junto al título del ítem", async () => {
+  const { deps, itemId } = await ficha("diseno");
+  await deps.db.update(itemProyecto).set({ descripcion: "ANAQUEL METALICO CON DIVISIONES 80X50X1.80" }).where(eq(itemProyecto.id, itemId));
+  const { cleanup } = await import("@testing-library/react");
+  cleanup();
+  const it = await deps.db.select().from(itemProyecto).where(eq(itemProyecto.id, itemId));
+  montar(`/proyectos/${it[0]!.proyectoId}/items/${itemId}`);
+  await screen.findByText(/El ítem es un anaquel, pero el modelo asignado es de mesas/);
+});

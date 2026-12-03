@@ -5,7 +5,7 @@ import { areasDeItem, avanceProyecto, porcentajeItem, tiempoRestante } from "../
 import { resumenDespacho } from "../domain/despacho";
 import { resumenDeArea } from "../domain/estaciones";
 import { necesidadesPorItem } from "../domain/explosion";
-import { avisoDeAreas, tipoDeMueble } from "../domain/tipo-mueble";
+import { avisoDeAreas, avisoDeTipo, tipoDeMueble } from "../domain/tipo-mueble";
 import type { Area } from "../domain/tipos";
 import type { AlmacenArchivos } from "./archivos";
 import { calcularRequerimiento, cargarCalculo, comprometidoDeOtros } from "./calculo";
@@ -63,7 +63,8 @@ export async function calcularAvance(db: Db, almacen: AlmacenArchivos, config: C
       // Qué tipo de mueble es y de qué áreas es su modelo, para que se vea de un vistazo (y se avise si no cuadra con la OP).
       tipo: (mod ? tipoDeMueble(mod.categoria) : "otro") !== "otro" ? tipoDeMueble(mod!.categoria) : tipoDeMueble(it.descripcion),
       areasModelo,
-      aviso: avisoDeAreas(it.descripcion, areasModelo),
+      // Primero el desajuste de tipo (anaquel con el modelo de una mesa) y, si no hay, el de materiales.
+      aviso: (mod ? avisoDeTipo(it.descripcion, mod) : null) ?? avisoDeAreas(it.descripcion, areasModelo),
       modeloNombre: mod?.nombre ?? null,
       // La foto del modelo de la biblioteca manda; si no tiene, la imagen sacada de la OP. La ficha es la página de este ítem.
       imagenUrl: (mod?.imagenArchivoId ? urls.get(mod.imagenArchivoId) : undefined) ?? (it.imagenArchivoId ? urls.get(it.imagenArchivoId) : undefined) ?? null,

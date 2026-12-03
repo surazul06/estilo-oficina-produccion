@@ -182,3 +182,48 @@ test("dos validaciones simultáneas de la misma versión: una se aplica y la otr
   const [a, b] = await Promise.all([post(app, `/api/versiones/${v}/validar`, "diseno"), post(app, `/api/versiones/${v}/validar`, "diseno")]);
   expect([a.status, b.status].sort()).toEqual([200, 409]);
 });
+
+test("no se aprueba un ítem cuyo modelo es de otro tipo de mueble que su descripción", async () => {
+  const { app, proyectoId, mel } = await entorno();
+  const v = await versionDeModelo(app, mel, true); // modelo de categoría «mesa»
+  const res = await post(app, `/api/proyectos/${proyectoId}/items`, "ventas", { descripcion: "ANAQUEL METALICO CON DIVISIONES 80X50X1.80", cantidad: 6, versionModeloId: v, colores: {} });
+  const id = ((await res.json()) as { id: string }).id;
+  const r = await transicion(app, id, "diseno", { hacia: "aprobado_tecnico" });
+  expect(r.status).toBe(409);
+  expect(((await r.json()) as { error: string }).error).toMatch(/anaquel.*mesas/);
+  expect((await item(app, id)).estado).toBe("por_revisar");
+});
+
+test("un ítem se aprueba cuando su modelo es del mismo tipo", async () => {
+  const { app, proyectoId, mel } = await entorno();
+  const v = await versionDeModelo(app, mel, true);
+  const id = await itemCon(app, proyectoId, v); // «Mesa 2.00x1.00» con modelo de mesa
+  expect((await transicion(app, id, "diseno", { hacia: "aprobado_tecnico" })).status).toBe(200);
+});
+
+const subirImagen = async (deps: Awaited<ReturnType<typeof entorno>>["deps"], tipo = "image/jpeg") => {
+  const { archivo } = await import("../../db/schema");
+  return (await deps.db.insert(archivo).values({ tipo, clave: "ficha-1.jpg", nombreOriginal: "ficha-1.jpg", tamanoBytes: 10 }).returning())[0]!.id;
+};
+
+test("la ficha de un ítem se guarda y también queda como su imagen; con null se quita", async () => {
+  const { deps, app, proyectoId } = await entorno();
+  const id = await itemCon(app, proyectoId);
+  const ficha = await subirImagen(deps);
+  expect((await post(app, `/api/items/${id}/ficha`, "ventas", { archivoId: ficha }, "PUT")).status).toBe(200);
+  const { itemProyecto } = await import("../../db/schema");
+  const { eq } = await import("drizzle-orm");
+  expect((await deps.db.select().from(itemProyecto).where(eq(itemProyecto.id, id)))[0]).toMatchObject({ fichaArchivoId: ficha, imagenArchivoId: ficha });
+  expect((await post(app, `/api/items/${id}/ficha`, "ventas", { archivoId: null }, "PUT")).status).toBe(200);
+  expect((await deps.db.select().from(itemProyecto).where(eq(itemProyecto.id, id)))[0]).toMatchObject({ fichaArchivoId: null, imagenArchivoId: null });
+});
+
+test("la ficha debe ser una imagen que exista; la cargan Ventas, Diseño y Gerencia, no Planta", async () => {
+  const { deps, app, proyectoId } = await entorno();
+  const id = await itemCon(app, proyectoId);
+  expect((await post(app, `/api/items/${id}/ficha`, "ventas", { archivoId: "no-existe" }, "PUT")).status).toBe(400);
+  expect((await post(app, `/api/items/${id}/ficha`, "ventas", { archivoId: await subirImagen(deps, "application/pdf") }, "PUT")).status).toBe(400);
+  const ok = await subirImagen(deps);
+  expect((await post(app, `/api/items/${id}/ficha`, "planta", { archivoId: ok }, "PUT")).status).toBe(403);
+  for (const rol of ["diseno", "gerencia", "admin"]) expect((await post(app, `/api/items/${id}/ficha`, rol, { archivoId: ok }, "PUT")).status).toBe(200);
+});

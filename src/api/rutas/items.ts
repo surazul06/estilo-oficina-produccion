@@ -1,13 +1,15 @@
 import { Hono } from "hono";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { accesorioModelo, avanceEstacion, avanceItem, cambioEstadoItem, itemProyecto, pieza, revision, versionModelo } from "../../db/schema";
+import { accesorioModelo, avanceEstacion, avanceItem, cambioEstadoItem, itemProyecto, modelo, pieza, revision, versionModelo } from "../../db/schema";
 import { areasDeItem } from "../../domain/avance";
 import { ErrorDominio } from "../../domain/errores";
 import { ESTACIONES, esEstacionDe, resumenDeArea } from "../../domain/estaciones";
 import { aplicarTransicion } from "../../domain/estados";
+import { avisoDeTipo } from "../../domain/tipo-mueble";
 import { AREAS, ESTADOS_ITEM, type Area } from "../../domain/tipos";
 import { visibleParaPlanta } from "../avance";
+import { verificarImagen } from "../imagenes";
 import { guardia, requiereSesion } from "../auth-middleware";
 import type { Deps, VariablesApp } from "../tipos";
 import { leerCuerpo } from "../validar";
@@ -98,6 +100,15 @@ export function rutasItems({ db, config }: Deps) {
     return c.json({ itemId: it.id, area, estacion, terminadas });
   });
 
+  // Ficha técnica del ítem (la página de la OP que le corresponde, como imagen). También es su imagen en las listas. `null` la quita.
+  r.put("/:id/ficha", guardia("item.cargar"), async (c) => {
+    const { archivoId } = await leerCuerpo(c, z.object({ archivoId: z.string().min(1).nullable() }));
+    const it = await cargar(c.req.param("id"));
+    if (archivoId) await verificarImagen(db, archivoId);
+    await db.update(itemProyecto).set({ fichaArchivoId: archivoId, imagenArchivoId: archivoId }).where(eq(itemProyecto.id, it.id));
+    return c.json({ itemId: it.id, fichaArchivoId: archivoId });
+  });
+
   r.patch("/:id", guardia("item.cargar"), async (c) => {
     const it = await cargar(c.req.param("id"));
     if (it.estado !== "por_revisar" && it.estado !== "observado") {
@@ -122,6 +133,11 @@ export function rutasItems({ db, config }: Deps) {
 
     if (hacia === "aprobado_tecnico") {
       if (!it.versionModeloId) throw new ErrorDominio("Enlaza el ítem a un modelo antes de aprobarlo", "conflicto");
+      // Un anaquel no se aprueba con el modelo de una mesa: se corrige el modelo antes.
+      const [dueno] = await db.select({ categoria: modelo.categoria, nombre: modelo.nombre }).from(versionModelo)
+        .innerJoin(modelo, eq(modelo.id, versionModelo.modeloId)).where(eq(versionModelo.id, it.versionModeloId));
+      const aviso = dueno ? avisoDeTipo(it.descripcion, dueno) : null;
+      if (aviso) throw new ErrorDominio(aviso, "conflicto");
       const [v] = await db.select({ estado: versionModelo.estado }).from(versionModelo).where(eq(versionModelo.id, it.versionModeloId));
       if (v?.estado !== "validada") throw new ErrorDominio("Solo se aprueba un ítem cuya versión de modelo está validada", "conflicto");
     }

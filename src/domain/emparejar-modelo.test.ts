@@ -63,3 +63,13 @@ test("ignora mayúsculas, tildes, plurales, 'melamine' y el símbolo ×", () => 
   const r = emparejarModelo("Escritorio para Docentes de Melamine 120 X 60 X 80 con 2 cajones", BIBLIOTECA);
   expect(r?.modeloId).toBe("m-ESC-DOC");
 });
+
+test("no empareja un ítem con un modelo de otro tipo de mueble aunque comparta palabras y medidas", () => {
+  const biblioteca = [{ ...m("ESC-100", "Escritorio de melamina 100x50x80 con divisiones para CPU y teclado"), categoria: "escritorio" }];
+  expect(emparejarModelo("MESA DE MELAMINA 100x50x80 CON DIVISIONES PARA CPU Y TECLADO", biblioteca)).toBeNull();
+  expect(emparejarModelo("ESCRITORIO DE MELAMINA 100x50x80 CON DIVISIONES PARA CPU Y TECLADO", biblioteca)?.modeloId).toBe("m-ESC-100");
+});
+
+test("el anaquel metálico de la OP real no se empareja con ninguna mesa de la biblioteca", () => {
+  expect(emparejarModelo("ANAQUEL METALICO CON DIVISIONES HORIZONTALES CADA 0.50 CM (4 niveles) (B) METALICO CON BANDEJAS DE METALICA 80X50X1.80", BIBLIOTECA)).toBeNull();
+});

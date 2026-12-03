@@ -5,6 +5,7 @@ import { CLAVES_COLOR } from "../../domain/tipos";
 import { api } from "../api";
 import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { nombreDeTipo, resumenPorTipo, textoResumenPorTipo, type TipoMueble } from "../../domain/tipo-mueble";
+import { CargarFichas } from "../componentes/CargarFichas";
 import { SubirArchivo } from "../componentes/SubirArchivo";
 import { aInputFecha, ETIQUETA_AREA, ETIQUETA_ESTADO_ITEM, ETIQUETA_NORMA, fechaCorta, produccionDe, textoDias, TONO_ESTADO_ITEM, tonoEntrega } from "../formato";
 import { useSesion } from "../sesion";
@@ -12,7 +13,7 @@ import { Boton, Campo, Celda, Dato, EstadoGrande, Etiqueta, Fila, Mensaje, Selec
 import { mensajeDe, useCarga } from "../useApi";
 import type { ProyectoFila } from "./Proyectos";
 
-interface ItemFila { id: string; descripcion: string; cantidad: number; estado: keyof typeof ETIQUETA_ESTADO_ITEM; versionModeloId: string | null }
+interface ItemFila { id: string; descripcion: string; cantidad: number; estado: keyof typeof ETIQUETA_ESTADO_ITEM; versionModeloId: string | null; fichaArchivoId: string | null }
 interface ProyectoDetalle extends ProyectoFila { items: ItemFila[] }
 export interface Necesidad {
   materialId: string; materialNombre: string; tipo: string | null; color: string | null; imagenUrl: string | null;
@@ -221,6 +222,8 @@ export function Proyecto() {
           </div>
         </Tarjeta>
       )}
+
+      {puedeCargar && !agregando && <CargarFichas items={p.items} alTerminar={recargar} />}
 
       {agregando && (
         <Tarjeta>

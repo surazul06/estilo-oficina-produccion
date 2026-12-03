@@ -157,7 +157,7 @@ test("avisa en la fila cuando la descripción dice metal y el modelo solo tiene 
   const [m] = await deps.db.insert(modelo).values({ codigo: "TAB-1", nombre: "Tabla", categoria: "mesa" }).returning();
   const [v] = await deps.db.insert(versionModelo).values({ modeloId: m!.id, numero: 1, estado: "validada" }).returning();
   await deps.db.insert(pieza).values({ versionModeloId: v!.id, nombre: "Tabla", area: "melamina", cantidadPorUnidad: 1 });
-  await deps.db.insert(itemProyecto).values({ proyectoId, descripcion: "ANAQUEL METALICO CON DIVISIONES", cantidad: 6, versionModeloId: v!.id });
+  await deps.db.insert(itemProyecto).values({ proyectoId, descripcion: "MESA METALICA CON DIVISIONES", cantidad: 6, versionModeloId: v!.id });
   montar(`/proyectos/${proyectoId}`);
   await screen.findByText(/La descripción menciona metal/);
 });
@@ -182,4 +182,12 @@ test("cuando salieron todas las unidades el proyecto aparece como entregado", as
   await deps.db.insert(despacho).values([{ itemId: aprobado, cantidad: 10, registradoPor: "usuario-almacen" }, { itemId: porRevisar, cantidad: 5, registradoPor: "usuario-almacen" }]);
   montar(`/proyectos/${proyectoId}`);
   await screen.findByText("Entregado");
+});
+
+test("avisa en la fila cuando el modelo asignado es de otro tipo de mueble (un anaquel con el modelo de una mesa)", async () => {
+  const { deps } = await entornoWeb("coordinacion");
+  const { proyectoId, versionId } = await proyectoConItems(deps); // modelo de mesa
+  await deps.db.insert(itemProyecto).values({ proyectoId, descripcion: "ANAQUEL METALICO CON DIVISIONES", cantidad: 6, versionModeloId: versionId });
+  montar(`/proyectos/${proyectoId}`);
+  await screen.findByText(/El ítem es un anaquel, pero el modelo asignado es de mesas/);
 });

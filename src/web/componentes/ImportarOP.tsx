@@ -6,6 +6,7 @@ import { api } from "../api";
 import { abrirFichasDe, type FichasAbiertas } from "../fichas-pdf";
 import { ETIQUETA_NORMA } from "../formato";
 import { leerPdf } from "../leer-pdf";
+import { enLotes } from "../lotes";
 import { subirArchivo } from "../subida";
 import { Boton, Campo, Celda, Etiqueta, Fila, Mensaje, Selector, Tabla, Tarjeta } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
@@ -18,16 +19,6 @@ interface Lectura {
   /** Fichas técnicas del PDF y a qué ítem corresponde cada una (vacío si no hay o no cuadran). */
   fichas: { abiertas: FichasAbiertas | null; porItem: Map<number, number>; aviso: string | null };
 }
-const SIMULTANEAS = 3; // fichas que se preparan y suben a la vez
-
-/** Hace `trabajo` con cada elemento, de a pocos a la vez. */
-async function enLotes<T>(elementos: T[], trabajo: (x: T) => Promise<void>) {
-  const cola = [...elementos];
-  await Promise.all(Array.from({ length: Math.min(SIMULTANEAS, cola.length) }, async () => {
-    for (let x = cola.shift(); x !== undefined; x = cola.shift()) await trabajo(x);
-  }));
-}
-
 /** Sube una Orden de Pedido en PDF: se lee en el navegador, se muestra lo leído y un clic crea el proyecto completo. */
 export function ImportarOP({ alCrear }: { alCrear: (proyectoId: string) => void }) {
   const modelos = useCarga<ModeloLista[]>("/api/modelos");

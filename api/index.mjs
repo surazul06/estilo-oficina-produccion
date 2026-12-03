@@ -63072,6 +63072,20 @@ function tipoDeMueble(descripcion) {
   const t = normalizarTexto(descripcion);
   return PALABRAS.find(([, re]) => re.test(t))?.[0] ?? "otro";
 }
+var PLURAL = {
+  escritorio: ["escritorio", "escritorios"],
+  librero: ["librero", "libreros"],
+  anaquel: ["anaquel", "anaqueles"],
+  estante: ["estante", "estantes"],
+  armario: ["armario", "armarios"],
+  casillero: ["casillero", "casilleros"],
+  taburete: ["taburete", "taburetes"],
+  banca: ["banca", "bancas"],
+  silla: ["silla", "sillas"],
+  mesa: ["mesa", "mesas"],
+  otro: ["otro", "otros"]
+};
+var nombreDeTipo = (tipo, cantidad) => PLURAL[tipo][cantidad === 1 ? 0 : 1];
 function avisoDeAreas(descripcion, areasDelModelo) {
   if (areasDelModelo.length === 0)
     return null;
@@ -63084,6 +63098,22 @@ function avisoDeAreas(descripcion, areasDelModelo) {
   if (faltan.length === 0)
     return null;
   return `La descripción menciona ${faltan.join(" y ")}, pero el modelo asignado no tiene piezas de ${faltan.length === 1 ? "ese material" : "esos materiales"}. Revisa que sea el modelo correcto.`;
+}
+var FAMILIA_ESTANTES = ["anaquel", "estante", "librero"];
+var mismaFamilia = (a, b) => a === b || FAMILIA_ESTANTES.includes(a) && FAMILIA_ESTANTES.includes(b);
+function tipoDeModelo(modelo) {
+  const porCategoria = tipoDeMueble(modelo.categoria);
+  return porCategoria !== "otro" ? porCategoria : tipoDeMueble(modelo.nombre);
+}
+function tiposCompatibles(descripcion, modelo) {
+  const a = tipoDeMueble(descripcion);
+  const b = tipoDeModelo(modelo);
+  return a === "otro" || b === "otro" || mismaFamilia(a, b);
+}
+function avisoDeTipo(descripcion, modelo) {
+  if (tiposCompatibles(descripcion, modelo))
+    return null;
+  return `El ítem es un ${tipoDeMueble(descripcion)}, pero el modelo asignado es de ${nombreDeTipo(tipoDeModelo(modelo), 2)}. Cambia el modelo o déjalo sin modelo.`;
 }
 
 // src/api/calculo.ts
@@ -63268,7 +63298,7 @@ async function calcularAvance(db, almacen, config, proyectoId) {
       }),
       tipo: (mod ? tipoDeMueble(mod.categoria) : "otro") !== "otro" ? tipoDeMueble(mod.categoria) : tipoDeMueble(it.descripcion),
       areasModelo,
-      aviso: avisoDeAreas(it.descripcion, areasModelo),
+      aviso: (mod ? avisoDeTipo(it.descripcion, mod) : null) ?? avisoDeAreas(it.descripcion, areasModelo),
       modeloNombre: mod?.nombre ?? null,
       imagenUrl: (mod?.imagenArchivoId ? urls.get(mod.imagenArchivoId) : undefined) ?? (it.imagenArchivoId ? urls.get(it.imagenArchivoId) : undefined) ?? null,
       fichaUrl: it.fichaArchivoId ? urls.get(it.fichaArchivoId) ?? null : null,
@@ -65607,6 +65637,14 @@ function rutasItems({ db, config }) {
     await sincronizarArea(it, area, usuarioId);
     return c.json({ itemId: it.id, area, estacion, terminadas });
   });
+  r.put("/:id/ficha", guardia("item.cargar"), async (c) => {
+    const { archivoId } = await leerCuerpo(c, object({ archivoId: string2().min(1).nullable() }));
+    const it = await cargar(c.req.param("id"));
+    if (archivoId)
+      await verificarImagen(db, archivoId);
+    await db.update(itemProyecto).set({ fichaArchivoId: archivoId, imagenArchivoId: archivoId }).where(eq(itemProyecto.id, it.id));
+    return c.json({ itemId: it.id, fichaArchivoId: archivoId });
+  });
   r.patch("/:id", guardia("item.cargar"), async (c) => {
     const it = await cargar(c.req.param("id"));
     if (it.estado !== "por_revisar" && it.estado !== "observado") {
@@ -65629,6 +65667,10 @@ function rutasItems({ db, config }) {
     if (hacia === "aprobado_tecnico") {
       if (!it.versionModeloId)
         throw new ErrorDominio("Enlaza el ítem a un modelo antes de aprobarlo", "conflicto");
+      const [dueno] = await db.select({ categoria: modelo.categoria, nombre: modelo.nombre }).from(versionModelo).innerJoin(modelo, eq(modelo.id, versionModelo.modeloId)).where(eq(versionModelo.id, it.versionModeloId));
+      const aviso = dueno ? avisoDeTipo(it.descripcion, dueno) : null;
+      if (aviso)
+        throw new ErrorDominio(aviso, "conflicto");
       const [v] = await db.select({ estado: versionModelo.estado }).from(versionModelo).where(eq(versionModelo.id, it.versionModeloId));
       if (v?.estado !== "validada")
         throw new ErrorDominio("Solo se aprueba un ítem cuya versión de modelo está validada", "conflicto");
