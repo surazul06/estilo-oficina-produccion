@@ -714,5 +714,6 @@ test("LIBERACION_ACTIVA ausente equivale a false", () => expect(leerConfig({}).l
   3. Adolfo y Osmary confirman que la asignación melamina y metal derivada del despiece es correcta.
   4. Una observación de Diseño queda registrada, se corrige el archivo y se vuelve a revisar sin perder el historial.
   5. El tiempo de revisión por ítem, medido con las marcas de tiempo del sistema, es menor que la línea base.
+- [ ] **Step 3b: Comprobar también los resultados de `docs/piloto/resultados-del-piloto.md`** (13 resultados con responsable y forma de comprobarlo, y las condiciones antes de usar datos reales de clientes). El acta cita su estado.
 - [ ] **Step 4: Commit** `git commit -m "docs: acta de aceptación del piloto"`
 - [ ] **Step 5: Puerta de revisión de la Parte D.** Pedir a Codex la revisión final de `git diff <fin-parte-C>..HEAD` y del conjunto. Corregir y commitear.

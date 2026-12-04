@@ -4,6 +4,7 @@
 - **Fecha:** 2026-11-30
 - **Estado:** borrador para aprobación del dueño del proyecto. Nada se construye hasta que se apruebe.
 - **Idioma de la interfaz y de los datos:** español (Perú).
+- **Actualización 2026-12-04:** la sección 15 recoge lo construido después de este diseño y los puntos que ya no coinciden con el texto de arriba. Las secciones 1 a 14 se conservan como estaban para dejar constancia de lo decidido.
 
 ## 1. Intención y por qué
 
@@ -272,3 +273,48 @@ Orden sugerido, a decidir con lo que enseñe el piloto:
 - Estrategia de pruebas y de migraciones.
 - Cómo calcular y mostrar la merma por defecto de cada tipo de material, mientras Planta no aporte valores.
 - Mecanismo exacto de almacenamiento y de visualización de PDF y fotos.
+
+## 15. Lo construido después del diseño original (actualizado 2026-12-04)
+
+Todo esto está construido y probado (609 pruebas). Se agregó por pedido del dueño del proyecto o por lo que enseñó la OP real Z0100-164. Nada de lo de abajo cambia las reglas de las secciones 1 a 14, salvo donde se indica «cambia».
+
+### 15.1 Importar la OP y fichas por ítem
+- **Importar la Orden de Pedido en PDF** crea el proyecto y todos sus ítems con un clic. El PDF se lee en el navegador por la posición del texto, **sin IA y sin costo**. Esto sustituye a la carga manual de ítems que preveía la sección 8.
+- **Ficha técnica por ítem:** cada página de ficha de la OP se guarda como imagen y es la ficha y la foto del ítem en las listas. Solo se asigna si el número de fichas coincide con el de ítems; si no, no se asigna nada. Para proyectos ya importados existe «Cargar fichas desde la OP».
+- **Emparejamiento de modelos:** al importar, cada ítem se sugiere con el modelo de la biblioteca que más se parece (palabras y medidas). Prefiere no emparejar a emparejar mal. Solo se enlaza una versión **validada**; si el modelo existe pero no está validado, se avisa.
+- **Coherencia de tipo de mueble:** un anaquel no se aprueba ni se **libera** con el modelo de una mesa. Se rechaza con un aviso y la lista no muestra la foto del modelo ajeno.
+- **Foto o ficha a mano:** en el ítem y en las demás pantallas de carga hay «Tomar foto» (cámara del celular) además de elegir un archivo.
+
+### 15.2 Biblioteca de modelos
+- **Clonar modelo:** copia el despiece y los accesorios de un modelo a uno nuevo en borrador, para familias que solo cambian de medida. El BOM paramétrico queda en espera hasta ver si el clonado se repite (ver 15.7).
+- **Los 13 modelos de la OP Z0100-164:** 6 base y 7 de familias (anaquel, librero, mesas M-A1 y M-A2, banca redonda, estantería y estante). Todos en **borrador** con fuente «propuesta IA»: solo llevan lo que la ficha dice con certeza y cada versión anota sus pendientes. `bun run biblioteca` los carga y se puede repetir sin duplicar. Los códigos ANAQ-MET-800, ESTANT-MET-1500 y BANCA-RED-300 son provisionales: la ficha no da código.
+
+### 15.3 Producción y entrega
+- **Avance por unidades y por estación** de planta dentro de cada área, en lugar del estado simple de la sección 7b (**cambia**: la 7b describía el avance por área en tres estados).
+- **Etiquetas por pieza con código QR.**
+- **Despacho y entrega:** registro de despachos por ítem; el proyecto está entregado solo si salió todo.
+- **Panel de pendientes por rol:** qué le toca hacer a cada rol.
+- **Stock comprometido entre proyectos y lista de compras** (**cambia**: la sección 7 comparaba cada proyecto contra el stock completo sin reservar).
+- **Requerimiento por mueble** y tipo de mueble visibles en la lista de ítems.
+
+### 15.4 Cuentas y acceso
+- **Administrador** que crea las cuentas, y restablecimiento de claves por script.
+- **Archivar proyectos** sin borrarlos.
+- **Acceso abierto de solo lectura (cambia, ver riesgo):** por defecto, quien llega a la dirección puede **mirar** proyectos, planos y fotos sin iniciar sesión; no puede cambiar nada. La sección 4 exigía inicio de sesión para acceder. Se cierra con `ACCESO_ABIERTO=false`. **Antes de cargar datos reales de clientes hay que ponerlo en `false`.**
+
+### 15.5 Despliegue (cambia)
+Hay dos caminos, el mismo código:
+- **A. Vercel + Turso + Blob** (capa gratuita), el confirmado en la sección 5. **Riesgo de licencia:** el plan Hobby de Vercel es solo para uso personal y no comercial; para uso de la empresa corresponde Vercel Pro.
+- **B. Servidor propio en una Mac de la oficina:** `bun run servidor`, base de datos en archivo, archivos en disco, respaldo diario (`bun run respaldo`) y arranque automático con launchd (`bun run instalar-servicio`). Guía en `docs/servidor-propio.md`. Verificado en Linux de punta a punta; **el arranque automático no se ha probado en una Mac real**. No cubre el acceso fuera de la oficina.
+
+### 15.6 Método de trabajo
+- Cada parte se construye con la prueba primero, se cierra con una revisión de Codex (`docs/superpowers/review-prompt.md`) y las pautas de `AGENTS.md` (supuestos explícitos, cambios mínimos, metas verificables).
+
+### 15.7 Decisiones y pendientes que siguen abiertos
+- **Validar los 13 modelos** (Diseño) y registrar stock de materiales, incluidos los 2 nuevos: esquinero metálico y perno con tuerca unicromado (Almacén). Lista de faltantes en `datos/faltantes-por-modelo.csv`.
+- **Resultados que dan por cumplido el piloto:** `docs/piloto/resultados-del-piloto.md`.
+- **Despliegue definitivo:** Vercel Pro o Mac, a decidir antes de datos reales; es la decisión 17 de la lista, que se suma a las de la sección 13.
+- **BOM paramétrico:** solo si, con los 13 modelos cargados, el clonado se repite para cambios de medida.
+- **Optimización de cortes** (fase 2, punto 7): en espera de modelos validados.
+- **Aceptación (Tarea 18):** pendiente; los criterios del spec se miden con `resultados-del-piloto.md`.
+
