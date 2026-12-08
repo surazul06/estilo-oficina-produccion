@@ -117,6 +117,11 @@ export function rutasItems({ db, config }: Deps) {
     const cambios = await leerCuerpo(c, ItemCambio);
     await verificarVersion(db, cambios.versionModeloId);
     if (Object.keys(cambios).length === 0) return c.json(it);
+    // No se puede bajar la cantidad por debajo de lo que Planta ya terminó: el avance no puede superar lo que pide el ítem.
+    if (cambios.cantidad !== undefined) {
+      const [{ mayor }] = await db.select({ mayor: sql<number>`coalesce(max(${avanceEstacion.terminadas}), 0)` }).from(avanceEstacion).where(eq(avanceEstacion.itemId, it.id)) as [{ mayor: number }];
+      if (cambios.cantidad < mayor) throw new ErrorDominio(`Planta ya terminó ${mayor} unidades: la cantidad no puede ser menor.`, "conflicto");
+    }
     // La condición va en el UPDATE: si entre la lectura y la escritura el ítem fue aprobado, no se escribe.
     const [actualizado] = await db.update(itemProyecto).set(cambios)
       .where(and(eq(itemProyecto.id, it.id), inArray(itemProyecto.estado, ["por_revisar", "observado"]))).returning();

@@ -31,3 +31,14 @@ Codex: «No desplegaría `3142645` con planos reales de clientes». No modificó
 | P2 | La carga de producción puede escribir en la base local por error (`scripts/cargar-piloto.ts:10`) | Cierto: sin la variable, escribía en `local.db` sin avisar | **Corregido:** el script avisa y muestra siempre en qué base escribe |
 
 **Antes de volver a desplegar en Vercel:** `TURSO_AUTH_TOKEN` debe estar en las variables de entorno del proyecto (si la base es remota ya hacía falta). Después del despliegue, probar subir un archivo desde la pantalla: la verificación con Blob y las exclusiones de `api/` no se probaron contra Vercel real.
+
+## Rango 5: `3142645..97d655c` (revisado 2026-12-08)
+
+Codex: permisos del administrador sin hallazgos (el rol recibe explícitamente permisos y transiciones; ningún rol sin permiso puede archivar); las fichas existentes no se pisan (la foto del modelo solo se escribe si está vacía); el avance nuevo rechaza negativos; sin código ajeno al pedido.
+
+| Gravedad | Hallazgo | Verificado | Resultado |
+|---|---|---|---|
+| P1 | La cantidad de páginas no identifica las fichas (`src/domain/fichas-op.ts`) | Cierto: bastaba que el número de fichas igualara al de ítems | **Corregido:** cada ficha trae en su cajetín «Nombre» y «Cantidad»; si la cantidad o el tipo de mueble no cuadran con el ítem, no se asigna ninguna y el aviso dice cuál. Una ficha sin cajetín legible no contradice (se asigna por orden). No se probó con una OP real distinta a la del piloto |
+| P2 | El avance puede superar la nueva cantidad (`src/api/rutas/items.ts`) | Cierto: al reabrir un ítem y bajar la cantidad | **Corregido:** no se puede bajar la cantidad por debajo de lo que Planta ya terminó (409) |
+| P2 | Un subtipo mencionado cambia el tipo principal (`src/domain/tipo-mueble.ts`) | Cierto: «Silla … para escritorio» daba escritorio | **Corregido:** gana la palabra que aparece primero en la descripción |
+| P2 | Una importación puede informar fallo después de crear el proyecto (`src/api/rutas/proyectos.ts`) | Cierto: la foto del modelo se escribía después del lote | **Corregido:** se escribe dentro del mismo lote (todo o nada). Sin prueba roja propia: el fallo no se puede provocar en las pruebas; queda cubierta por la prueba de que la foto se propaga |

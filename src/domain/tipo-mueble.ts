@@ -4,8 +4,8 @@ import { normalizarTexto } from "./texto";
 export const TIPOS_MUEBLE = ["escritorio", "librero", "anaquel", "estante", "armario", "casillero", "taburete", "banca", "silla", "mesa", "otro"] as const;
 export type TipoMueble = (typeof TIPOS_MUEBLE)[number];
 
-// El orden importa: gana la primera palabra que coincide. «Escritorio con 2 cajones» es un escritorio y «banca con asiento» una banca,
-// por eso «silla» y «mesa», que pueden aparecer dentro de otras descripciones, van al final.
+// Gana la palabra que aparece primero en la descripción: «Silla … para escritorio de docente» es una silla. Solo si dos empiezan en el
+// mismo lugar manda el orden de esta lista.
 const PALABRAS: [TipoMueble, RegExp][] = [
   ["escritorio", /\bescritorio/], ["librero", /\blibrero/], ["anaquel", /\banaquel/], ["estante", /\bestante/],
   ["armario", /\barmario|\bgabinete/], ["casillero", /\bcasillero|\blocker/], ["taburete", /\btaburete/],
@@ -15,7 +15,12 @@ const PALABRAS: [TipoMueble, RegExp][] = [
 /** Tipo de mueble según lo que dice la descripción de la OP. Lo que no reconoce queda como «otro», nunca se inventa. */
 export function tipoDeMueble(descripcion: string): TipoMueble {
   const t = normalizarTexto(descripcion);
-  return PALABRAS.find(([, re]) => re.test(t))?.[0] ?? "otro";
+  let mejor: { tipo: TipoMueble; en: number } | null = null;
+  for (const [tipo, re] of PALABRAS) {
+    const en = t.search(re);
+    if (en >= 0 && (mejor === null || en < mejor.en)) mejor = { tipo, en };
+  }
+  return mejor?.tipo ?? "otro";
 }
 
 const PLURAL: Record<TipoMueble, [string, string]> = {

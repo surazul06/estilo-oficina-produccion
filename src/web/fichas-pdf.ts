@@ -26,7 +26,7 @@ export const abrirFichas: AbridorDeFichas = async (archivo) => {
     const frags = texto.filter((i) => typeof i.str === "string" && i.str.trim() !== "" && i.transform);
     // El encabezado es lo de más arriba en la página (el orden interno del PDF no sigue la posición).
     const arriba = [...frags].sort((a, b) => b.transform![5]! - a.transform![5]! || a.transform![4]! - b.transform![4]!);
-    paginas.push({ pagina: n, fragmentos: frags.length, encabezado: arriba.slice(0, 6).map((i) => i.str).join(" ") });
+    paginas.push({ pagina: n, fragmentos: frags.length, encabezado: arriba.slice(0, 6).map((i) => i.str).join(" "), texto: frags.map((i) => i.str).join(" | ") });
   }
 
   return {

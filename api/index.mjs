@@ -1,4 +1,4 @@
-// huella: fadecba0f0a09b34
+// huella: dc770b22d3e7ddc7
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -63071,7 +63071,13 @@ var PALABRAS = [
 ];
 function tipoDeMueble(descripcion) {
   const t = normalizarTexto(descripcion);
-  return PALABRAS.find(([, re]) => re.test(t))?.[0] ?? "otro";
+  let mejor = null;
+  for (const [tipo, re] of PALABRAS) {
+    const en = t.search(re);
+    if (en >= 0 && (mejor === null || en < mejor.en))
+      mejor = { tipo, en };
+  }
+  return mejor?.tipo ?? "otro";
 }
 var PLURAL = {
   escritorio: ["escritorio", "escritorios"],
@@ -65593,18 +65599,17 @@ function rutasProyectos({ db }) {
     }
     for (const id of new Set(items.flatMap((i) => [i.imagenArchivoId, i.fichaArchivoId]).filter((x) => !!x)))
       await verificarImagen(db, id);
+    const dueños = versiones.length > 0 ? await db.select({ id: versionModelo.id, modeloId: versionModelo.modeloId }).from(versionModelo).where(inArray(versionModelo.id, versiones)) : [];
+    const fotos = items.flatMap((i) => {
+      const modeloId = dueños.find((v) => v.id === i.versionModeloId)?.modeloId;
+      return modeloId && i.imagenArchivoId ? [{ modeloId, imagenArchivoId: i.imagenArchivoId }] : [];
+    });
     const proyectoId = crypto.randomUUID();
     await db.batch([
       db.insert(proyecto).values({ ...datos, id: proyectoId }),
-      db.insert(itemProyecto).values(items.map((i) => ({ ...i, colores: i.colores ?? {}, proyectoId, archivoFuenteId: i.archivoFuenteId ?? archivoFuenteId ?? null })))
+      db.insert(itemProyecto).values(items.map((i) => ({ ...i, colores: i.colores ?? {}, proyectoId, archivoFuenteId: i.archivoFuenteId ?? archivoFuenteId ?? null }))),
+      ...fotos.map((f) => db.update(modelo).set({ imagenArchivoId: f.imagenArchivoId }).where(and(eq(modelo.id, f.modeloId), isNull(modelo.imagenArchivoId))))
     ]);
-    for (const i of items) {
-      if (!i.versionModeloId || !i.imagenArchivoId)
-        continue;
-      const [v] = await db.select({ modeloId: versionModelo.modeloId }).from(versionModelo).where(eq(versionModelo.id, i.versionModeloId));
-      if (v)
-        await db.update(modelo).set({ imagenArchivoId: i.imagenArchivoId }).where(and(eq(modelo.id, v.modeloId), isNull(modelo.imagenArchivoId)));
-    }
     return c.json({ proyectoId, items: items.length }, 201);
   });
   r.patch("/:id", guardia("proyecto.fecha"), async (c) => {
@@ -65733,6 +65738,11 @@ function rutasItems({ db, config }) {
     await verificarVersion(db, cambios.versionModeloId);
     if (Object.keys(cambios).length === 0)
       return c.json(it);
+    if (cambios.cantidad !== undefined) {
+      const [{ mayor }] = await db.select({ mayor: sql`coalesce(max(${avanceEstacion.terminadas}), 0)` }).from(avanceEstacion).where(eq(avanceEstacion.itemId, it.id));
+      if (cambios.cantidad < mayor)
+        throw new ErrorDominio(`Planta ya terminó ${mayor} unidades: la cantidad no puede ser menor.`, "conflicto");
+    }
     const [actualizado] = await db.update(itemProyecto).set(cambios).where(and(eq(itemProyecto.id, it.id), inArray(itemProyecto.estado, ["por_revisar", "observado"]))).returning();
     if (!actualizado)
       throw new ErrorDominio("El ítem cambió mientras lo editabas. Recarga y vuelve a intentar.", "conflicto");

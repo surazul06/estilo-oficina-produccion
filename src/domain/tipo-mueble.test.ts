@@ -62,3 +62,9 @@ test("no avisa cuando coinciden, cuando alguno no se puede clasificar o cuando s
 test("si la categoría no dice el tipo se usa el nombre del modelo", () => {
   expect(avisoDeTipo("Silla Prisma docente", { categoria: "general", nombre: "Escritorio para docente" })).toMatch(/silla/);
 });
+
+test("el tipo es el de la primera palabra de la descripción: un mueble nombrado de pasada no cambia el principal", () => {
+  expect(tipoDeMueble("Silla de polipropileno para escritorio de docente")).toBe("silla");
+  expect(tipoDeMueble("Mesa auxiliar junto al armario")).toBe("mesa");
+  expect(tipoDeMueble("Banca con asiento tipo silla")).toBe("banca");
+});

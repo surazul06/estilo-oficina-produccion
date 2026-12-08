@@ -2,7 +2,7 @@ import { test, expect } from "bun:test";
 import { crearApp } from "../app";
 import { depsDePrueba, json } from "../prueba";
 import { eq } from "drizzle-orm";
-import { itemProyecto, material } from "../../db/schema";
+import { avanceEstacion, itemProyecto, material } from "../../db/schema";
 
 type App = ReturnType<typeof crearApp>;
 const PROYECTO = { nombre: "CETPRO Guadalupe", cliente: "Consorcio A8", codigoOp: "Z0100-164", normaAplicable: "expediente" };
@@ -240,4 +240,13 @@ test("un ítem ya aprobado con el modelo de otro tipo de mueble no se libera a P
   expect(r.status).toBe(409);
   expect(((await r.json()) as { error: string }).error).toMatch(/anaquel.*mesas/);
   expect((await item(app, id)).estado).toBe("aprobado_tecnico");
+});
+
+test("no se puede bajar la cantidad de un ítem por debajo de lo que ya se terminó", async () => {
+  const { deps, app, proyectoId, mel } = await entorno();
+  const id = await itemCon(app, proyectoId, await versionDeModelo(app, mel, true), 20);
+  await deps.db.insert(avanceEstacion).values({ itemId: id, area: "melamina", estacion: "corte", terminadas: 15 });
+  expect((await post(app, `/api/items/${id}`, "ventas", { cantidad: 10 }, "PATCH")).status).toBe(409);
+  expect((await item(app, id)).cantidad).toBe(20);
+  expect((await post(app, `/api/items/${id}`, "ventas", { cantidad: 15 }, "PATCH")).status).toBe(200);
 });

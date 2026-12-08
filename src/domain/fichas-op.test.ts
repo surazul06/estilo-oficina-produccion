@@ -41,3 +41,33 @@ test("si la tabla ocupa dos páginas, las fichas empiezan después de la última
   const out = asignarFichas([{ numero: 1 }, { numero: 2 }], paginas, 2);
   expect([...out.porItem.entries()]).toEqual([[1, 4], [2, 5]]);
 });
+
+// Cada ficha trae su cajetín: «Nombre», «Código» y «Cantidad».
+const ficha = (pagina: number, nombre: string, cantidad: number): PaginaOP => ({
+  pagina, fragmentos: 60, encabezado: "Planta", texto: `Planta | Nombre: | ${nombre} | Código: | X-1 | Cantidad: | ${cantidad} | Proyecto:`,
+});
+const tabla = (...p: PaginaOP[]): PaginaOP[] => [{ pagina: 1, fragmentos: 100, encabezado: "Orden de Pedido" }, ...p];
+
+test("si la ficha trae la misma cantidad y un mueble del mismo tipo, se asigna", () => {
+  const items = [{ numero: 1, descripcion: "ESCRITORIO PARA DOCENTES 120X60x80", cantidad: 11 }, { numero: 2, descripcion: "Silla de polipropileno", cantidad: 62 }];
+  const out = asignarFichas(items, tabla(ficha(2, "Escritorio para docente", 11), ficha(3, "Silla Prisma", 62)), 1);
+  expect([...out.porItem.entries()]).toEqual([[1, 2], [2, 3]]);
+});
+
+test("misma cantidad de fichas e ítems pero en otro orden: no se asigna nada y se dice qué ítem no cuadra", () => {
+  const items = [{ numero: 1, descripcion: "Escritorio para docentes", cantidad: 11 }, { numero: 2, descripcion: "Silla de polipropileno", cantidad: 62 }];
+  const out = asignarFichas(items, tabla(ficha(2, "Silla Prisma", 62), ficha(3, "Escritorio para docente", 11)), 1);
+  expect(out.porItem.size).toBe(0);
+  expect(out.aviso).toMatch(/ítem 1/i);
+});
+
+test("si la cantidad de la ficha no coincide con la del ítem, no se asigna", () => {
+  const out = asignarFichas([{ numero: 1, descripcion: "Escritorio para docentes", cantidad: 11 }], tabla(ficha(2, "Escritorio para docente", 9)), 1);
+  expect(out.porItem.size).toBe(0);
+  expect(out.aviso).toMatch(/ítem 1/i);
+});
+
+test("una ficha sin cajetín legible no contradice: se asigna por el orden", () => {
+  const out = asignarFichas([{ numero: 1, descripcion: "Escritorio", cantidad: 11 }], tabla({ pagina: 2, fragmentos: 60, encabezado: "Planta", texto: "Planta | Elevación" }), 1);
+  expect(out.porItem.get(1)).toBe(2);
+});

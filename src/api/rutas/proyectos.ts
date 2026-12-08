@@ -73,17 +73,19 @@ export function rutasProyectos({ db }: Deps) {
       if (!a) throw new ErrorDominio("El archivo de la OP no existe: súbelo primero");
     }
     for (const id of new Set(items.flatMap((i) => [i.imagenArchivoId, i.fichaArchivoId]).filter((x): x is string => !!x))) await verificarImagen(db, id);
+    // La biblioteca se llena sola: si el modelo enlazado aún no tenía foto, usa la de este ítem (no pisa una existente).
+    // Se resuelve antes y se escribe dentro del mismo lote: o se guarda todo, o nada (nunca «falló» con el proyecto ya creado).
+    const dueños = versiones.length > 0 ? await db.select({ id: versionModelo.id, modeloId: versionModelo.modeloId }).from(versionModelo).where(inArray(versionModelo.id, versiones)) : [];
+    const fotos = items.flatMap((i) => {
+      const modeloId = dueños.find((v) => v.id === i.versionModeloId)?.modeloId;
+      return modeloId && i.imagenArchivoId ? [{ modeloId, imagenArchivoId: i.imagenArchivoId }] : [];
+    });
     const proyectoId = crypto.randomUUID();
     await db.batch([
       db.insert(proyecto).values({ ...datos, id: proyectoId }),
       db.insert(itemProyecto).values(items.map((i) => ({ ...i, colores: i.colores ?? {}, proyectoId, archivoFuenteId: i.archivoFuenteId ?? archivoFuenteId ?? null }))),
+      ...fotos.map((f) => db.update(modelo).set({ imagenArchivoId: f.imagenArchivoId }).where(and(eq(modelo.id, f.modeloId), isNull(modelo.imagenArchivoId)))),
     ]);
-    // La biblioteca se llena sola: si el modelo enlazado aún no tenía foto, usa la de este ítem (no pisa una existente).
-    for (const i of items) {
-      if (!i.versionModeloId || !i.imagenArchivoId) continue;
-      const [v] = await db.select({ modeloId: versionModelo.modeloId }).from(versionModelo).where(eq(versionModelo.id, i.versionModeloId));
-      if (v) await db.update(modelo).set({ imagenArchivoId: i.imagenArchivoId }).where(and(eq(modelo.id, v.modeloId), isNull(modelo.imagenArchivoId)));
-    }
     return c.json({ proyectoId, items: items.length }, 201);
   });
 
