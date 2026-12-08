@@ -89,3 +89,12 @@ test("si no hay ninguna hora cargada, las horas restantes son null, no 0", () =>
 test("una fecha de entrega vencida da días negativos", () => {
   expect(tiempoRestante({ ahora: AHORA, fechaEntrega: new Date(AHORA.getTime() - 3 * DIA), areas: [] }).diasRestantes).toBe(-3);
 });
+
+test("los días restantes cuentan fechas de calendario en Perú: la entrega se guarda como medianoche UTC del día elegido", () => {
+  const entrega = new Date("2026-12-20T00:00:00Z"); // «20 de diciembre»
+  const dias = (ahora: string) => tiempoRestante({ ahora: new Date(ahora), fechaEntrega: entrega, areas: [] }).diasRestantes;
+  expect(dias("2026-12-19T22:00:00Z")).toBe(1); // 17:00 del 19 en Lima: queda 1 día (antes salía 0)
+  expect(dias("2026-12-20T03:00:00Z")).toBe(1); // 22:00 del 19 en Lima: sigue siendo 19 (antes salía 0)
+  expect(dias("2026-12-20T14:00:00Z")).toBe(0); // 09:00 del 20 en Lima: es hoy
+  expect(dias("2026-12-21T12:00:00Z")).toBe(-1); // ya venció ayer
+});

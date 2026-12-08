@@ -102,6 +102,9 @@ export function Item() {
   if (item.error) return <div className="flex flex-col gap-3"><Mensaje>{item.error}</Mensaje><Link className="underline" to={`/proyectos/${id}`}>← Proyecto</Link></div>;
   if (!item.datos || !rol) return <p className="text-gray-600">Cargando…</p>;
   const it = item.datos;
+  if (it.proyectoId !== id) {
+    return <div className="flex flex-col gap-3"><Mensaje>Este ítem no pertenece a este proyecto.</Mensaje><Link className="underline" to={`/proyectos/${it.proyectoId}/items/${it.id}`}>Abrir el ítem en su proyecto</Link></div>;
+  }
   const d = avance.datos?.items.find((x) => x.itemId === it.id);
   const nombreMaterial = (mid: string | null) => (mid ? materiales.datos?.find((m) => m.id === mid)?.nombre ?? "—" : "—");
   const acciones = accionesPara(it.estado, rol);

@@ -39,6 +39,9 @@ export function avanceProyecto(items: { aprobado: boolean; cantidad: number; por
   };
 }
 
+/** Perú es UTC−5 todo el año (sin horario de verano): «hoy» se cuenta con la fecha de Lima. */
+const PERU_UTC_MS = 5 * 60 * 60 * 1000;
+
 /**
  * Horas que faltan según lo que Planta cargó. No inventa: lo que no tiene horas y no está terminado
  * se cuenta aparte como "sin estimar", y si no hay ninguna hora cargada el total es null.
@@ -56,6 +59,6 @@ export function tiempoRestante(a: { areas: { terminadas: number; cantidad: numbe
   return {
     horasRestantes: conDato ? Math.round(horas * 100) / 100 : null,
     areasSinEstimar: sinEstimar,
-    diasRestantes: a.fechaEntrega ? Math.ceil((a.fechaEntrega.getTime() - a.ahora.getTime()) / DIA_MS) : null,
+    diasRestantes: a.fechaEntrega ? Math.floor(a.fechaEntrega.getTime() / DIA_MS) - Math.floor((a.ahora.getTime() - PERU_UTC_MS) / DIA_MS) : null,
   };
 }

@@ -169,6 +169,16 @@ export function rutasItems({ db, config }: Deps) {
 
     const nuevo = aplicarTransicion({ estado: it.estado, revision: it.revision }, hacia, usuario.rol, motivo);
 
+    // Reabrir un ítem aprobado crea una revisión nueva: el avance de Planta y los despachos de la anterior no se arrastran a ella
+    // (la cantidad o el despiece pueden cambiar). Primero se anulan los despachos y Planta deja el avance en 0.
+    if ((hacia === "por_revisar" || hacia === "observado") && (it.estado === "aprobado_tecnico" || it.estado === "liberado")) {
+      const [{ avanzadas }] = await db.select({ avanzadas: sql<number>`coalesce(sum(${avanceEstacion.terminadas}), 0)` }).from(avanceEstacion).where(eq(avanceEstacion.itemId, it.id)) as [{ avanzadas: number }];
+      const [{ salidas }] = await db.select({ salidas: sql<number>`coalesce(sum(${despacho.cantidad}), 0)` }).from(despacho).where(and(eq(despacho.itemId, it.id), isNull(despacho.anuladoEn))) as [{ salidas: number }];
+      if (avanzadas > 0 || salidas > 0) {
+        throw new ErrorDominio(`Este ítem ya tiene ${salidas > 0 ? `${salidas} unidades despachadas y ` : ""}avance de Planta. Reabrirlo mezclaría ese avance con la revisión nueva: antes, Almacén debe anular los despachos y Planta dejar el avance en 0.`, "conflicto");
+      }
+    }
+
     // Lo mismo al liberar: un ítem aprobado antes de este control no debe llegar a Planta con el modelo de otro mueble.
     if (hacia === "liberado" && it.versionCongeladaId) {
       const [dueno] = await db.select({ categoria: modelo.categoria, nombre: modelo.nombre }).from(versionModelo)

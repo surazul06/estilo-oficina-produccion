@@ -250,3 +250,27 @@ test("no se puede bajar la cantidad de un ítem por debajo de lo que ya se termi
   expect((await item(app, id)).cantidad).toBe(20);
   expect((await post(app, `/api/items/${id}`, "ventas", { cantidad: 15 }, "PATCH")).status).toBe(200);
 });
+
+test("un ítem con avance de Planta o despachos no se reabre: el avance de la revisión anterior no se mezcla con la nueva", async () => {
+  const { deps, app, proyectoId, mel } = await entorno();
+  const id = await itemCon(app, proyectoId, await versionDeModelo(app, mel, true), 10);
+  await transicion(app, id, "diseno", { hacia: "aprobado_tecnico" });
+  await post(app, `/api/items/${id}/avance/melamina`, "planta", { terminadas: 3 }, "PUT");
+  const reabrir = () => transicion(app, id, "ventas", { hacia: "por_revisar", motivo: "plano corregido" });
+  const r = await reabrir();
+  expect(r.status).toBe(409);
+  expect(((await r.json()) as { error: string }).error).toMatch(/avance/i);
+  expect((await item(app, id)).estado).toBe("aprobado_tecnico");
+  await post(app, `/api/items/${id}/avance/melamina`, "planta", { terminadas: 0 }, "PUT"); // Planta lo deja en 0
+  expect((await reabrir()).status).toBe(200);
+
+  // lo mismo con una salida despachada: hay que anularla antes
+  const otro = await itemCon(app, proyectoId, await versionDeModelo(app, mel, true), 10);
+  await transicion(app, otro, "diseno", { hacia: "aprobado_tecnico" });
+  await post(app, `/api/items/${otro}/avance/melamina`, "planta", { terminadas: 5 }, "PUT");
+  const d = (await (await post(app, `/api/items/${otro}/despachos`, "almacen", { cantidad: 2 })).json()) as { id: string };
+  expect((await transicion(app, otro, "ventas", { hacia: "por_revisar", motivo: "x" })).status).toBe(409);
+  await post(app, `/api/despachos/${d.id}`, "almacen", undefined, "DELETE");
+  await post(app, `/api/items/${otro}/avance/melamina`, "planta", { terminadas: 0 }, "PUT");
+  expect((await transicion(app, otro, "ventas", { hacia: "por_revisar", motivo: "x" })).status).toBe(200);
+});

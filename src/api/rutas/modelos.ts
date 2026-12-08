@@ -151,7 +151,10 @@ export function rutasVersiones({ db, almacen }: Deps) {
       const [a] = await db.select({ id: archivo.id }).from(archivo).where(eq(archivo.id, archivoId));
       if (!a) throw new ErrorDominio("El archivo no existe: súbelo primero");
     }
-    await db.update(versionModelo).set({ planoArchivoId: archivoId }).where(eq(versionModelo.id, v.id));
+    // La condición va en el UPDATE: si entre la lectura y la escritura la versión se validó, el plano validado no se cambia.
+    const [cambiado] = await db.update(versionModelo).set({ planoArchivoId: archivoId })
+      .where(and(eq(versionModelo.id, v.id), eq(versionModelo.estado, "borrador"))).returning({ id: versionModelo.id });
+    if (!cambiado) throw new ErrorDominio("La versión se validó mientras la editabas: el plano ya no se puede cambiar. Crea una versión nueva.", "conflicto");
     return c.json({ id: v.id, planoArchivoId: archivoId });
   });
 
@@ -176,12 +179,22 @@ export function rutasVersiones({ db, almacen }: Deps) {
       return { ...p, versionModeloId: v.id, consumoPorUnidad: consumo ?? null, ranuras: p.ranuras ?? null };
     });
 
-    await db.batch([
-      db.delete(pieza).where(eq(pieza.versionModeloId, v.id)),
-      db.delete(accesorioModelo).where(eq(accesorioModelo.versionModeloId, v.id)),
-      ...(filas.length ? [db.insert(pieza).values(filas)] : []),
-      ...(accesorios.length ? [db.insert(accesorioModelo).values(accesorios.map((a) => ({ ...a, versionModeloId: v.id })))] : []),
-    ]);
+    // El lote es atómico: si la versión se validó mientras tanto, la primera sentencia falla a propósito (abs del entero más
+    // pequeño desborda en SQLite) y no se escribe nada. Así el despiece de una versión validada nunca se cambia.
+    const sigueBorrador = sql`select case when exists (select 1 from version_modelo where id = ${v.id} and estado = 'borrador') then 1 else abs(-9223372036854775807 - 1) end`;
+    try {
+      await db.batch([
+        db.run(sigueBorrador),
+        db.delete(pieza).where(eq(pieza.versionModeloId, v.id)),
+        db.delete(accesorioModelo).where(eq(accesorioModelo.versionModeloId, v.id)),
+        ...(filas.length ? [db.insert(pieza).values(filas)] : []),
+        ...(accesorios.length ? [db.insert(accesorioModelo).values(accesorios.map((a) => ({ ...a, versionModeloId: v.id })))] : []),
+      ] as never);
+    } catch (e) {
+      const [ahora] = await db.select({ estado: versionModelo.estado }).from(versionModelo).where(eq(versionModelo.id, v.id));
+      if (ahora && ahora.estado !== "borrador") throw new ErrorDominio("La versión se validó mientras la editabas: el despiece ya no se puede cambiar. Crea una versión nueva.", "conflicto");
+      throw e;
+    }
     return c.json({ piezas: filas.length, accesorios: accesorios.length });
   });
 

@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { fireEvent, waitFor, within } from "@testing-library/react";
 import { eq } from "drizzle-orm";
-import { archivo, avanceEstacion, itemProyecto, material } from "../../db/schema";
+import { archivo, avanceEstacion, itemProyecto, material, proyecto } from "../../db/schema";
 import { conChecklist, proyectoConItems } from "../fixturas";
 import { entornoWeb, montar, screen, usarDom } from "../prueba";
 import type { Rol } from "../../domain/tipos";
@@ -321,4 +321,13 @@ test("un QR de otra versión del despiece avisa que la etiqueta es vieja", async
   const f = await proyectoConItems(deps);
   montar(`/proyectos/${f.proyectoId}/items/${f.aprobado}?pieza=Parante&version=version-vieja`);
   expect(await screen.findByText(/versión anterior/i)).toBeTruthy();
+});
+
+test("un ítem abierto con el proyecto equivocado en la dirección no mezcla datos: avisa y no muestra la ficha", async () => {
+  const { deps } = await entornoWeb("diseno");
+  const a = await proyectoConItems(deps);
+  const [b] = await deps.db.insert(proyecto).values({ nombre: "Otro colegio", cliente: "X", normaAplicable: "expediente" }).returning();
+  montar(`/proyectos/${b!.id}/items/${a.porRevisar}`);
+  expect(await screen.findByText(/no pertenece a este proyecto/i)).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Mesa CPU aula 2" })).toBeNull();
 });

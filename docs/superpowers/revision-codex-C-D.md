@@ -68,3 +68,14 @@ Codex: sin hallazgos de permisos (ningún rol sin permiso escribe avances o desp
 | P2 | Se puede marcar una etapa posterior sin completar las anteriores | Cierto | **Corregido:** una estación no puede tener más unidades que la anterior ni menos que la siguiente. «Todas» en Canteado con el Corte vacío ahora se rechaza con mensaje |
 
 Aparte: el control de unidades de Planta se quedaba mostrando un número rechazado por el servidor (por ejemplo «10 de 10») aunque no se había guardado; ahora vuelve a lo guardado. Las reglas dentro del INSERT las probé en secuencia, no con dos usuarios reales a la vez.
+
+## Rango 2: `ab5fb01..82493e7` (revisado 2026-12-08)
+
+Codex: permisos por rol sin hallazgos (los controles de avance y fecha solo aparecen con el permiso); las fotos de modelo y material rechazan un PDF y guardan el identificador, no la dirección temporal; sin división por cero y los ítems sin aprobar se cuentan aparte; sin cambios ajenos al pedido. Límite que él mismo señala: no comprobó que el archivo de una foto pertenezca al ítem o modelo elegido (esa asociación no está en la validación; hoy cualquier imagen válida se puede asignar).
+
+| Gravedad | Hallazgo | Verificado | Resultado |
+|---|---|---|---|
+| P1 | El avance anterior se reutiliza al aprobar una revisión nueva (`src/api/avance.ts`) | Cierto: reabrir un ítem borraba la versión congelada pero dejaba el avance y los despachos | **Corregido con una regla, sin borrar datos:** un ítem aprobado con avance de Planta o despachos no se reabre; antes, Almacén anula los despachos y Planta deja el avance en 0 (con las herramientas que ya existen). **Decisión de trabajo a confirmar con el dueño** |
+| P2 | Los días restantes cambian a una hora incorrecta en Perú (`src/domain/avance.ts`) | Cierto: la fecha se guarda como medianoche UTC y se restaba con la hora de ahora (a las 19:00 de Lima ya contaba un día menos) | **Corregido:** se compara la fecha de calendario de la entrega con la fecha de hoy en Lima (UTC−5) |
+| P2 | La ficha puede combinar datos de dos proyectos (`src/web/pages/Item.tsx`) | Cierto: con `/proyectos/A/items/<ítem de B>` se mezclaban datos | **Corregido:** si el ítem no es del proyecto de la dirección, avisa y ofrece abrirlo en el suyo |
+| P2 | Un cambio concurrente puede alterar el plano validado (`src/api/rutas/modelos.ts`) | Cierto, y el despiece tenía el mismo problema | **Corregido:** el plano se cambia con la condición «sigue en borrador» dentro del UPDATE; el despiece va en un lote atómico cuya primera sentencia falla a propósito si la versión ya se validó. La guarda se probó, la carrera con dos personas a la vez no |

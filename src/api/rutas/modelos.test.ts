@@ -1,7 +1,8 @@
 import { test, expect } from "bun:test";
 import { crearApp } from "../app";
 import { depsDePrueba, json } from "../prueba";
-import { material } from "../../db/schema";
+import { eq, sql } from "drizzle-orm";
+import { material, versionModelo } from "../../db/schema";
 
 async function entorno() {
   const deps = await depsDePrueba();
@@ -222,4 +223,15 @@ test("clonar con un código que ya existe → 409; sin permiso de biblioteca →
   expect((await app.request(`/api/modelos/${m}/clonar`, json("diseno", { codigo: "M-A1", nombre: "Otra" }))).status).toBe(409);
   expect((await app.request(`/api/modelos/${m}/clonar`, json("ventas", { codigo: "M-X", nombre: "Otra" }))).status).toBe(403);
   expect((await app.request(`/api/modelos/no-existe/clonar`, json("diseno", { codigo: "M-X", nombre: "Otra" }))).status).toBe(404);
+});
+
+test("la guarda del despiece: la sentencia falla a propósito cuando la versión ya no es borrador", async () => {
+  const deps = await depsDePrueba();
+  const app = crearApp(deps);
+  const m = ((await (await app.request("/api/modelos", json("diseno", { codigo: "G-1", nombre: "G", categoria: "mesa" }))).json()) as { id: string }).id;
+  const v = ((await (await app.request(`/api/modelos/${m}/versiones`, json("diseno", {}))).json()) as { id: string }).id;
+  const guarda = sql`select case when exists (select 1 from version_modelo where id = ${v} and estado = 'borrador') then 1 else abs(-9223372036854775807 - 1) end`;
+  await deps.db.batch([deps.db.run(guarda)]); // borrador: pasa
+  await deps.db.update(versionModelo).set({ estado: "validada" }).where(eq(versionModelo.id, v));
+  await expect(deps.db.batch([deps.db.run(guarda)])).rejects.toThrow(); // validada: se rechaza
 });

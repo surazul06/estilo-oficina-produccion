@@ -149,7 +149,8 @@ test("un proyecto sin ítems aprobados no inventa porcentaje (null)", async () =
 test("la entrega: fecha manual, días restantes y horas solo de lo cargado; el resto 'sin estimar'", async () => {
   const { app, proyectoId, mesa, nuevoItem } = await entorno();
   const item = await nuevoItem(mesa, 1);
-  const fecha = new Date(Date.now() + 10 * DIA).toISOString();
+  const hoyLima = new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10); // el día de hoy en Perú
+  const fecha = new Date(Date.parse(hoyLima) + 10 * DIA).toISOString().slice(0, 10); // 10 días después, como lo manda un campo de fecha
   expect((await llamar(app, `/api/proyectos/${proyectoId}`, "coordinacion", { fechaDespacho: fecha }, "PATCH")).status).toBe(200);
   await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { horasEstimadas: 8 }, "PUT");
   const t = (await avanceDe(app, proyectoId)).tiempo;

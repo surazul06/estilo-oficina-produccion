@@ -1,4 +1,4 @@
-// huella: e1d6c413fa6979c5
+// huella: bdc3a68ce6ed9185
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -62549,6 +62549,7 @@ function avanceProyecto(items) {
     itemsSinAprobar: items.length - contados.length
   };
 }
+var PERU_UTC_MS = 5 * 60 * 60 * 1000;
 function tiempoRestante(a) {
   let horas = 0;
   let conDato = false;
@@ -62566,7 +62567,7 @@ function tiempoRestante(a) {
   return {
     horasRestantes: conDato ? Math.round(horas * 100) / 100 : null,
     areasSinEstimar: sinEstimar,
-    diasRestantes: a.fechaEntrega ? Math.ceil((a.fechaEntrega.getTime() - a.ahora.getTime()) / DIA_MS) : null
+    diasRestantes: a.fechaEntrega ? Math.floor(a.fechaEntrega.getTime() / DIA_MS) - Math.floor((a.ahora.getTime() - PERU_UTC_MS) / DIA_MS) : null
   };
 }
 
@@ -65810,6 +65811,13 @@ function rutasItems({ db, config }) {
     const usuario = c.get("usuario");
     const { hacia, motivo, observaciones, puntosMarcados } = await leerCuerpo(c, Transicion);
     const nuevo = aplicarTransicion({ estado: it.estado, revision: it.revision }, hacia, usuario.rol, motivo);
+    if ((hacia === "por_revisar" || hacia === "observado") && (it.estado === "aprobado_tecnico" || it.estado === "liberado")) {
+      const [{ avanzadas }] = await db.select({ avanzadas: sql`coalesce(sum(${avanceEstacion.terminadas}), 0)` }).from(avanceEstacion).where(eq(avanceEstacion.itemId, it.id));
+      const [{ salidas }] = await db.select({ salidas: sql`coalesce(sum(${despacho.cantidad}), 0)` }).from(despacho).where(and(eq(despacho.itemId, it.id), isNull(despacho.anuladoEn)));
+      if (avanzadas > 0 || salidas > 0) {
+        throw new ErrorDominio(`Este ítem ya tiene ${salidas > 0 ? `${salidas} unidades despachadas y ` : ""}avance de Planta. Reabrirlo mezclaría ese avance con la revisión nueva: antes, Almacén debe anular los despachos y Planta dejar el avance en 0.`, "conflicto");
+      }
+    }
     if (hacia === "liberado" && it.versionCongeladaId) {
       const [dueno] = await db.select({ categoria: modelo.categoria, nombre: modelo.nombre }).from(versionModelo).innerJoin(modelo, eq(modelo.id, versionModelo.modeloId)).where(eq(versionModelo.id, it.versionCongeladaId));
       const aviso = dueno ? avisoDeTipo(it.descripcion, dueno) : null;
@@ -66052,7 +66060,9 @@ function rutasVersiones({ db, almacen }) {
       if (!a)
         throw new ErrorDominio("El archivo no existe: súbelo primero");
     }
-    await db.update(versionModelo).set({ planoArchivoId: archivoId }).where(eq(versionModelo.id, v.id));
+    const [cambiado] = await db.update(versionModelo).set({ planoArchivoId: archivoId }).where(and(eq(versionModelo.id, v.id), eq(versionModelo.estado, "borrador"))).returning({ id: versionModelo.id });
+    if (!cambiado)
+      throw new ErrorDominio("La versión se validó mientras la editabas: el plano ya no se puede cambiar. Crea una versión nueva.", "conflicto");
     return c.json({ id: v.id, planoArchivoId: archivoId });
   });
   r.put("/:id/despiece", guardia("biblioteca.editar"), async (c) => {
@@ -66075,12 +66085,21 @@ function rutasVersiones({ db, almacen }) {
         throw new ErrorDominio(`La pieza ${p.nombre} necesita consumoPorUnidad`);
       return { ...p, versionModeloId: v.id, consumoPorUnidad: consumo ?? null, ranuras: p.ranuras ?? null };
     });
-    await db.batch([
-      db.delete(pieza).where(eq(pieza.versionModeloId, v.id)),
-      db.delete(accesorioModelo).where(eq(accesorioModelo.versionModeloId, v.id)),
-      ...filas.length ? [db.insert(pieza).values(filas)] : [],
-      ...accesorios.length ? [db.insert(accesorioModelo).values(accesorios.map((a) => ({ ...a, versionModeloId: v.id })))] : []
-    ]);
+    const sigueBorrador = sql`select case when exists (select 1 from version_modelo where id = ${v.id} and estado = 'borrador') then 1 else abs(-9223372036854775807 - 1) end`;
+    try {
+      await db.batch([
+        db.run(sigueBorrador),
+        db.delete(pieza).where(eq(pieza.versionModeloId, v.id)),
+        db.delete(accesorioModelo).where(eq(accesorioModelo.versionModeloId, v.id)),
+        ...filas.length ? [db.insert(pieza).values(filas)] : [],
+        ...accesorios.length ? [db.insert(accesorioModelo).values(accesorios.map((a) => ({ ...a, versionModeloId: v.id })))] : []
+      ]);
+    } catch (e) {
+      const [ahora] = await db.select({ estado: versionModelo.estado }).from(versionModelo).where(eq(versionModelo.id, v.id));
+      if (ahora && ahora.estado !== "borrador")
+        throw new ErrorDominio("La versión se validó mientras la editabas: el despiece ya no se puede cambiar. Crea una versión nueva.", "conflicto");
+      throw e;
+    }
     return c.json({ piezas: filas.length, accesorios: accesorios.length });
   });
   r.post("/:id/validar", guardia("biblioteca.editar"), async (c) => {
