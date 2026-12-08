@@ -19,6 +19,8 @@ export interface ResultadoOP {
   fechaInicio: string | null;
   fechaDespacho: string | null;
   items: ItemOP[];
+  /** Filas de la tabla cuyo número de ítem no se pudo leer: no están en `items`, así que importar así dejaría la OP incompleta. */
+  filasSinLeer: number;
   /** Total que el propio documento imprime bajo las cantidades; sirve para verificar la lectura. */
   totalDeclarado: number | null;
   avisos: string[];
@@ -58,7 +60,7 @@ function formatoColor(s: string): string {
 interface Anclas { numero: number; y: number }
 
 /** Los números 1, 2, 3… en la columna de ítems, en orden de arriba hacia abajo y consecutivos. */
-function anclasDeItems(frags: Fragmento[], limiteX: number, yMax: number, conocidos?: Set<number>): Anclas[] {
+function anclasDeItems(frags: Fragmento[], limiteX: number, yMax: number, conocidos?: Set<number>, primero = 1): Anclas[] {
   const candidatos = frags
     .filter((f) => f.x < limiteX && f.y < yMax && entero(f.texto))
     .sort((a, b) => b.y - a.y);
@@ -67,7 +69,7 @@ function anclasDeItems(frags: Fragmento[], limiteX: number, yMax: number, conoci
     const n = Number(c.texto);
     // En la tabla de ítems la numeración es 1, 2, 3… seguida (así no se confunde con números de página).
     // En la ficha de colores basta con que sea un ítem ya conocido: puede traer solo algunos.
-    const vale = conocidos ? conocidos.has(n) : n === (anclas.at(-1)?.numero ?? 0) + 1;
+    const vale = conocidos ? conocidos.has(n) : n === (anclas.at(-1)?.numero ?? primero - 1) + 1;
     if (vale && !anclas.some((a) => a.numero === n)) anclas.push({ numero: n, y: c.y });
   }
   return anclas;
@@ -114,6 +116,8 @@ export function leerOrdenDePedido(fragmentos: Fragmento[]): ResultadoOP {
   const items: ItemOP[] = [];
   let totalDeclarado: number | null = null;
   let paginaTabla: number | null = null;
+  let filasSinLeer = 0;
+  // Una tabla larga sigue en otras páginas con sus encabezados repetidos: se leen todas, y la numeración continúa.
   for (const p of paginas) {
     const frags = dePagina(p);
     const hItem = frags.find((f) => norm(f.texto) === "item");
@@ -128,7 +132,7 @@ export function leerOrdenDePedido(fragmentos: Fragmento[]): ResultadoOP {
     const limCantDesde = hCant.x - 8;
     const limDesc = hCant.x + hCant.ancho + 2;
 
-    const anclas = anclasDeItems(frags, limItem, hItem.y - 2);
+    const anclas = anclasDeItems(frags, limItem, hItem.y - 2, undefined, (items.at(-1)?.numero ?? 0) + 1);
     const filas = anclas.map((a) => ({ a, cant: [] as Fragmento[], um: [] as Fragmento[], desc: [] as Fragmento[] }));
     const ultimaY = anclas.at(-1)?.y ?? 0;
     for (const f of frags) {
@@ -139,25 +143,32 @@ export function leerOrdenDePedido(fragmentos: Fragmento[]): ResultadoOP {
         totalDeclarado ??= Number(f.texto); // el total impreso bajo la última fila
         continue;
       }
-      if (i < 0) continue;
+      if (i < 0) {
+        // Cada fila trae su «unidad»: una que no pertenece a ningún número de ítem leído es una fila perdida.
+        if (f.x >= limUm && f.x < limCantDesde) filasSinLeer++;
+        continue;
+      }
       if (f.x >= limDesc) filas[i]!.desc.push(f);
       else if (f.x >= limCantDesde) filas[i]!.cant.push(f);
       else if (f.x >= limUm) filas[i]!.um.push(f);
     }
     for (const fila of filas) {
       const c = fila.cant.filter((x) => entero(x.texto)).sort((a, b) => Math.abs(a.y - fila.a.y) - Math.abs(b.y - fila.a.y))[0];
+      const cantidad = c ? Number(c.texto) : null;
       items.push({
-        numero: fila.a.numero, cantidad: c ? Number(c.texto) : null, unidad: lineas(fila.um).toLowerCase() || "unidad",
+        // Una cantidad 0 no es válida: se trata como no legible.
+        numero: fila.a.numero, cantidad: cantidad !== null && cantidad > 0 ? cantidad : null, unidad: lineas(fila.um).toLowerCase() || "unidad",
         descripcion: lineas(fila.desc), pagina: p, colores: {},
       });
       if (!c) avisos.push(`Ítem ${fila.a.numero}: no pude leer la cantidad.`);
+      else if (!(cantidad! > 0)) avisos.push(`Ítem ${fila.a.numero}: la cantidad leída es 0; revisa la cantidad.`);
     }
-    break;
   }
 
   if (items.length === 0) {
-    return { codigoOp: null, cliente: null, proyecto: null, fechaInicio: null, fechaDespacho: null, items, totalDeclarado, avisos: ["No encontré la tabla de ítems. ¿Es una Orden de Pedido en PDF con texto (no una foto)?"] };
+    return { codigoOp: null, cliente: null, proyecto: null, fechaInicio: null, fechaDespacho: null, items, filasSinLeer, totalDeclarado, avisos: ["No encontré la tabla de ítems. ¿Es una Orden de Pedido en PDF con texto (no una foto)?"] };
   }
+  if (filasSinLeer > 0) avisos.push(`${filasSinLeer} ${filasSinLeer === 1 ? "fila de la tabla tiene" : "filas de la tabla tienen"} un número de ítem que no pude leer y no se importaría${filasSinLeer === 1 ? "" : "n"}. Revisa el PDF antes de crear el proyecto.`);
   const suma = items.reduce((s, i) => s + (i.cantidad ?? 0), 0);
   if (totalDeclarado !== null && suma !== totalDeclarado) avisos.push(`La suma de las cantidades (${suma}) no coincide con el total del documento (${totalDeclarado}). Revisa las cantidades.`);
 
@@ -202,5 +213,5 @@ export function leerOrdenDePedido(fragmentos: Fragmento[]): ResultadoOP {
   if (!colorLeida) avisos.push("No encontré la ficha de colores: los colores de los ítems quedan por completar.");
 
   const p1 = dePagina(paginaTabla ?? paginas[0]!);
-  return { ...leerCabecera(p1), items, totalDeclarado, avisos };
+  return { ...leerCabecera(p1), items, filasSinLeer, totalDeclarado, avisos };
 }

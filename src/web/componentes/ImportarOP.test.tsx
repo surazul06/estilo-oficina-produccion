@@ -201,3 +201,12 @@ test("si no se pueden preparar las fichas, el proyecto se crea igual", async () 
   await screen.findByRole("heading", { name: "CETPRO GUADALUPE" });
   expect((await deps.db.select().from(itemProyecto)).length).toBe(3);
 });
+
+test("si una fila de la tabla no se pudo leer, no se deja crear el proyecto incompleto", async () => {
+  await pantalla();
+  usarLectorDePdf(async () => opDePrueba().map((x) => (x.texto === "2" && x.pagina === 1 ? { ...x, texto: "?" } : x)));
+  await elegir();
+  await screen.findByRole("heading", { name: "Revisa lo que leí" });
+  expect((screen.getByRole("button", { name: /Crear proyecto/ }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getAllByText(/número de ítem que no pude leer/).length).toBeGreaterThan(0);
+});

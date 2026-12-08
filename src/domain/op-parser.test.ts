@@ -75,3 +75,35 @@ test("sin ficha de colores igual lee los ítems y avisa que faltan los colores",
   expect(r.items.every((i) => Object.keys(i.colores).length === 0)).toBe(true);
   expect(r.avisos.some((a) => /ficha de colores/i.test(a))).toBe(true);
 });
+
+const enPagina = (frags: Fragmento[], pagina: number) => frags.map((x) => ({ ...x, pagina }));
+
+test("una tabla que sigue en otra página (con sus encabezados repetidos) se lee completa, con la numeración continuada", () => {
+  const continuacion = enPagina([
+    f("ITEM", 67, 400, 16), f("CODIGO", 110, 400, 25), f("U.M", 163, 400, 13), f("CANTIDAD", 201, 400, 32), f("DESCRIPCIÓN", 376, 400, 41),
+    f("4", 72, 380, 4), f("unidad", 159, 380, 20), f("62", 213, 380, 7), f("SILLA DE POLIPROPILENO PARA ALUMNOS (MODELO PRISMA)", 242, 380, 186),
+    f("5", 72, 369, 4), f("unidad", 159, 369, 20), f("1", 215, 369, 4), f("TABURETE CON RESPALDAR MOVIBLE Y NIVELABLE", 242, 369, 215),
+  ], 3);
+  const r = leerOrdenDePedido([...opDePrueba(), ...continuacion]);
+  expect(r.items.map((i) => [i.numero, i.cantidad, i.pagina])).toEqual([[1, 20, 1], [2, 11, 1], [3, 10, 1], [4, 62, 3], [5, 1, 3]]);
+  expect(r.filasSinLeer).toBe(0);
+});
+
+test("una fila cuyo número de ítem no se lee no desaparece en silencio: se avisa cuántas filas quedaron sin leer", () => {
+  const frag = opDePrueba().map((x) => (x.texto === "2" && x.pagina === 1 ? { ...x, texto: "?" } : x));
+  const r = leerOrdenDePedido(frag);
+  expect(r.items.map((i) => i.numero)).toEqual([1]);
+  expect(r.filasSinLeer).toBe(2); // las filas de los ítems 2 y 3
+  expect(r.avisos.some((a) => /2 filas.*número de ítem/i.test(a))).toBe(true);
+});
+
+test("una OP bien leída no reporta filas sin leer", () => {
+  expect(leerOrdenDePedido(opDePrueba()).filasSinLeer).toBe(0);
+});
+
+test("una cantidad 0 se trata como no legible: se avisa y no se manda al servidor", () => {
+  const frag = opDePrueba().map((x) => (x.texto === "11" && x.pagina === 1 ? { ...x, texto: "0" } : x));
+  const r = leerOrdenDePedido(frag);
+  expect(r.items[1]!.cantidad).toBeNull();
+  expect(r.avisos.some((a) => /ítem 2.*cantidad/i.test(a))).toBe(true);
+});

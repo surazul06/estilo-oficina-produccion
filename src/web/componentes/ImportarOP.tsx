@@ -178,9 +178,10 @@ export function ImportarOP({ alCrear }: { alCrear: (proyectoId: string) => void 
 
         {error && <Mensaje>{error}</Mensaje>}
         <div className="flex flex-wrap gap-2">
-          <Boton type="submit" disabled={creando || sinCantidad > 0}>{creando ? (progreso ?? "Creando…") : `Crear proyecto con ${op.items.length} ítems`}</Boton>
+          <Boton type="submit" disabled={creando || sinCantidad > 0 || op.filasSinLeer > 0}>{creando ? (progreso ?? "Creando…") : `Crear proyecto con ${op.items.length} ítems`}</Boton>
           <Boton type="button" variante="suave" onClick={() => { setLectura(null); setError(null); }}>Cancelar</Boton>
         </div>
+        {op.filasSinLeer > 0 && <p className="text-sm text-red-700">{`Hay ${op.filasSinLeer} fila(s) cuyo número de ítem no se leyó: crear el proyecto así dejaría la OP incompleta. Corrige el PDF o cárgalos a mano.`}</p>}
         {sinCantidad > 0 && <p className="text-sm text-red-700">{`Hay ${sinCantidad} ítem(s) sin cantidad legible: corrige el PDF o cárgalos a mano.`}</p>}
         <p className="text-xs text-gray-500">Los ítems se crean «por revisar»: Diseño los aprueba como siempre. Nada se aprueba solo.</p>
       </form>
