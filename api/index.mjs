@@ -1,4 +1,4 @@
-// huella: 2e43923921a7d863
+// huella: 82d1e2372c6089ff
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -63110,7 +63110,7 @@ function avisoDeAreas(descripcion, areasDelModelo) {
     return null;
   return `La descripción menciona ${faltan.join(" y ")}, pero el modelo asignado no tiene piezas de ${faltan.length === 1 ? "ese material" : "esos materiales"}. Revisa que sea el modelo correcto.`;
 }
-var FAMILIAS = [["anaquel", "estante", "librero"], ["armario", "casillero"]];
+var FAMILIAS = [["anaquel", "estante", "librero"], ["armario", "casillero"], ["banca", "taburete"]];
 var mismaFamilia = (a, b) => a === b || FAMILIAS.some((f) => f.includes(a) && f.includes(b));
 function tipoDeModelo(modelo) {
   const porCategoria = tipoDeMueble(modelo.categoria);
@@ -63119,6 +63119,8 @@ function tipoDeModelo(modelo) {
 function tiposCompatibles(descripcion, modelo) {
   const a = tipoDeMueble(descripcion);
   const b = tipoDeModelo(modelo);
+  if (a === "mesa" && b === "escritorio" && /\b(cpu|teclado)\b/.test(normalizarTexto(descripcion)))
+    return true;
   return a === "otro" || b === "otro" || mismaFamilia(a, b);
 }
 function avisoDeTipo(descripcion, modelo) {

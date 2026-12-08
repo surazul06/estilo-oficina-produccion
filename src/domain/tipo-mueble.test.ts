@@ -75,3 +75,18 @@ test("armario, casillero y locker se nombran de forma intercambiable en la OP: n
   // y lo que de verdad es de otro tipo sigue sin pasar
   expect(tiposCompatibles("Armario de melamina con puertas", { categoria: "mesa", nombre: "Mesa de melamina" })).toBe(false);
 });
+
+test("según la norma del Minedu, banca y taburete son tipos de silla: no se rechaza uno por el otro", () => {
+  expect(tiposCompatibles("Banca metálica con asiento de madera", { categoria: "taburete", nombre: "Taburete" })).toBe(true);
+  expect(tiposCompatibles("Taburete con respaldar movible", { categoria: "banca", nombre: "Banca" })).toBe(true);
+  expect(tiposCompatibles("Banca metálica con asiento de madera", { categoria: "mesa", nombre: "Mesa" })).toBe(false);
+});
+
+test("una mesa con porta CPU o teclado es, para la norma, un escritorio para computadora: puede llevar un modelo de escritorio", () => {
+  const escritorio = { categoria: "escritorio", nombre: "Escritorio para computadora" };
+  expect(tiposCompatibles("Mesas de melamine 65x65x80 con porta CPU y porta teclado", escritorio)).toBe(true);
+  expect(tiposCompatibles("Mesa de melamina para teclado", escritorio)).toBe(true);
+  // una mesa común sigue sin poder llevar un escritorio, y al revés
+  expect(tiposCompatibles("Mesa de melamina de 18 mm 100x200x75", escritorio)).toBe(false);
+  expect(tiposCompatibles("Escritorio para docentes con 02 cajones", { categoria: "mesa", nombre: "Mesa de melamina con porta CPU" })).toBe(false);
+});

@@ -65,8 +65,9 @@ test("ignora mayúsculas, tildes, plurales, 'melamine' y el símbolo ×", () => 
 });
 
 test("no empareja un ítem con un modelo de otro tipo de mueble aunque comparta palabras y medidas", () => {
-  const biblioteca = [{ ...m("ESC-100", "Escritorio de melamina 100x50x80 con divisiones para CPU y teclado"), categoria: "escritorio" }];
-  expect(emparejarModelo("MESA DE MELAMINA 100x50x80 CON DIVISIONES PARA CPU Y TECLADO", biblioteca)).toBeNull();
+  // (Con CPU o teclado, la norma del Minedu llama «escritorio para computadora» a la mesa: ese caso sí puede emparejar.)
+  const biblioteca = [{ ...m("ESC-100", "Escritorio de melamina 100x50x80 con 3 divisiones"), categoria: "escritorio" }];
+  expect(emparejarModelo("MESA DE MELAMINA 100x50x80 CON 3 DIVISIONES", biblioteca)).toBeNull();
   expect(emparejarModelo("ESCRITORIO DE MELAMINA 100x50x80 CON DIVISIONES PARA CPU Y TECLADO", biblioteca)?.modeloId).toBe("m-ESC-100");
 });
 

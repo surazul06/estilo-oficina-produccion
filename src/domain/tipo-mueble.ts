@@ -61,7 +61,8 @@ export function avisoDeAreas(descripcion: string, areasDelModelo: Area[]): strin
 }
 
 // Muebles de la misma familia que en la OP se nombran de forma intercambiable (estantería, anaquel, estante, librero; armario, casillero, locker).
-const FAMILIAS: readonly (readonly TipoMueble[])[] = [["anaquel", "estante", "librero"], ["armario", "casillero"]];
+// Banca y taburete: la norma del Minedu (RVM 164-2020, art. 9.1 y Cuadro 2) los clasifica los dos como sillas.
+const FAMILIAS: readonly (readonly TipoMueble[])[] = [["anaquel", "estante", "librero"], ["armario", "casillero"], ["banca", "taburete"]];
 const mismaFamilia = (a: TipoMueble, b: TipoMueble) => a === b || FAMILIAS.some((f) => f.includes(a) && f.includes(b));
 
 /** Tipo de mueble de un modelo de la biblioteca: el de su categoría o, si esa no lo dice, el de su nombre. */
@@ -74,6 +75,8 @@ export function tipoDeModelo(modelo: { categoria: string; nombre: string }): Tip
 export function tiposCompatibles(descripcion: string, modelo: { categoria: string; nombre: string }): boolean {
   const a = tipoDeMueble(descripcion);
   const b = tipoDeModelo(modelo);
+  // La norma (art. 9.3.2) llama «escritorio para computadora» al mueble con soporte para CPU o teclado, aunque la OP lo escriba «mesa».
+  if (a === "mesa" && b === "escritorio" && /\b(cpu|teclado)\b/.test(normalizarTexto(descripcion))) return true;
   return a === "otro" || b === "otro" || mismaFamilia(a, b);
 }
 
