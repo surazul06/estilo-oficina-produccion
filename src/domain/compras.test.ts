@@ -46,3 +46,9 @@ test("el CSV trae material, color, unidad y cantidad a comprar, con comillas cua
   expect(csv.split("\n")[0]).toBe("material,color,unidad,faltante,comprar");
   expect(csv).toContain('"Tubo 1"" x 1.2",Haya,plancha,5.25,6');
 });
+
+test("un stock desactualizado con faltante se confirma con Almacén y no se manda también a comprar", () => {
+  const r = listaDeCompras([L({ faltante: 5.25, stockDesactualizado: true })]);
+  expect(r.confirmarStock.length).toBe(1);
+  expect(r.comprar).toEqual([]);
+});

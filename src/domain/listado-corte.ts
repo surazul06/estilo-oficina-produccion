@@ -16,6 +16,8 @@ export interface ItemCorte {
   estado: EstadoItem;
   cantidad: number;
   colores: Partial<Record<ClaveColor, string>>;
+  /** Versión congelada del despiece de la que salen las piezas (va en el QR de las etiquetas). */
+  versionId?: string | null;
   piezas: PiezaCorte[];
 }
 export interface FilaListado {

@@ -1,7 +1,8 @@
 import { test, expect } from "bun:test";
 import { crearApp } from "../app";
 import { depsDePrueba, json } from "../prueba";
-import { itemProyecto, material, stock, archivo } from "../../db/schema";
+import { eq } from "drizzle-orm";
+import { itemProyecto, material, stock, archivo, proyecto } from "../../db/schema";
 import type { Config } from "../tipos";
 
 type App = ReturnType<typeof crearApp>;
@@ -229,6 +230,8 @@ test("el resumen cuenta los optimizados que hay que revisar", async () => {
 
 type LineaCom = Req["lineas"][number] & { comprometidoOtros: number; disponible: number | null };
 async function conSegundoProyecto(e: Awaited<ReturnType<typeof entorno>>, aprobar = true) {
+  // El primero se creó antes (sin esto, dos proyectos creados en el mismo milisegundo se desempatan por id).
+  await e.deps.db.update(proyecto).set({ creadoEn: new Date(Date.now() - 60_000) }).where(eq(proyecto.id, e.proyectoId));
   const otro = ((await (await post(e.app, "/api/proyectos", "ventas", { nombre: "Segundo", cliente: "Otro", normaAplicable: "expediente" })).json()) as { id: string }).id;
   const id = ((await (await post(e.app, `/api/proyectos/${otro}/items`, "ventas", { descripcion: "Cajonera", cantidad: 21, versionModeloId: e.v, colores: { melamina: "panela" } })).json()) as { id: string }).id;
   if (aprobar) await post(e.app, `/api/items/${id}/transicion`, "diseno", { hacia: "aprobado_tecnico" });
@@ -237,18 +240,30 @@ async function conSegundoProyecto(e: Awaited<ReturnType<typeof entorno>>, aproba
 const lineaMel = async (e: Awaited<ReturnType<typeof entorno>>, proyecto: string) =>
   (await leer<{ lineas: LineaCom[] }>(e.app, `/api/proyectos/${proyecto}/requerimiento`)).lineas.find((l) => l.materialId === e.mel)!;
 
-test("dos proyectos que usan el mismo stock se lo descuentan entre sí", async () => {
+test("dos proyectos que se disputan el mismo stock: el de delante lo reserva y solo el otro compra el faltante (no se compra el doble)", async () => {
   const e = await entorno();
   await e.nuevoItem(21, true); // 8.654 planchas
   const otro = await conSegundoProyecto(e);
   await post(e.app, `/api/materiales/${e.mel}/stock`, "almacen", { color: "panela", cantidad: 10 }, "PUT");
-  for (const p of [e.proyectoId, otro]) {
-    const l = await lineaMel(e, p);
-    expect(l.stock).toBe(10);
-    expect(l.comprometidoOtros).toBeCloseTo(8.654, 2);
-    expect(l.disponible).toBeCloseTo(1.346, 2);
-    expect(l.faltante).toBeCloseTo(7.308, 2); // 8.654 − 1.346: solo uno de los dos puede quedarse con el stock
-  }
+  const primero = await lineaMel(e, e.proyectoId); // el más antiguo va primero
+  expect(primero.comprometidoOtros).toBe(0);
+  expect(primero.faltante).toBe(0);
+  const segundo = await lineaMel(e, otro);
+  expect(segundo.comprometidoOtros).toBeCloseTo(8.654, 2);
+  expect(segundo.disponible).toBeCloseTo(1.346, 2);
+  expect(segundo.faltante).toBeCloseTo(7.308, 2);
+  expect((primero.faltante ?? 0) + (segundo.faltante ?? 0)).toBeCloseTo(7.308, 2); // lo que de verdad falta: 17.308 − 10
+});
+
+test("la entrega más cercana va primero en la fila por el stock, aunque el proyecto sea más nuevo", async () => {
+  const e = await entorno();
+  await e.nuevoItem(21, true);
+  const otro = await conSegundoProyecto(e);
+  await post(e.app, `/api/materiales/${e.mel}/stock`, "almacen", { color: "panela", cantidad: 10 }, "PUT");
+  await post(e.app, `/api/proyectos/${otro}`, "gerencia", { fechaDespacho: "2027-01-10" }, "PATCH");
+  await post(e.app, `/api/proyectos/${e.proyectoId}`, "gerencia", { fechaDespacho: "2027-03-10" }, "PATCH");
+  expect((await lineaMel(e, otro)).faltante).toBe(0);
+  expect((await lineaMel(e, e.proyectoId)).faltante).toBeCloseTo(7.308, 2);
 });
 
 test("un proyecto archivado o sin ítems aprobados no compromete stock", async () => {
@@ -256,26 +271,27 @@ test("un proyecto archivado o sin ítems aprobados no compromete stock", async (
   await e.nuevoItem(21, true);
   const otro = await conSegundoProyecto(e);
   await post(e.app, `/api/materiales/${e.mel}/stock`, "almacen", { color: "panela", cantidad: 10 }, "PUT");
-  await post(e.app, `/api/proyectos/${otro}/archivar`, "gerencia");
-  expect((await lineaMel(e, e.proyectoId)).comprometidoOtros).toBe(0);
-  expect((await lineaMel(e, e.proyectoId)).faltante).toBe(0);
-  await post(e.app, `/api/proyectos/${otro}/restaurar`, "gerencia");
-  expect((await lineaMel(e, e.proyectoId)).comprometidoOtros).toBeGreaterThan(0);
+  await post(e.app, `/api/proyectos/${e.proyectoId}/archivar`, "gerencia"); // el de delante, archivado, ya no reserva
+  expect((await lineaMel(e, otro)).comprometidoOtros).toBe(0);
+  expect((await lineaMel(e, otro)).faltante).toBe(0);
+  await post(e.app, `/api/proyectos/${e.proyectoId}/restaurar`, "gerencia");
+  expect((await lineaMel(e, otro)).comprometidoOtros).toBeGreaterThan(0);
 
   const e2 = await entorno();
   await e2.nuevoItem(21, true);
-  await conSegundoProyecto(e2, false); // por revisar: no cuenta
+  const otro2 = await conSegundoProyecto(e2, false); // por revisar: no cuenta
+  await e2.deps.db.update(proyecto).set({ creadoEn: new Date(Date.now() - 120_000) }).where(eq(proyecto.id, otro2)); // y va por delante
   expect((await lineaMel(e2, e2.proyectoId)).comprometidoOtros).toBe(0);
 });
 
 test("el resumen y el avance también cuentan lo comprometido en otros proyectos", async () => {
   const e = await entorno();
   await e.nuevoItem(21, true);
-  await conSegundoProyecto(e);
+  const otro = await conSegundoProyecto(e); // el segundo en la fila: el primero ya reservó el stock
   await post(e.app, `/api/materiales/${e.mel}/stock`, "almacen", { color: "panela", cantidad: 10 }, "PUT");
-  const resumen = await leer<{ materialesConFaltante: number }>(e.app, `/api/proyectos/${e.proyectoId}/resumen`);
+  const resumen = await leer<{ materialesConFaltante: number }>(e.app, `/api/proyectos/${otro}/resumen`);
   expect(resumen.materialesConFaltante).toBeGreaterThanOrEqual(1);
-  const avance = await leer<{ items: { necesidades: { materialId: string; estado: string }[] }[] }>(e.app, `/api/proyectos/${e.proyectoId}/avance`);
+  const avance = await leer<{ items: { necesidades: { materialId: string; estado: string }[] }[] }>(e.app, `/api/proyectos/${otro}/avance`);
   expect(avance.items[0]!.necesidades.find((n) => n.materialId === e.mel)!.estado).toBe("falta");
 });
 

@@ -47,7 +47,7 @@ export async function cargarCalculo(db: Db, proyectoId: string) {
 
   // Piezas cortables (con material y medidas) de los ítems aprobados, para el listado de corte.
   const itemsCorte: ItemCorte[] = items.map((i) => ({
-    itemId: i.id, estado: i.estado, cantidad: i.cantidad, colores: i.colores as Partial<Record<ClaveColor, string>>,
+    itemId: i.id, estado: i.estado, cantidad: i.cantidad, colores: i.colores as Partial<Record<ClaveColor, string>>, versionId: i.versionCongeladaId,
     piezas: !aprobado(i.estado) ? [] : piezas
       .filter((x) => x.versionModeloId === i.versionCongeladaId && x.materialId && x.largoMm && x.anchoMm)
       .map((x) => ({
@@ -76,9 +76,25 @@ export function avisoDe(c: Calculo, materialId: string, color: string | null, pl
 
 export type LineaConNombre = LineaRequerimiento & { materialNombre: string; aviso: string | null };
 
-/** Lo que necesitan los OTROS proyectos activos con ítems aprobados: ese stock ya tiene dueño. Los archivados no cuentan. */
+type Prioridad = { id: string; fechaDespacho: Date | null; creadoEn: Date };
+/** ¿Va `a` antes que `b` en la fila por el stock? Primero la entrega más cercana (sin fecha, al final); a igualdad, el más antiguo. */
+export function vaAntes(a: Prioridad, b: Prioridad): boolean {
+  const fa = a.fechaDespacho?.getTime() ?? Infinity, fb = b.fechaDespacho?.getTime() ?? Infinity;
+  if (fa !== fb) return fa < fb;
+  if (a.creadoEn.getTime() !== b.creadoEn.getTime()) return a.creadoEn < b.creadoEn;
+  return a.id < b.id;
+}
+
+/**
+ * Lo que ya tienen reservado los proyectos activos con ítems aprobados que van ANTES en la fila por el stock (ver `vaAntes`).
+ * Solo cuentan los de delante: si cada proyecto descontara a todos los demás, dos proyectos que se disputan el mismo stock
+ * pedirían comprar cada uno el faltante entero y se compraría el doble. Los archivados no cuentan.
+ */
 export async function comprometidoDeOtros(db: Db, config: Config, proyectoId: string): Promise<Comprometido> {
-  const otros = await db.select({ id: proyecto.id }).from(proyecto).where(and(eq(proyecto.estado, "activo"), ne(proyecto.id, proyectoId)));
+  const [yo] = await db.select({ id: proyecto.id, fechaDespacho: proyecto.fechaDespacho, creadoEn: proyecto.creadoEn }).from(proyecto).where(eq(proyecto.id, proyectoId));
+  if (!yo) return [];
+  const otros = (await db.select({ id: proyecto.id, fechaDespacho: proyecto.fechaDespacho, creadoEn: proyecto.creadoEn }).from(proyecto)
+    .where(and(eq(proyecto.estado, "activo"), ne(proyecto.id, proyectoId)))).filter((o) => vaAntes(o, yo));
   const total: Comprometido = [];
   for (const o of otros) {
     const c = await cargarCalculo(db, o.id);

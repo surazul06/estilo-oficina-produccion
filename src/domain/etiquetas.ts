@@ -3,6 +3,8 @@ import type { Canto } from "./tipos";
 
 export interface EtiquetaPieza {
   itemId: string;
+  /** Versión del despiece con que se imprime; null si el ítem no la trae. */
+  versionId: string | null;
   descripcion: string;
   largoMm: number;
   anchoMm: number;
@@ -39,7 +41,7 @@ export function etiquetasDeItem(item: ItemCorte, nombreMaterial: (materialId: st
   for (let mueble = 1; mueble <= item.cantidad; mueble++) {
     porMueble.forEach((p, i) => {
       salida.push({
-        itemId: item.itemId, descripcion: p.descripcion, largoMm: p.largoMm, anchoMm: p.anchoMm,
+        itemId: item.itemId, versionId: item.versionId ?? null, descripcion: p.descripcion, largoMm: p.largoMm, anchoMm: p.anchoMm,
         material: nombreMaterial(p.materialId), color: p.claveColor ? item.colores[p.claveColor] ?? null : null,
         cantos: textoCantos(p), mueble, totalMuebles: item.cantidad, piezaNumero: i + 1, totalPiezas: porMueble.length,
       });

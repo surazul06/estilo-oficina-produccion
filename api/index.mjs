@@ -1,4 +1,4 @@
-// huella: dc770b22d3e7ddc7
+// huella: 77236a113bfe3276
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -63171,6 +63171,7 @@ async function cargarCalculo(db, proyectoId) {
     estado: i.estado,
     cantidad: i.cantidad,
     colores: i.colores,
+    versionId: i.versionCongeladaId,
     piezas: !aprobado(i.estado) ? [] : piezas.filter((x) => x.versionModeloId === i.versionCongeladaId && x.materialId && x.largoMm && x.anchoMm).map((x) => ({
       descripcion: x.nombre,
       materialId: x.materialId,
@@ -63205,8 +63206,19 @@ function avisoDe(c, materialId, color, planchas) {
     return null;
   return verificarOptimizado({ areaPiezasM2: area, areaPlanchaM2: m.planchaLargoMm * m.planchaAnchoMm / 1e6, planchas }).aviso;
 }
+function vaAntes(a, b) {
+  const fa = a.fechaDespacho?.getTime() ?? Infinity, fb = b.fechaDespacho?.getTime() ?? Infinity;
+  if (fa !== fb)
+    return fa < fb;
+  if (a.creadoEn.getTime() !== b.creadoEn.getTime())
+    return a.creadoEn < b.creadoEn;
+  return a.id < b.id;
+}
 async function comprometidoDeOtros(db, config, proyectoId) {
-  const otros = await db.select({ id: proyecto.id }).from(proyecto).where(and(eq(proyecto.estado, "activo"), ne(proyecto.id, proyectoId)));
+  const [yo] = await db.select({ id: proyecto.id, fechaDespacho: proyecto.fechaDespacho, creadoEn: proyecto.creadoEn }).from(proyecto).where(eq(proyecto.id, proyectoId));
+  if (!yo)
+    return [];
+  const otros = (await db.select({ id: proyecto.id, fechaDespacho: proyecto.fechaDespacho, creadoEn: proyecto.creadoEn }).from(proyecto).where(and(eq(proyecto.estado, "activo"), ne(proyecto.id, proyectoId)))).filter((o) => vaAntes(o, yo));
   const total = [];
   for (const o of otros) {
     const c = await cargarCalculo(db, o.id);
@@ -66116,6 +66128,7 @@ function etiquetasDeItem(item, nombreMaterial) {
     porMueble.forEach((p, i) => {
       salida.push({
         itemId: item.itemId,
+        versionId: item.versionId ?? null,
         descripcion: p.descripcion,
         largoMm: p.largoMm,
         anchoMm: p.anchoMm,
@@ -66143,7 +66156,7 @@ function listaDeCompras(lineas) {
     if (l.stock === null || l.faltante === null || l.stockDesactualizado) {
       confirmarStock.push({ materialNombre: l.materialNombre, color: l.color, unidad: l.unidad, requerido: l.requerido });
     }
-    if (l.faltante !== null && l.faltante > EPSILON && l.stock !== null) {
+    if (l.faltante !== null && l.faltante > EPSILON && l.stock !== null && !l.stockDesactualizado) {
       comprar.push({ materialNombre: l.materialNombre, color: l.color, unidad: l.unidad, faltante: redondear(l.faltante), comprar: Math.ceil(l.faltante - EPSILON) });
     }
   }

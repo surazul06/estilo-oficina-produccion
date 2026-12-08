@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { transicionPermitida } from "../../domain/estados";
 import { CLAVES_COLOR, type EstadoItem } from "../../domain/tipos";
@@ -72,6 +72,10 @@ function textoNecesidad(n: Necesidad): string {
 
 export function Item() {
   const { id, itemId } = useParams();
+  // Un QR de etiqueta trae la pieza y la versión del despiece con que se imprimió.
+  const [consulta] = useSearchParams();
+  const piezaDeEtiqueta = consulta.get("pieza");
+  const versionDeEtiqueta = consulta.get("version");
   const { usuario } = useSesion();
   const item = useCarga<ItemDato>(`/api/items/${itemId}`);
   const proyecto = useCarga<ProyectoFila>(`/api/proyectos/${id}`);
@@ -226,6 +230,9 @@ export function Item() {
               <p className="text-sm text-gray-500">Ítem del proyecto</p>
               <h1 className="text-2xl font-bold text-gray-900">{it.descripcion}</h1>
               {d?.aviso && <p className="mt-1 text-sm font-medium text-amber-800">{`⚠ ${d.aviso}`}</p>}
+              {versionDeEtiqueta && it.versionCongeladaId && versionDeEtiqueta !== it.versionCongeladaId && (
+                <p className="mt-1 text-sm font-medium text-red-700" role="alert">⚠ Esta etiqueta es de una versión anterior del despiece: no la uses para cortar; reimprime las etiquetas.</p>
+              )}
             </div>
           </div>
           <EstadoGrande tono={TONO_ESTADO_ITEM[it.estado]}>{ETIQUETA_ESTADO_ITEM[it.estado]}</EstadoGrande>
@@ -413,7 +420,7 @@ export function Item() {
               <Tabla columnas={["Pieza", "Área", "Material", "Por unidad", `Del lote (×${it.cantidad})`, "Medidas"]}>
                 {version.datos.piezas.map((p) => (
                   <Fila key={p.id}>
-                    <Celda etiqueta="Pieza">{p.nombre}</Celda>
+                    <Celda etiqueta="Pieza">{p.nombre}{piezaDeEtiqueta === p.nombre && <strong className="ml-2 rounded bg-amber-200 px-1.5 py-0.5 text-xs text-amber-900">← pieza de la etiqueta</strong>}</Celda>
                     <Celda etiqueta="Área">{ETIQUETA_AREA[p.area]}</Celda>
                     <Celda etiqueta="Material">{nombreMaterial(p.materialId)}</Celda>
                     <Celda etiqueta="Por unidad">{p.cantidadPorUnidad}</Celda>

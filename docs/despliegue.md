@@ -50,7 +50,7 @@ Abre el enlace → **Entrar para editar** (con el usuario de Diseño) → en Pro
 1. Sube los cambios a GitHub (Vercel publica solo).
 2. Desde tu computadora, con el `.env` completo: `bun install` y `bun run migrar` (deja la base al día; se puede repetir).
 3. Si se agregó un usuario nuevo (por ejemplo el administrador): `bun run usuarios`. Los que ya existen se omiten; solo se crean los que faltan.
-4. Para cambiar las claves de todos o de algunos: `bun run claves` o `bun run claves correo@ejemplo.pe`. Muestra las nuevas una sola vez y cierra sus sesiones.
+4. Para cambiar las claves de todos o de algunos: `bun run claves correo@ejemplo.pe` (uno o varios correos) o `bun run claves --todos`. Muestra las nuevas una sola vez y cierra sus sesiones.
 
 ## Lista de comprobación tras publicar
 - [ ] `/api/salud` responde.

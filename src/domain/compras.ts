@@ -28,7 +28,7 @@ export function listaDeCompras(lineas: LineaParaCompra[]): ListaDeCompras {
     if (l.stock === null || l.faltante === null || l.stockDesactualizado) {
       confirmarStock.push({ materialNombre: l.materialNombre, color: l.color, unidad: l.unidad, requerido: l.requerido });
     }
-    if (l.faltante !== null && l.faltante > EPSILON && l.stock !== null) {
+    if (l.faltante !== null && l.faltante > EPSILON && l.stock !== null && !l.stockDesactualizado) {
       comprar.push({ materialNombre: l.materialNombre, color: l.color, unidad: l.unidad, faltante: redondear(l.faltante), comprar: Math.ceil(l.faltante - EPSILON) });
     }
   }

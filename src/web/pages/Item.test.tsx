@@ -288,3 +288,20 @@ test("Planta no ve dónde subir la foto del ítem", async () => {
   await screen.findByRole("heading", { name: "Mesa CPU aula 2" });
   expect(screen.queryByLabelText("Foto o ficha del ítem")).toBeNull();
 });
+
+test("el QR de una etiqueta marca la pieza en el despiece", async () => {
+  const { deps } = await entornoWeb("planta");
+  const f = await proyectoConItems(deps);
+  const [it] = await deps.db.select().from(itemProyecto).where(eq(itemProyecto.id, f.aprobado));
+  montar(`/proyectos/${f.proyectoId}/items/${f.aprobado}?pieza=Parante&version=${it!.versionCongeladaId}`);
+  const fila = (await screen.findByText(/^Parante/)).closest("tr")!;
+  expect(within(fila).getByText(/etiqueta/i)).toBeTruthy();
+  expect(screen.queryByText(/versión anterior/i)).toBeNull();
+});
+
+test("un QR de otra versión del despiece avisa que la etiqueta es vieja", async () => {
+  const { deps } = await entornoWeb("planta");
+  const f = await proyectoConItems(deps);
+  montar(`/proyectos/${f.proyectoId}/items/${f.aprobado}?pieza=Parante&version=version-vieja`);
+  expect(await screen.findByText(/versión anterior/i)).toBeTruthy();
+});

@@ -177,7 +177,7 @@ test("por mueble: lo que no tiene consumo cargado dice «Sin estimar», no una c
 test("avisa cuánto del stock ya está comprometido en otros proyectos y cuánto queda disponible", async () => {
   const { deps, versionId, mel, abrir } = await pantalla("planta");
   await deps.db.insert(stock).values({ materialId: mel, color: "Haya", cantidad: 1, actualizadoEn: new Date() });
-  const [otro] = await deps.db.insert(proyecto).values({ nombre: "Otro colegio", cliente: "X", normaAplicable: "expediente" }).returning();
+  const [otro] = await deps.db.insert(proyecto).values({ nombre: "Otro colegio", cliente: "X", normaAplicable: "expediente", creadoEn: new Date(0) }).returning();
   await deps.db.insert(itemProyecto).values({ proyectoId: otro!.id, descripcion: "Mesa CPU", cantidad: 10, versionModeloId: versionId, versionCongeladaId: versionId, estado: "aprobado_tecnico", colores: { melamina: "Haya", metal: "Negro", regaton: "Negro" } });
   abrir();
   const fila = (await enTabla("Melamina 18 mm")).closest("tr")!;

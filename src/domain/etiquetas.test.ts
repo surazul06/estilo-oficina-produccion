@@ -42,3 +42,8 @@ test("el color de la etiqueta sale del color del ítem para esa clave; sin clave
   const e = etiquetasDeItem(item({ piezas: [pieza({ claveColor: null })] }), nombre);
   expect(e[0]!.color).toBeNull();
 });
+
+test("cada etiqueta lleva la versión del despiece con que se imprimió (para que un QR viejo se note)", () => {
+  expect(etiquetasDeItem(item({ versionId: "v7" }), nombre).every((x) => x.versionId === "v7")).toBe(true);
+  expect(etiquetasDeItem(item(), nombre)[0]!.versionId).toBeNull();
+});

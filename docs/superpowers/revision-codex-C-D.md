@@ -42,3 +42,15 @@ Codex: permisos del administrador sin hallazgos (el rol recibe explícitamente p
 | P2 | El avance puede superar la nueva cantidad (`src/api/rutas/items.ts`) | Cierto: al reabrir un ítem y bajar la cantidad | **Corregido:** no se puede bajar la cantidad por debajo de lo que Planta ya terminó (409) |
 | P2 | Un subtipo mencionado cambia el tipo principal (`src/domain/tipo-mueble.ts`) | Cierto: «Silla … para escritorio» daba escritorio | **Corregido:** gana la palabra que aparece primero en la descripción |
 | P2 | Una importación puede informar fallo después de crear el proyecto (`src/api/rutas/proyectos.ts`) | Cierto: la foto del modelo se escribía después del lote | **Corregido:** se escribe dentro del mismo lote (todo o nada). Sin prueba roja propia: el fallo no se puede provocar en las pruebas; queda cubierta por la prueba de que la foto se propaga |
+
+## Rango 6: `97d655c..9b73560` (revisado 2026-12-08)
+
+Codex: archivar/restaurar excluye y vuelve a incluir proyectos bien; la clave se guarda como hash; sin cambios ajenos al pedido.
+
+| Gravedad | Hallazgo | Verificado | Resultado |
+|---|---|---|---|
+| P1 | Las claves se escriben en la salida estándar (`scripts/restablecer-claves.ts`) | Cierto en parte: mostrarlas una vez en pantalla es el diseño, pero se podían redirigir a un archivo o registro | **Corregido:** el script se niega si la salida no es una pantalla (no es un TTY) |
+| P1 | Omitir el correo cambia las claves de todos | Cierto: `bun run claves` sin argumentos actuaba sobre todos | **Corregido:** hay que escribir `--todos` a propósito; sin argumentos muestra el uso. Un correo que no existe cancela todo sin cambiar nada. Probado a mano (sin prueba automática: el script necesita la base real) |
+| P1 | Dos proyectos pueden comprar el mismo faltante dos veces (`src/api/calculo.ts`) | Cierto: cada proyecto descontaba lo de todos los demás, y la prueba existente fijaba ese comportamiento (7,3 planchas cada uno; se compraba el doble) | **Corregido:** solo reservan stock los proyectos que van *por delante* en la fila: primero la entrega más cercana (sin fecha, al final), luego el más antiguo. La suma de faltantes ahora es el faltante real. Cambia lo que ven Ventas y Almacén: el segundo proyecto de la fila es el que ve el faltante |
+| P2 | El stock vencido aparece para confirmar y para comprar a la vez (`src/domain/compras.ts`) | Cierto | **Corregido:** un stock vencido solo se manda a confirmar con Almacén |
+| P2 | Todos los QR de un ítem apuntan a la misma ficha (`src/web/pages/Etiquetas.tsx`) | Cierto: el QR no decía pieza ni versión | **Corregido a medias:** el QR lleva la pieza y la versión del despiece; la ficha del ítem marca la pieza en el despiece y avisa si la etiqueta es de una versión anterior. Sigue abriendo la ficha del ítem, no una página por pieza |
