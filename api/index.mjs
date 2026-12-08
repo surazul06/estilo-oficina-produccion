@@ -1,4 +1,4 @@
-// huella: bdc3a68ce6ed9185
+// huella: 2e43923921a7d863
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -63110,8 +63110,8 @@ function avisoDeAreas(descripcion, areasDelModelo) {
     return null;
   return `La descripción menciona ${faltan.join(" y ")}, pero el modelo asignado no tiene piezas de ${faltan.length === 1 ? "ese material" : "esos materiales"}. Revisa que sea el modelo correcto.`;
 }
-var FAMILIA_ESTANTES = ["anaquel", "estante", "librero"];
-var mismaFamilia = (a, b) => a === b || FAMILIA_ESTANTES.includes(a) && FAMILIA_ESTANTES.includes(b);
+var FAMILIAS = [["anaquel", "estante", "librero"], ["armario", "casillero"]];
+var mismaFamilia = (a, b) => a === b || FAMILIAS.some((f) => f.includes(a) && f.includes(b));
 function tipoDeModelo(modelo) {
   const porCategoria = tipoDeMueble(modelo.categoria);
   return porCategoria !== "otro" ? porCategoria : tipoDeMueble(modelo.nombre);
@@ -65973,11 +65973,14 @@ function rutasModelos({ db, almacen }) {
     const buscado = q ? normalizarTexto(q) : null;
     return c.json(modelos.filter((m) => (!nivel || m.nivel === nivel) && (!categoria || m.categoria === categoria)).filter((m) => !buscado || normalizarTexto(`${m.nombre} ${m.codigo}`).includes(buscado)).map((m) => ({ ...m, imagenUrl: m.imagenArchivoId ? urls.get(m.imagenArchivoId) ?? null : null, versiones: versiones.filter((v) => v.modeloId === m.id).map(({ id, numero, estado }) => ({ id, numero, estado })) })));
   });
+  const verificarCodigoLibre = async (codigo) => {
+    const [igual] = await db.select({ codigo: modelo.codigo }).from(modelo).where(sql`lower(trim(${modelo.codigo})) = ${codigo.trim().toLowerCase()}`);
+    if (igual)
+      throw new ErrorDominio(`Ya existe un modelo con el código ${igual.codigo}`, "conflicto");
+  };
   r.post("/", guardia("biblioteca.editar"), async (c) => {
     const datos = await leerCuerpo(c, ModeloNuevo);
-    const [igual] = await db.select().from(modelo).where(eq(modelo.codigo, datos.codigo));
-    if (igual)
-      throw new ErrorDominio(`Ya existe un modelo con el código ${datos.codigo}`, "conflicto");
+    await verificarCodigoLibre(datos.codigo);
     const [m] = await db.insert(modelo).values(datos).returning();
     return c.json(m, 201);
   });
@@ -66012,24 +66015,28 @@ function rutasModelos({ db, almacen }) {
     if (!origen)
       throw noEncontrado("Modelo");
     const datos = await leerCuerpo(c, object({ codigo: string2().trim().min(1), nombre: string2().trim().min(1) }));
-    const [igual] = await db.select().from(modelo).where(eq(modelo.codigo, datos.codigo));
-    if (igual)
-      throw new ErrorDominio(`Ya existe un modelo con el código ${datos.codigo}`, "conflicto");
+    await verificarCodigoLibre(datos.codigo);
     const versiones = await db.select().from(versionModelo).where(eq(versionModelo.modeloId, origen.id));
     const fuente = [...versiones].sort((a, b) => Number(b.estado === "validada") - Number(a.estado === "validada") || b.numero - a.numero)[0];
-    const [copia] = await db.insert(modelo).values({ ...datos, nivel: origen.nivel, categoria: origen.categoria, imagenArchivoId: origen.imagenArchivoId }).returning();
-    const [v] = await db.insert(versionModelo).values({ modeloId: copia.id, numero: 1, planoArchivoId: fuente?.planoArchivoId ?? null, notas: `Copia de ${origen.codigo}` }).returning();
-    if (fuente) {
-      const [piezas, accesorios] = await Promise.all([
-        db.select().from(pieza).where(eq(pieza.versionModeloId, fuente.id)),
-        db.select().from(accesorioModelo).where(eq(accesorioModelo.versionModeloId, fuente.id))
+    const copiaId = crypto.randomUUID(), versionId = crypto.randomUUID();
+    const [piezas, accesorios] = fuente ? await Promise.all([
+      db.select().from(pieza).where(eq(pieza.versionModeloId, fuente.id)),
+      db.select().from(accesorioModelo).where(eq(accesorioModelo.versionModeloId, fuente.id))
+    ]) : [[], []];
+    try {
+      await db.batch([
+        db.insert(modelo).values({ id: copiaId, ...datos, nivel: origen.nivel, categoria: origen.categoria, imagenArchivoId: origen.imagenArchivoId }),
+        db.insert(versionModelo).values({ id: versionId, modeloId: copiaId, numero: 1, planoArchivoId: fuente?.planoArchivoId ?? null, notas: `Copia de ${origen.codigo}` }),
+        ...piezas.length ? [db.insert(pieza).values(piezas.map(({ id: _id, ...p }) => ({ ...p, versionModeloId: versionId })))] : [],
+        ...accesorios.length ? [db.insert(accesorioModelo).values(accesorios.map(({ id: _id, ...a }) => ({ ...a, versionModeloId: versionId })))] : []
       ]);
-      if (piezas.length)
-        await db.insert(pieza).values(piezas.map(({ id: _id, ...p }) => ({ ...p, versionModeloId: v.id })));
-      if (accesorios.length)
-        await db.insert(accesorioModelo).values(accesorios.map(({ id: _id, ...a }) => ({ ...a, versionModeloId: v.id })));
+    } catch (e) {
+      if (/unique/i.test(String(e.message) + String(e.cause?.message)))
+        throw new ErrorDominio(`Ya existe un modelo con el código ${datos.codigo}`, "conflicto");
+      throw e;
     }
-    return c.json({ ...copia, versionId: v.id }, 201);
+    const [copia] = await db.select().from(modelo).where(eq(modelo.id, copiaId));
+    return c.json({ ...copia, versionId }, 201);
   });
   return r;
 }

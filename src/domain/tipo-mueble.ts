@@ -60,9 +60,9 @@ export function avisoDeAreas(descripcion: string, areasDelModelo: Area[]): strin
   return `La descripción menciona ${faltan.join(" y ")}, pero el modelo asignado no tiene piezas de ${faltan.length === 1 ? "ese material" : "esos materiales"}. Revisa que sea el modelo correcto.`;
 }
 
-// Muebles de la misma familia que en la OP se nombran de forma intercambiable (estantería, anaquel, estante, librero).
-const FAMILIA_ESTANTES: readonly TipoMueble[] = ["anaquel", "estante", "librero"];
-const mismaFamilia = (a: TipoMueble, b: TipoMueble) => a === b || (FAMILIA_ESTANTES.includes(a) && FAMILIA_ESTANTES.includes(b));
+// Muebles de la misma familia que en la OP se nombran de forma intercambiable (estantería, anaquel, estante, librero; armario, casillero, locker).
+const FAMILIAS: readonly (readonly TipoMueble[])[] = [["anaquel", "estante", "librero"], ["armario", "casillero"]];
+const mismaFamilia = (a: TipoMueble, b: TipoMueble) => a === b || FAMILIAS.some((f) => f.includes(a) && f.includes(b));
 
 /** Tipo de mueble de un modelo de la biblioteca: el de su categoría o, si esa no lo dice, el de su nombre. */
 export function tipoDeModelo(modelo: { categoria: string; nombre: string }): TipoMueble {

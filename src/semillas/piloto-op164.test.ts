@@ -154,6 +154,29 @@ test("cargarBibliotecaPiloto: en una base vacía carga los 6 + 7; si los 6 ya es
   expect((await get<unknown[]>(conSeis, "/api/modelos")).length).toBe(13);
 });
 
+test("cargarBibliotecaPiloto recupera una carga base incompleta: crea los modelos que faltan y completa los que quedaron sin despiece, sin tocar lo que Diseño ya editó", async () => {
+  const app = crearApp(await depsDePrueba());
+  const D = { "x-rol": "diseno", "content-type": "application/json" };
+  const base = MODELOS.find((m) => m.codigo === "ESC-DOC")!, editado = MODELOS.find((m) => m.codigo === "TAB-RESP")!;
+  // Carga interrumpida: ESC-DOC quedó solo con su modelo (sin versión) y TAB-RESP con versión vacía, que Diseño ya tocó (despiece propio).
+  await app.request("/api/modelos", { method: "POST", headers: D, body: JSON.stringify({ codigo: base.codigo, nombre: base.nombre, categoria: base.categoria }) });
+  const tab = (await (await app.request("/api/modelos", { method: "POST", headers: D, body: JSON.stringify({ codigo: editado.codigo, nombre: editado.nombre, categoria: editado.categoria }) })).json()) as { id: string };
+  const v = (await (await app.request(`/api/modelos/${tab.id}/versiones`, { method: "POST", headers: D, body: JSON.stringify({ fuente: "manual" }) })).json()) as { id: string };
+  await app.request(`/api/versiones/${v.id}/despiece`, { method: "PUT", headers: D, body: JSON.stringify({ piezas: [{ nombre: "Pieza de Diseño", area: "tercero", cantidadPorUnidad: 1 }], accesorios: [] }) });
+
+  const r = await cargarBibliotecaPiloto(app);
+  expect(r).toEqual({ base: 5, familias: 7 }); // 4 que faltaban + ESC-DOC completado; TAB-RESP no se toca
+  const modelos = await get<{ id: string; codigo: string; versiones: { id: string }[] }[]>(app, "/api/modelos");
+  expect(modelos.length).toBe(13);
+  const esc = modelos.find((m) => m.codigo === "ESC-DOC")!;
+  expect(esc.versiones.length).toBe(1);
+  expect((await get<{ piezas: unknown[] }>(app, `/api/versiones/${esc.versiones[0]!.id}`)).piezas.length).toBeGreaterThan(0);
+  expect((await get<{ piezas: { nombre: string }[] }>(app, `/api/versiones/${v.id}`)).piezas.map((p) => p.nombre)).toEqual(["Pieza de Diseño"]);
+  expect(await cargarBibliotecaPiloto(app)).toEqual({ base: 0, familias: 0 });
+  const materiales = await get<{ nombre: string }[]>(app, "/api/materiales");
+  expect(new Set(materiales.map((m) => m.nombre)).size).toBe(materiales.length);
+});
+
 test("al importar la OP, cada uno de sus 13 ítems se enlaza con su modelo (y ninguno con otro)", () => {
   const biblioteca = [...MODELOS, ...MODELOS_FAMILIAS].map((m) => ({ modeloId: m.codigo, versionId: `v-${m.codigo}`, codigo: m.codigo, nombre: m.nombre, categoria: m.categoria }));
   const op: [string, string][] = [

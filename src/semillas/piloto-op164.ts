@@ -211,18 +211,26 @@ async function pedir<T>(app: Hono<any>, ruta: string, cabeceras: Record<string, 
   return datos as T;
 }
 
-/** Crea el modelo, su versión 1 en borrador (fuente propuesta_ia, con los pendientes anotados) y su despiece. Devuelve el id de la versión. */
-async function crearModelo(app: Hono<any>, m: ModeloSemilla, materialId: Record<string, string>): Promise<string> {
-  const modelo = await pedir<{ id: string }>(app, "/api/modelos", DISENO, { codigo: m.codigo, nombre: m.nombre, categoria: m.categoria });
-  const version = await pedir<{ id: string }>(app, `/api/modelos/${modelo.id}/versiones`, DISENO, {
+/** Crea la versión 1 en borrador (fuente propuesta_ia, con los pendientes anotados) y le carga el despiece. Devuelve el id de la versión. */
+async function crearVersion(app: Hono<any>, modeloId: string, m: ModeloSemilla, materialId: Record<string, string>): Promise<string> {
+  const version = await pedir<{ id: string }>(app, `/api/modelos/${modeloId}/versiones`, DISENO, {
     fuente: "propuesta_ia",
     notas: `Borrador propuesto desde los planos de la OP Z0100-164. Pendiente de completar y validar por Diseño:\n${m.pendientes.map((p) => `- ${p}`).join("\n")}`,
   });
-  await pedir(app, `/api/versiones/${version.id}/despiece`, DISENO, {
+  await cargarDespiece(app, version.id, m, materialId);
+  return version.id;
+}
+
+async function cargarDespiece(app: Hono<any>, versionId: string, m: ModeloSemilla, materialId: Record<string, string>): Promise<void> {
+  await pedir(app, `/api/versiones/${versionId}/despiece`, DISENO, {
     piezas: m.piezas.map((p: any) => ({ ...p, material: undefined, materialId: p.material ? materialId[p.material] : undefined })),
     accesorios: m.accesorios.map((a) => ({ materialId: materialId[a.material], cantidadPorUnidad: a.cantidadPorUnidad, area: a.area, claveColor: a.claveColor })),
   }, "PUT");
-  return version.id;
+}
+
+async function crearModelo(app: Hono<any>, m: ModeloSemilla, materialId: Record<string, string>): Promise<string> {
+  const modelo = await pedir<{ id: string }>(app, "/api/modelos", DISENO, { codigo: m.codigo, nombre: m.nombre, categoria: m.categoria });
+  return crearVersion(app, modelo.id, m, materialId);
 }
 
 /** `app` debe resolver el rol desde el encabezado x-rol (como la app de pruebas o el script de carga). */
@@ -249,17 +257,29 @@ export async function cargarPilotoOp164(app: Hono<any>, opciones: { sinProyecto?
   return { proyectoId: proyecto.id, modelos: versiones };
 }
 
-/**
- * Carga los modelos de los ítems 7 a 13 que todavía no existan, sin tocar los demás. Se puede repetir:
- * reutiliza los materiales que ya están (por nombre) y crea solo los que faltan. Devuelve código → id de versión de lo cargado.
- */
-export async function cargarModelosDeFamilias(app: Hono<any>): Promise<Record<string, string>> {
-  const modelos = await (await app.request("/api/modelos", { headers: DISENO })).json() as { codigo: string }[];
-  const faltan = MODELOS_FAMILIAS.filter((m) => !modelos.some((e) => e.codigo === m.codigo));
-  if (!faltan.length) return {};
+type ModeloEnBiblioteca = { id: string; codigo: string; versiones: { id: string; estado: string }[] };
 
-  const catalogo = { ...MATERIALES, ...MATERIALES_FAMILIAS };
-  const usados = new Set(faltan.flatMap((m) => [...m.piezas.map((p: any) => p.material as string | undefined), ...m.accesorios.map((a) => a.material)]).filter((x): x is ClaveMaterial => !!x));
+/**
+ * Carga los modelos de `lista` que falten, comparando uno por uno por su código, sin tocar los demás. Se puede repetir y retoma una carga
+ * interrumpida: reutiliza los materiales que ya están (por nombre), crea solo los que faltan, y a un modelo que quedó sin versión o con
+ * su borrador propuesto sin ninguna pieza le completa lo que falte. Un borrador que Diseño ya editó no se toca.
+ * Devuelve código → id de versión de lo que cargó o completó.
+ */
+async function cargarLoQueFalta(app: Hono<any>, lista: readonly ModeloSemilla[], catalogo: Record<string, any>): Promise<Record<string, string>> {
+  const modelos = await (await app.request("/api/modelos", { headers: DISENO })).json() as ModeloEnBiblioteca[];
+  const trabajo: { m: ModeloSemilla; existente?: ModeloEnBiblioteca; versionVacia?: string }[] = [];
+  for (const m of lista) {
+    const existente = modelos.find((e) => e.codigo === m.codigo);
+    if (!existente) { trabajo.push({ m }); continue; }
+    if (existente.versiones.length === 0) { trabajo.push({ m, existente }); continue; }
+    const primera = existente.versiones[0]!;
+    if (m.piezas.length + m.accesorios.length === 0 || primera.estado !== "borrador") continue;
+    const v = await (await app.request(`/api/versiones/${primera.id}`, { headers: DISENO })).json() as { fuente: string; piezas: unknown[]; accesorios: unknown[] };
+    if (v.fuente === "propuesta_ia" && v.piezas.length === 0 && v.accesorios.length === 0) trabajo.push({ m, existente, versionVacia: primera.id });
+  }
+  if (!trabajo.length) return {};
+
+  const usados = new Set(trabajo.flatMap(({ m }) => [...m.piezas.map((p: any) => p.material as string | undefined), ...m.accesorios.map((a) => a.material)]).filter((x): x is string => !!x));
   const existentes = await (await app.request("/api/materiales", { headers: ALMACEN })).json() as { id: string; nombre: string }[];
   const materialId: Record<string, string> = {};
   for (const clave of usados) {
@@ -268,14 +288,21 @@ export async function cargarModelosDeFamilias(app: Hono<any>): Promise<Record<st
   }
 
   const versiones: Record<string, string> = {};
-  for (const m of faltan) versiones[m.codigo] = await crearModelo(app, m, materialId);
+  for (const { m, existente, versionVacia } of trabajo) {
+    if (versionVacia) { await cargarDespiece(app, versionVacia, m, materialId); versiones[m.codigo] = versionVacia; }
+    else versiones[m.codigo] = existente ? await crearVersion(app, existente.id, m, materialId) : await crearModelo(app, m, materialId);
+  }
   return versiones;
 }
 
-/** Lo que hace `bun run biblioteca`: los 6 modelos base si todavía no están y, siempre, los de las familias que falten. Se puede repetir. */
+/** Los modelos de los ítems 7 a 13 que todavía no estén (ver `cargarLoQueFalta`). */
+export const cargarModelosDeFamilias = (app: Hono<any>) => cargarLoQueFalta(app, MODELOS_FAMILIAS, { ...MATERIALES, ...MATERIALES_FAMILIAS });
+
+/** Los 6 modelos base de los ítems 1 a 6 que todavía no estén (ver `cargarLoQueFalta`). */
+export const cargarModelosBase = (app: Hono<any>) => cargarLoQueFalta(app, MODELOS, MATERIALES);
+
+/** Lo que hace `bun run biblioteca`: los modelos base y los de las familias que falten, uno por uno por código. Se puede repetir. */
 export async function cargarBibliotecaPiloto(app: Hono<any>): Promise<{ base: number; familias: number }> {
-  const modelos = await (await app.request("/api/modelos", { headers: DISENO })).json() as { codigo: string }[];
-  const hayBase = modelos.some((m) => MODELOS.some((s) => s.codigo === m.codigo));
-  const base = hayBase ? 0 : Object.keys((await cargarPilotoOp164(app, { sinProyecto: true })).modelos).length;
+  const base = Object.keys(await cargarModelosBase(app)).length;
   return { base, familias: Object.keys(await cargarModelosDeFamilias(app)).length };
 }

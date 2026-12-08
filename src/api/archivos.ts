@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { link, lstat, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { head } from "@vercel/blob";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
@@ -69,18 +70,28 @@ export function almacenLocal(dir: string): AlmacenArchivos {
     if (bytes.length > TAMANO_MAXIMO) return c.json({ error: "El archivo es demasiado grande" }, 413);
     if (!contenidoCoincide(clave, bytes)) return c.json({ error: "El contenido del archivo no coincide con su tipo" }, 400);
     await mkdir(dir, { recursive: true });
-    // flag "wx": una clave ya usada nunca se sobrescribe.
-    try { await writeFile(join(dir, clave), bytes, { flag: "wx" }); }
-    catch (e) {
+    // Se escribe completo en un temporal y luego se enlaza con su nombre: nadie lee ni respalda un archivo a medias, y `link` falla si la
+    // clave ya existe, así que una clave usada nunca se sobrescribe.
+    const temporal = join(dir, `.tmp-${randomUUID()}`);
+    try {
+      await writeFile(temporal, bytes, { flag: "wx" });
+      await link(temporal, join(dir, clave));
+    } catch (e) {
       if ((e as NodeJS.ErrnoException).code === "EEXIST") return c.json({ error: "Ese archivo ya fue subido" }, 409);
       throw e;
+    } finally {
+      await unlink(temporal).catch(() => {});
     }
     return c.json({ ok: true });
   });
 
   rutas.get("/:clave", requiereSesion, async (c) => {
     const clave = claveDe(c);
-    const bytes = await readFile(join(dir, clave)).catch(() => { throw new ErrorDominio("Archivo no encontrado", "no_encontrado"); });
+    const ruta = join(dir, clave);
+    const noEncontrado = () => new ErrorDominio("Archivo no encontrado", "no_encontrado");
+    // Solo archivos de verdad: un enlace simbólico puesto en la carpeta no sirve para leer lo que hay fuera de ella.
+    if (!(await lstat(ruta).catch(() => null))?.isFile()) throw noEncontrado();
+    const bytes = await readFile(ruta).catch(() => { throw noEncontrado(); });
     const tipo = Object.entries(EXTENSION_POR_TIPO).find(([, ext]) => clave.endsWith(`.${ext}`))![0];
     return new Response(bytes, { headers: { "content-type": tipo } });
   });

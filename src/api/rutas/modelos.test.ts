@@ -225,6 +225,31 @@ test("clonar con un código que ya existe → 409; sin permiso de biblioteca →
   expect((await app.request(`/api/modelos/no-existe/clonar`, json("diseno", { codigo: "M-X", nombre: "Otra" }))).status).toBe(404);
 });
 
+test("un código que solo difiere en mayúsculas o espacios cuenta como repetido, al crear y al clonar", async () => {
+  const { app } = await entorno();
+  const { m } = await modeloConVersion(app);
+  expect((await app.request(`/api/modelos/${m}/clonar`, json("diseno", { codigo: "m-a1", nombre: "Otra" }))).status).toBe(409);
+  expect((await app.request(`/api/modelos/${m}/clonar`, json("diseno", { codigo: "  M-A1  ", nombre: "Otra" }))).status).toBe(409);
+  expect((await app.request("/api/modelos", json("diseno", { ...MESA, codigo: "m-a1" }))).status).toBe(409);
+});
+
+test("clonar es de una sola vez: si falla a mitad, no queda un modelo parcial y se puede reintentar", async () => {
+  const deps = await depsDePrueba();
+  const app = crearApp(deps);
+  const [mel] = await deps.db.insert(material).values({ nombre: "Melamina 18 mm", tipo: "tablero", espesorMm: 18, unidadCompra: "plancha", unidadConsumo: "m2", factorConversion: 5.246 }).returning();
+  const { m, v } = await modeloConVersion(app);
+  await app.request(`/api/versiones/${v}/despiece`, json("diseno", { piezas: [{ nombre: "Tabla", area: "tercero", cantidadPorUnidad: 1 }], accesorios: [{ materialId: mel!.id, cantidadPorUnidad: 2, area: "melamina" }] }, "PUT"));
+  // Una falla real en el último paso de la copia (los accesorios).
+  await deps.db.run(sql`create trigger falla_accesorio before insert on accesorio_modelo when new.cantidad_por_unidad = 2 and (select count(*) from modelo) > 1 begin select raise(abort, 'falla de prueba'); end`);
+  const fallido = await app.request(`/api/modelos/${m}/clonar`, json("diseno", { codigo: "M-NUEVO", nombre: "Otra" }));
+  expect(fallido.status).toBeGreaterThanOrEqual(500);
+  const modelos = (await (await app.request("/api/modelos", { headers: { "x-rol": "diseno" } })).json()) as { codigo: string }[];
+  expect(modelos.map((x) => x.codigo)).toEqual(["M-A1"]); // ni el modelo, ni su versión, ni sus piezas quedaron a medias
+
+  await deps.db.run(sql`drop trigger falla_accesorio`);
+  expect((await app.request(`/api/modelos/${m}/clonar`, json("diseno", { codigo: "M-NUEVO", nombre: "Otra" }))).status).toBe(201);
+});
+
 test("la guarda del despiece: la sentencia falla a propósito cuando la versión ya no es borrador", async () => {
   const deps = await depsDePrueba();
   const app = crearApp(deps);

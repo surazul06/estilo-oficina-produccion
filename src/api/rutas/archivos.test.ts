@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readdir, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crearApp } from "../app";
@@ -98,4 +98,24 @@ test("almacenamiento local: una clave ya usada no se puede sobrescribir", async 
   const pdf = new Uint8Array([37, 80, 68, 70, 45]);
   expect((await subir(pdf)).status).toBe(200);
   expect((await subir(pdf)).status).toBe(409);
+});
+
+test("almacenamiento local: un enlace simbólico dentro de la carpeta no deja leer fuera de ella", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "archivos-"));
+  const fuera = join(await mkdtemp(join(tmpdir(), "fuera-")), "secreto.pdf");
+  await writeFile(fuera, "%PDF-secreto");
+  const clave = "0b7d3a52-1111-2222-3333-444444444444.pdf";
+  await symlink(fuera, join(dir, clave));
+  const app = crearApp(await depsDePrueba({ almacen: almacenLocal(dir) }));
+  expect((await app.request(`/api/archivos/local/${clave}`, { headers: { "x-rol": "planta" } })).status).toBe(404);
+});
+
+test("almacenamiento local: la subida no deja archivos temporales y una subida concurrente de la misma clave no pisa la primera", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "archivos-"));
+  const app = crearApp(await depsDePrueba({ almacen: almacenLocal(dir) }));
+  const { url } = (await (await app.request("/api/archivos/subida", json("diseno", subida("plano.pdf", "application/pdf", 5)))).json()) as { url: string };
+  const subir = (bytes: Uint8Array) => app.request(url, { method: "PUT", headers: { "x-rol": "diseno", "content-type": "application/pdf" }, body: bytes as unknown as BodyInit });
+  const estados = (await Promise.all([subir(new Uint8Array([37, 80, 68, 70, 45, 65])), subir(new Uint8Array([37, 80, 68, 70, 45, 66]))])).map((r) => r.status).sort();
+  expect(estados).toEqual([200, 409]);
+  expect((await readdir(dir)).length).toBe(1);
 });

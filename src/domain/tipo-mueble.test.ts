@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { avisoDeAreas, resumenPorTipo, textoResumenPorTipo, tipoDeMueble } from "./tipo-mueble";
+import { avisoDeAreas, resumenPorTipo, textoResumenPorTipo, tipoDeMueble, tiposCompatibles } from "./tipo-mueble";
 
 test("reconoce el tipo de mueble por la descripción de la OP", () => {
   const casos: [string, string][] = [
@@ -67,4 +67,11 @@ test("el tipo es el de la primera palabra de la descripción: un mueble nombrado
   expect(tipoDeMueble("Silla de polipropileno para escritorio de docente")).toBe("silla");
   expect(tipoDeMueble("Mesa auxiliar junto al armario")).toBe("mesa");
   expect(tipoDeMueble("Banca con asiento tipo silla")).toBe("banca");
+});
+
+test("armario, casillero y locker se nombran de forma intercambiable en la OP: no se rechaza el modelo correcto por eso", () => {
+  expect(tiposCompatibles("Casillero metálico (locker) de 12 puertas", { categoria: "armario", nombre: "Armario metálico" })).toBe(true);
+  expect(tiposCompatibles("Armario de melamina con puertas", { categoria: "casillero", nombre: "Casillero" })).toBe(true);
+  // y lo que de verdad es de otro tipo sigue sin pasar
+  expect(tiposCompatibles("Armario de melamina con puertas", { categoria: "mesa", nombre: "Mesa de melamina" })).toBe(false);
 });

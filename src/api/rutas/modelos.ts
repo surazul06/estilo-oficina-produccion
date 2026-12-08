@@ -62,10 +62,15 @@ export function rutasModelos({ db, almacen }: Deps) {
     );
   });
 
+  // «m-a1» y «M-A1 » son el mismo código: se compara sin mayúsculas ni espacios de los bordes.
+  const verificarCodigoLibre = async (codigo: string) => {
+    const [igual] = await db.select({ codigo: modelo.codigo }).from(modelo).where(sql`lower(trim(${modelo.codigo})) = ${codigo.trim().toLowerCase()}`);
+    if (igual) throw new ErrorDominio(`Ya existe un modelo con el código ${igual.codigo}`, "conflicto");
+  };
+
   r.post("/", guardia("biblioteca.editar"), async (c) => {
     const datos = await leerCuerpo(c, ModeloNuevo);
-    const [igual] = await db.select().from(modelo).where(eq(modelo.codigo, datos.codigo));
-    if (igual) throw new ErrorDominio(`Ya existe un modelo con el código ${datos.codigo}`, "conflicto");
+    await verificarCodigoLibre(datos.codigo);
     const [m] = await db.insert(modelo).values(datos).returning();
     return c.json(m, 201);
   });
@@ -102,23 +107,33 @@ export function rutasModelos({ db, almacen }: Deps) {
     const [origen] = await db.select().from(modelo).where(eq(modelo.id, c.req.param("id")));
     if (!origen) throw noEncontrado("Modelo");
     const datos = await leerCuerpo(c, z.object({ codigo: z.string().trim().min(1), nombre: z.string().trim().min(1) }));
-    const [igual] = await db.select().from(modelo).where(eq(modelo.codigo, datos.codigo));
-    if (igual) throw new ErrorDominio(`Ya existe un modelo con el código ${datos.codigo}`, "conflicto");
+    await verificarCodigoLibre(datos.codigo);
 
     const versiones = await db.select().from(versionModelo).where(eq(versionModelo.modeloId, origen.id));
     const fuente = [...versiones].sort((a, b) => Number(b.estado === "validada") - Number(a.estado === "validada") || b.numero - a.numero)[0];
 
-    const [copia] = await db.insert(modelo).values({ ...datos, nivel: origen.nivel, categoria: origen.categoria, imagenArchivoId: origen.imagenArchivoId }).returning();
-    const [v] = await db.insert(versionModelo).values({ modeloId: copia!.id, numero: 1, planoArchivoId: fuente?.planoArchivoId ?? null, notas: `Copia de ${origen.codigo}` }).returning();
-    if (fuente) {
-      const [piezas, accesorios] = await Promise.all([
+    // Todo en un solo lote: o queda el modelo completo (con su versión, piezas y accesorios) o no queda nada y se puede reintentar.
+    const copiaId = crypto.randomUUID(), versionId = crypto.randomUUID();
+    const [piezas, accesorios] = fuente
+      ? await Promise.all([
         db.select().from(pieza).where(eq(pieza.versionModeloId, fuente.id)),
         db.select().from(accesorioModelo).where(eq(accesorioModelo.versionModeloId, fuente.id)),
-      ]);
-      if (piezas.length) await db.insert(pieza).values(piezas.map(({ id: _id, ...p }) => ({ ...p, versionModeloId: v!.id })));
-      if (accesorios.length) await db.insert(accesorioModelo).values(accesorios.map(({ id: _id, ...a }) => ({ ...a, versionModeloId: v!.id })));
+      ])
+      : [[], []];
+    try {
+      await db.batch([
+        db.insert(modelo).values({ id: copiaId, ...datos, nivel: origen.nivel, categoria: origen.categoria, imagenArchivoId: origen.imagenArchivoId }),
+        db.insert(versionModelo).values({ id: versionId, modeloId: copiaId, numero: 1, planoArchivoId: fuente?.planoArchivoId ?? null, notas: `Copia de ${origen.codigo}` }),
+        ...(piezas.length ? [db.insert(pieza).values(piezas.map(({ id: _id, ...p }) => ({ ...p, versionModeloId: versionId })))] : []),
+        ...(accesorios.length ? [db.insert(accesorioModelo).values(accesorios.map(({ id: _id, ...a }) => ({ ...a, versionModeloId: versionId })))] : []),
+      ] as never);
+    } catch (e) {
+      // Otro clon con el mismo código ganó la carrera (el código es único en la base).
+      if (/unique/i.test(String((e as Error).message) + String((e as { cause?: Error }).cause?.message))) throw new ErrorDominio(`Ya existe un modelo con el código ${datos.codigo}`, "conflicto");
+      throw e;
     }
-    return c.json({ ...copia!, versionId: v!.id }, 201);
+    const [copia] = await db.select().from(modelo).where(eq(modelo.id, copiaId));
+    return c.json({ ...copia!, versionId }, 201);
   });
 
   return r;
