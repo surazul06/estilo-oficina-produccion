@@ -3,7 +3,7 @@ import { crearAppProduccion } from "./produccion";
 import { crearDbMemoria } from "./db/cliente";
 import { proyecto } from "./db/schema";
 
-const BASE = { BETTER_AUTH_SECRET: "s".repeat(40), BETTER_AUTH_URL: "https://estilo-oficina.vercel.app", TURSO_DATABASE_URL: "libsql://prueba-usuario.turso.io" };
+const BASE = { BETTER_AUTH_SECRET: "s".repeat(40), BETTER_AUTH_URL: "https://estilo-oficina.vercel.app", TURSO_DATABASE_URL: "libsql://prueba-usuario.turso.io", TURSO_AUTH_TOKEN: "token-de-prueba" };
 
 test("sin BETTER_AUTH_SECRET (o muy corta) falla diciendo qué falta", () => {
   expect(() => crearAppProduccion({ ...BASE, BETTER_AUTH_SECRET: undefined })).toThrow(/BETTER_AUTH_SECRET/);
@@ -58,4 +58,8 @@ test("sin el token de Blob, subir archivos explica qué falta; el resto funciona
 test("las direcciones de vista previa de Vercel quedan como orígenes confiables para iniciar sesión", async () => {
   // No lanza al tener varias direcciones (producción, vista previa y de rama).
   expect(() => crearAppProduccion({ ...BASE, VERCEL_URL: "estilo-oficina-abc123.vercel.app", VERCEL_BRANCH_URL: "estilo-oficina-git-main.vercel.app", ORIGENES_EXTRA: "https://oficina.ejemplo.pe, https://otra.ejemplo.pe" })).not.toThrow();
+});
+
+test("sin TURSO_AUTH_TOKEN falla diciendo qué falta (en vez de un error opaco en la primera consulta)", () => {
+  expect(() => crearAppProduccion({ ...BASE, TURSO_AUTH_TOKEN: undefined })).toThrow(/TURSO_AUTH_TOKEN/);
 });

@@ -66,7 +66,8 @@ import { almacenBlob } from "../../api/archivos";
 import { archivo } from "../../db/schema";
 import { usarSubidaABlob } from "../subida";
 
-const conBlob = (db: Parameters<typeof almacenBlob>[0]) => almacenBlob(db, { token: "t" });
+// Sin internet: el «almacén» responde que el archivo existe y es un PDF (lo único que estas pruebas suben).
+const conBlob = (db: Parameters<typeof almacenBlob>[0]) => almacenBlob(db, { token: "t", verificar: async () => ({ contentType: "application/pdf" }) });
 
 test("con Vercel Blob sube directo con el cliente de Blob y confirma la dirección en la API", async () => {
   const { deps } = await entornoWeb("diseno", {}, conBlob);

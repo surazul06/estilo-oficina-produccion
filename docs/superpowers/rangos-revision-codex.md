@@ -23,10 +23,10 @@ Orden sugerido si no hay tiempo para todos: **3, 4, 6, 9** (seguridad y datos), 
 
 ## Archivos generados (que Codex debe ignorar)
 
-`api/index.mjs`, `api/.huella`, `bun.lock` y `src/db/migraciones/meta/*`. Para ver el diff sin ellos:
+`api/index.mjs`, `bun.lock` y `src/db/migraciones/meta/*`. Para ver el diff sin ellos:
 
 ```bash
-git diff c86a11f..ab5fb01 -- . ':!api/index.mjs' ':!api/.huella' ':!bun.lock' ':!src/db/migraciones/meta/*'
+git diff c86a11f..ab5fb01 -- . ':!api/index.mjs' ':!bun.lock' ':!src/db/migraciones/meta/*'
 ```
 
 ## Línea extra para cada revisión (de `AGENTS.md`)

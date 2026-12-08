@@ -43,6 +43,7 @@ export function rutasArchivos({ db, almacen }: Deps) {
     if (!fila) throw new ErrorDominio("Archivo no encontrado", "no_encontrado");
     if (fila.url) throw new ErrorDominio("Este archivo ya fue confirmado", "conflicto");
     if (!almacen.urlValida(fila.clave, url)) throw new ErrorDominio("La dirección no corresponde a este archivo");
+    if (almacen.existe && !(await almacen.existe(url, fila.tipo))) throw new ErrorDominio("No encuentro ese archivo en el almacén: vuelve a subirlo");
     await db.update(archivo).set({ url }).where(eq(archivo.id, fila.id));
     return c.json({ ok: true });
   });

@@ -7,7 +7,11 @@ import { crearDb, migrarDb } from "../src/db/cliente";
 import type { Rol } from "../src/domain/tipos";
 import { cargarBibliotecaPiloto, cargarPilotoOp164 } from "../src/semillas/piloto-op164";
 
-const db = crearDb(process.env.TURSO_DATABASE_URL ?? "file:local.db", process.env.TURSO_AUTH_TOKEN);
+// Se dice siempre en qué base se escribe: sin la variable, la carga iría a un archivo local y no a producción.
+const destino = process.env.TURSO_DATABASE_URL ?? "file:local.db";
+if (!process.env.TURSO_DATABASE_URL) console.warn("Aviso: no hay TURSO_DATABASE_URL; se usa la base local file:local.db (no es la de producción).");
+console.log(`Base de datos: ${destino}`);
+const db = crearDb(destino, process.env.TURSO_AUTH_TOKEN);
 await migrarDb(db);
 // App solo para esta carga, sin servidor: el rol sale del encabezado de cada petición interna.
 const app = crearApp({

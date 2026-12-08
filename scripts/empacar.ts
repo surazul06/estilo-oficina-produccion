@@ -1,7 +1,7 @@
 // Uso: bun run empacar   →   genera api/index.mjs, la función que ejecuta Vercel (todo en un solo archivo).
 // Hay que volver a correrlo y subir el resultado cuando cambie el código de src/ o api/.
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /** Huella del código fuente: una prueba comprueba que el paquete subido corresponde a este código. */
@@ -24,10 +24,11 @@ export function huellaDelCodigo(raiz = "."): string {
 if (import.meta.main) {
   const r = await Bun.build({
     entrypoints: ["api/entrada.ts"], outdir: "api", naming: "index.mjs", target: "node", format: "esm",
+    // La huella viaja dentro del propio paquete: así la prueba comprueba lo que de verdad se publica.
+    banner: `// huella: ${huellaDelCodigo()}`,
     // El módulo nativo de libSQL solo se usa en la computadora (archivos locales); la producción usa la variante web, que va dentro del paquete.
     external: ["libsql"],
   });
   if (!r.success) { for (const m of r.logs) console.error(m); process.exit(1); }
-  writeFileSync("api/.huella", `${huellaDelCodigo()}\n`);
   console.log(`api/index.mjs listo (${Math.round(r.outputs[0]!.size / 1024)} KB).`);
 }

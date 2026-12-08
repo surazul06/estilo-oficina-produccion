@@ -1,3 +1,4 @@
+// huella: fadecba0f0a09b34
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -64801,6 +64802,73 @@ var utf8Encoder = new TextEncoder;
  * MIT Licensed
  */
 
+// node_modules/@vercel/blob/dist/index.js
+async function head(urlOrPathname, options) {
+  const searchParams = new URLSearchParams({ url: urlOrPathname });
+  const response = await requestApi(`?${searchParams.toString()}`, {
+    method: "GET",
+    signal: options == null ? undefined : options.abortSignal
+  }, options);
+  return {
+    url: response.url,
+    downloadUrl: response.downloadUrl,
+    pathname: response.pathname,
+    size: response.size,
+    contentType: response.contentType,
+    contentDisposition: response.contentDisposition,
+    cacheControl: response.cacheControl,
+    uploadedAt: new Date(response.uploadedAt),
+    etag: response.etag,
+    ...response.expiresAt && { expiresAt: new Date(response.expiresAt) }
+  };
+}
+var put = createPutMethod({
+  allowedOptions: [
+    "cacheControlMaxAge",
+    "addRandomSuffix",
+    "allowOverwrite",
+    "contentType",
+    "ifMatch",
+    "ttlDays"
+  ]
+});
+var createMultipartUpload2 = createCreateMultipartUploadMethod({
+  allowedOptions: [
+    "cacheControlMaxAge",
+    "addRandomSuffix",
+    "allowOverwrite",
+    "contentType",
+    "ifMatch",
+    "ttlDays"
+  ]
+});
+var createMultipartUploader = createCreateMultipartUploaderMethod({
+  allowedOptions: [
+    "cacheControlMaxAge",
+    "addRandomSuffix",
+    "allowOverwrite",
+    "contentType",
+    "ifMatch",
+    "ttlDays"
+  ]
+});
+var uploadPart2 = createUploadPartMethod({
+  allowedOptions: [
+    "cacheControlMaxAge",
+    "addRandomSuffix",
+    "allowOverwrite",
+    "contentType"
+  ]
+});
+var completeMultipartUpload2 = createCompleteMultipartUploadMethod({
+  allowedOptions: [
+    "cacheControlMaxAge",
+    "addRandomSuffix",
+    "allowOverwrite",
+    "contentType"
+  ]
+});
+
 // node_modules/@vercel/blob/dist/client.js
 import * as crypto2 from "crypto";
 function createPutExtraChecks(methodName) {
@@ -64813,23 +64881,23 @@ function createPutExtraChecks(methodName) {
     }
   };
 }
-var put = createPutMethod({
+var put2 = createPutMethod({
   allowedOptions: ["contentType"],
   extraChecks: createPutExtraChecks("client/`put`")
 });
-var createMultipartUpload2 = createCreateMultipartUploadMethod({
+var createMultipartUpload3 = createCreateMultipartUploadMethod({
   allowedOptions: ["contentType"],
   extraChecks: createPutExtraChecks("client/`createMultipartUpload`")
 });
-var createMultipartUploader = createCreateMultipartUploaderMethod({
+var createMultipartUploader2 = createCreateMultipartUploaderMethod({
   allowedOptions: ["contentType"],
   extraChecks: createPutExtraChecks("client/`createMultipartUpload`")
 });
-var uploadPart2 = createUploadPartMethod({
+var uploadPart3 = createUploadPartMethod({
   allowedOptions: ["contentType"],
   extraChecks: createPutExtraChecks("client/`multipartUpload`")
 });
-var completeMultipartUpload2 = createCompleteMultipartUploadMethod({
+var completeMultipartUpload3 = createCompleteMultipartUploadMethod({
   allowedOptions: ["contentType"],
   extraChecks: createPutExtraChecks("client/`completeMultipartUpload`")
 });
@@ -65134,6 +65202,13 @@ var TIPOS_PERMITIDOS = Object.keys(EXTENSION_POR_TIPO);
 var TAMANO_MAXIMO = 25 * 1024 * 1024;
 function almacenBlob(db, opciones) {
   const manejar = opciones.manejador ?? handleUpload;
+  const consultar = opciones.verificar ?? (async (url) => {
+    try {
+      return await head(url, { token: opciones.token });
+    } catch {
+      return null;
+    }
+  });
   const rutas = new Hono2;
   rutas.post("/", requiereSesion, async (c) => {
     const cuerpo = await c.req.json().catch(() => null);
@@ -65171,6 +65246,7 @@ function almacenBlob(db, opciones) {
         return false;
       }
     },
+    existe: async (url, tipo) => (await consultar(url))?.contentType === tipo,
     rutasBlob: rutas
   };
 }
@@ -65311,6 +65387,8 @@ function rutasArchivos({ db, almacen }) {
       throw new ErrorDominio("Este archivo ya fue confirmado", "conflicto");
     if (!almacen.urlValida(fila.clave, url))
       throw new ErrorDominio("La dirección no corresponde a este archivo");
+    if (almacen.existe && !await almacen.existe(url, fila.tipo))
+      throw new ErrorDominio("No encuentro ese archivo en el almacén: vuelve a subirlo");
     await db.update(archivo).set({ url }).where(eq(archivo.id, fila.id));
     return c.json({ ok: true });
   });
@@ -91376,6 +91454,8 @@ function crearAppProduccion(env, opciones = {}) {
     if (!env.TURSO_DATABASE_URL)
       throw new Error("Falta TURSO_DATABASE_URL (la dirección de tu base de datos en Turso)");
     db = crearDbRemota(env.TURSO_DATABASE_URL, env.TURSO_AUTH_TOKEN);
+    if (!env.TURSO_AUTH_TOKEN)
+      throw new Error("Falta TURSO_AUTH_TOKEN (la clave de acceso a tu base de datos en Turso)");
   }
   const origenes = [...new Set([
     baseURL,

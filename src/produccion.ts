@@ -24,7 +24,8 @@ export function crearAppProduccion(env: Entorno, opciones: { db?: Db } = {}) {
   let db = opciones.db;
   if (!db) {
     if (!env.TURSO_DATABASE_URL) throw new Error("Falta TURSO_DATABASE_URL (la dirección de tu base de datos en Turso)");
-    db = crearDbRemota(env.TURSO_DATABASE_URL, env.TURSO_AUTH_TOKEN);
+    db = crearDbRemota(env.TURSO_DATABASE_URL, env.TURSO_AUTH_TOKEN); // primero valida que la dirección sea de Turso
+    if (!env.TURSO_AUTH_TOKEN) throw new Error("Falta TURSO_AUTH_TOKEN (la clave de acceso a tu base de datos en Turso)");
   }
 
   // Direcciones desde las que el navegador puede entrar (también las de vista previa que crea Vercel).

@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { head } from "@vercel/blob";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -40,6 +41,8 @@ export interface AlmacenArchivos {
   rutasBlob?: Hono<{ Variables: VariablesApp }>;
   /** Solo Blob: ¿esta URL es de verdad el archivo `clave` en el almacén? */
   urlValida?(clave: string, url: string): boolean;
+  /** Solo Blob: ¿el archivo existe de verdad en este almacén y es del tipo reservado? (evita confirmar URLs ajenas o de subidas que no ocurrieron). */
+  existe?(url: string, tipo: string): Promise<boolean>;
   /** Solo el almacenamiento local: rutas que reciben y sirven los bytes, montadas en /api/archivos/local. */
   rutasLocales?: Hono<{ Variables: VariablesApp }>;
 }
@@ -93,6 +96,8 @@ export interface OpcionesBlob {
   token: string;
   /** Solo para pruebas: reemplaza a `handleUpload` de Vercel Blob. */
   manejador?: typeof handleUpload;
+  /** Solo para pruebas: reemplaza la consulta a Vercel Blob (`head`). Devuelve null si el archivo no existe en este almacén. */
+  verificar?: (url: string) => Promise<{ contentType: string } | null>;
 }
 
 /**
@@ -101,6 +106,8 @@ export interface OpcionesBlob {
  */
 export function almacenBlob(db: Db, opciones: OpcionesBlob): AlmacenArchivos {
   const manejar = opciones.manejador ?? handleUpload;
+  // `head` con el token de este almacén: una dirección de otro almacén o de algo que nunca se subió no se encuentra.
+  const consultar = opciones.verificar ?? (async (url: string) => { try { return await head(url, { token: opciones.token }); } catch { return null; } });
   const rutas = new Hono<{ Variables: VariablesApp }>();
 
   rutas.post("/", requiereSesion, async (c) => {
@@ -134,6 +141,7 @@ export function almacenBlob(db: Db, opciones: OpcionesBlob): AlmacenArchivos {
         return u.protocol === "https:" && u.hostname.endsWith(".blob.vercel-storage.com") && u.pathname === `/${clave}`;
       } catch { return false; }
     },
+    existe: async (url, tipo) => (await consultar(url))?.contentType === tipo,
     rutasBlob: rutas,
   };
 }

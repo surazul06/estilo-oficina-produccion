@@ -16,3 +16,18 @@ Verificación de Codex: 45 pruebas enfocadas pasan. No modificó el repositorio.
 Fuera del foco: el rediseño visual `367ec80` (tema claro forzado en `estilos.css`) no se revisó; queda para revisarlo por separado.
 
 Con la OP real Z0100-164 el lector sigue leyendo 13 ítems y 0 filas sin leer. Correcciones en el commit `55ccfe5` (614 pruebas en verde).
+
+## Rango 4: `d91ac10..3142645` (revisado 2026-12-08)
+
+Codex: «No desplegaría `3142645` con planos reales de clientes». No modificó el repositorio. Exclusiones y migraciones: sin hallazgos (`.env` y `datos/` no están versionados y están en `.vercelignore`; correr las migraciones dos veces conserva los datos).
+
+| Gravedad | Hallazgo | Verificado | Resultado |
+|---|---|---|---|
+| P1 | Cerrar la aplicación no vuelve privados los planos (`src/web/subida.ts:9`) | Cierto: los archivos se suben a Vercel Blob con `access: "public"`; con `ACCESO_ABIERTO=false` la API pide sesión, pero la dirección del archivo, si alguien la tiene, abre sin sesión | **Pendiente, a decidir antes de datos reales de clientes.** Arreglarlo exige Blob privado y servir los archivos a través de la API (cambio mediano) |
+| P1 | Se acepta una URL de otro almacén o de una subida inexistente (`src/api/archivos.ts:131-135`) | Cierto: solo se comprobaba la forma de la dirección | **Corregido:** al confirmar, se consulta a Blob con el token de este almacén (`head`); debe existir y ser del tipo reservado |
+| P2 | El despliegue incluye otras dos entradas de función (`.vercelignore:1-6`) | Cierto: `api/entrada.ts` y `api/funcion.test.ts` estaban en `api/` | **Corregido:** añadidos a `.vercelignore` y una prueba exige que todo lo que haya en `api/` salvo `index.mjs` esté ignorado |
+| P2 | La huella no verifica el paquete que se publica (`api/funcion.test.ts:20-22`) | Cierto: comparaba `code` con un archivo `.huella` aparte | **Corregido:** la huella va en la primera línea de `api/index.mjs` y la prueba la lee de ahí; se eliminó `api/.huella` |
+| P2 | Falta el token de Turso y no se diagnostica (`src/produccion.ts:25-27`) | Cierto: el error salía opaco en la primera consulta | **Corregido:** «Falta TURSO_AUTH_TOKEN» al arrancar |
+| P2 | La carga de producción puede escribir en la base local por error (`scripts/cargar-piloto.ts:10`) | Cierto: sin la variable, escribía en `local.db` sin avisar | **Corregido:** el script avisa y muestra siempre en qué base escribe |
+
+**Antes de volver a desplegar en Vercel:** `TURSO_AUTH_TOKEN` debe estar en las variables de entorno del proyecto (si la base es remota ya hacía falta). Después del despliegue, probar subir un archivo desde la pantalla: la verificación con Blob y las exclusiones de `api/` no se probaron contra Vercel real.

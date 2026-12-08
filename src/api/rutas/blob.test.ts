@@ -8,7 +8,11 @@ import { archivo } from "../../db/schema";
 type Opciones = { onBeforeGenerateToken: (p: string, c: string | null, m: boolean) => Promise<Record<string, unknown>>; body: unknown };
 
 /** Simula a Vercel Blob: llama a onBeforeGenerateToken como lo haría la librería y devuelve un token falso. */
-async function entorno(config = { accesoAbierto: false }) {
+const TIPO_POR_EXTENSION: Record<string, string> = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", webp: "image/webp" };
+/** Por defecto el «almacén» tiene el archivo y con el tipo que se reservó (según la extensión de su nombre). */
+const almacenConElArchivo = async (url: string) => ({ contentType: TIPO_POR_EXTENSION[url.split(".").pop()!]! });
+
+async function entorno(config = { accesoAbierto: false }, verificar: (url: string) => Promise<{ contentType: string } | null> = almacenConElArchivo) {
   const capturado: { opciones?: Record<string, unknown>; error?: unknown } = {};
   const manejador = (async (o: Opciones) => {
     const b = o.body as { type: string; payload: { pathname: string; clientPayload: string | null; multipart: boolean } };
@@ -17,7 +21,7 @@ async function entorno(config = { accesoAbierto: false }) {
     return { type: "blob.generate-client-token", clientToken: "token-de-prueba" };
   }) as never;
   const deps = await depsDePrueba({ config: { liberacionActiva: false, diasStockVigente: 30, ...config } });
-  deps.almacen = almacenBlob(deps.db, { token: "t", manejador });
+  deps.almacen = almacenBlob(deps.db, { token: "t", manejador, verificar });
   return { deps, app: crearApp(deps), capturado };
 }
 const pedirSubida = async (app: ReturnType<typeof crearApp>, tipo = "application/pdf") =>
@@ -110,4 +114,21 @@ test("las fotos y planos de modelos usan la URL guardada del archivo", async () 
   const lista = (await (await app.request("/api/modelos", { headers: { "x-rol": "planta" } })).json()) as { imagenUrl: string | null }[];
   expect(lista[0]!.imagenUrl).toBe(url);
   void deps;
+});
+
+test("confirmar exige que el archivo exista de verdad en NUESTRO almacén: una URL de otro almacén o de una subida que no ocurrió se rechaza", async () => {
+  const { app, deps } = await entorno({ accesoAbierto: false }, async () => null);
+  const s = await pedirSubida(app);
+  const url = `https://ajeno.public.blob.vercel-storage.com/${s.pathname}`;
+  const r = await app.request(`/api/archivos/${s.id}/confirmar`, json("diseno", { url }));
+  expect(r.status).toBe(400);
+  expect(((await r.json()) as { error: string }).error).toMatch(/no encuentro ese archivo/i);
+  expect((await deps.db.select().from(archivo).where(eq(archivo.id, s.id)))[0]!.url).toBeNull();
+});
+
+test("confirmar rechaza un archivo cuyo tipo en el almacén no es el que se reservó", async () => {
+  const { app } = await entorno({ accesoAbierto: false }, async () => ({ contentType: "text/html" }));
+  const s = await pedirSubida(app);
+  const r = await app.request(`/api/archivos/${s.id}/confirmar`, json("diseno", { url: `https://abc.public.blob.vercel-storage.com/${s.pathname}` }));
+  expect(r.status).toBe(400);
 });
