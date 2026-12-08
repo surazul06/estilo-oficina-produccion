@@ -12,13 +12,20 @@ export function ControlUnidades({ terminadas: guardadas, cantidad, nombre, puede
   // El número se actualiza al tocar, sin esperar al servidor: así varios toques seguidos de «+1» se acumulan en vez de pisarse.
   const [terminadas, setTerminadas] = useState(guardadas);
   const pendientes = useRef(0);
+  const fallo = useRef(false);
+  const servidor = useRef(guardadas);
+  servidor.current = guardadas;
   useEffect(() => { if (pendientes.current === 0) setTerminadas(guardadas); }, [guardadas]);
   const estado = estadoDeArea(terminadas, cantidad);
   const fijar = (n: number) => {
     const valor = Math.max(0, Math.min(cantidad, Math.round(n)));
     setTerminadas(valor);
     pendientes.current++;
-    void Promise.resolve(alCambiar(valor)).catch(() => undefined).finally(() => { pendientes.current--; });
+    // Si el servidor rechaza el cambio, el número vuelve a lo que tiene guardado (no se queda mostrando algo que no se guardó).
+    void Promise.resolve(alCambiar(valor)).catch(() => { fallo.current = true; }).finally(() => {
+      pendientes.current--;
+      if (pendientes.current === 0 && fallo.current) { fallo.current = false; setTerminadas(servidor.current); }
+    });
   };
   return (
     <div className="flex flex-col gap-2">

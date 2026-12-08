@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { fireEvent, waitFor, within } from "@testing-library/react";
 import { eq } from "drizzle-orm";
-import { archivo, itemProyecto, material } from "../../db/schema";
+import { archivo, avanceEstacion, itemProyecto, material } from "../../db/schema";
 import { conChecklist, proyectoConItems } from "../fixturas";
 import { entornoWeb, montar, screen, usarDom } from "../prueba";
 import type { Rol } from "../../domain/tipos";
@@ -206,8 +206,16 @@ test("si el ítem trae su ficha como imagen, el visor muestra esa imagen y no el
   expect(((await screen.findByRole("link", { name: "Ver la OP completa (PDF)" })) as HTMLAnchorElement).href).toContain("/op.pdf");
 });
 
+// Solo se despacha lo terminado: deja el ítem listo en la última estación de cada área.
+async function terminado(deps: Awaited<ReturnType<typeof ficha>>["deps"], itemId: string, n = 10) {
+  await deps.db.insert(avanceEstacion).values([
+    { itemId, area: "melamina", estacion: "armado", terminadas: n }, { itemId, area: "metal", estacion: "armado", terminadas: n }, { itemId, area: "tercero", estacion: "recibido", terminadas: n },
+  ]);
+}
+
 test("Almacén registra un despacho con su guía y se ve en la lista con lo que falta por despachar", async () => {
-  await ficha("almacen", "aprobado");
+  const { deps, itemId } = await ficha("almacen", "aprobado");
+  await terminado(deps, itemId);
   await screen.findByRole("heading", { name: "Despachos" });
   expect(screen.getByText("0 de 10 despachadas")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Unidades a despachar"), { target: { value: "4" } });
@@ -218,7 +226,8 @@ test("Almacén registra un despacho con su guía y se ve en la lista con lo que 
 });
 
 test("un despacho mayor a lo que falta no se envía: el campo tiene como máximo lo que queda", async () => {
-  await ficha("almacen", "aprobado");
+  const { deps, itemId } = await ficha("almacen", "aprobado");
+  await terminado(deps, itemId);
   await screen.findByRole("heading", { name: "Despachos" });
   fireEvent.change(screen.getByLabelText("Unidades a despachar"), { target: { value: "11" } });
   fireEvent.click(screen.getByRole("button", { name: "Registrar despacho" }));
@@ -227,8 +236,16 @@ test("un despacho mayor a lo que falta no se envía: el campo tiene como máximo
   expect((screen.getByLabelText("Unidades a despachar") as HTMLInputElement).max).toBe("10");
 });
 
+test("el campo de despacho no deja pasar de lo que Planta ya terminó", async () => {
+  const { deps, itemId } = await ficha("almacen", "aprobado");
+  await terminado(deps, itemId, 4);
+  await screen.findByRole("heading", { name: "Despachos" });
+  await waitFor(() => expect((screen.getByLabelText("Unidades a despachar") as HTMLInputElement).max).toBe("4"));
+});
+
 test("una salida equivocada se anula y deja de contar, pero sigue visible como anulada", async () => {
-  await ficha("almacen", "aprobado");
+  const { deps, itemId } = await ficha("almacen", "aprobado");
+  await terminado(deps, itemId);
   await screen.findByRole("heading", { name: "Despachos" });
   fireEvent.change(screen.getByLabelText("Unidades a despachar"), { target: { value: "6" } });
   fireEvent.click(screen.getByRole("button", { name: "Registrar despacho" }));

@@ -16,14 +16,16 @@ async function entorno() {
   await llamar(app, `/api/versiones/${v}/despiece`, "diseno", { piezas: [{ nombre: "Tablero", area: "melamina", materialId: mel!.id, largoMm: 600, anchoMm: 600, cantidadPorUnidad: 1, claveColor: "melamina" }], accesorios: [] }, "PUT");
   await llamar(app, `/api/versiones/${v}/validar`, "diseno");
   const proyectoId = ((await (await llamar(app, "/api/proyectos", "ventas", { nombre: "Colegio", cliente: "C", normaAplicable: "expediente" })).json()) as { id: string }).id;
-  const item = async (cantidad: number, aprobar = true) => {
+  // Por defecto el ítem sale ya terminado en Planta: solo se despacha lo terminado.
+  const item = async (cantidad: number, aprobar = true, terminado = true) => {
     const id = ((await (await llamar(app, `/api/proyectos/${proyectoId}/items`, "ventas", { descripcion: "Mesa", cantidad, versionModeloId: v, colores: { melamina: "Haya" } })).json()) as { id: string }).id;
     if (aprobar) await llamar(app, `/api/items/${id}/transicion`, "diseno", { hacia: "aprobado_tecnico" });
+    if (aprobar && terminado) await llamar(app, `/api/items/${id}/avance/melamina`, "planta", { terminadas: cantidad }, "PUT");
     return id;
   };
   return { app, proyectoId, item };
 }
-type Lista = { despachos: { id: string; cantidad: number; documento: string | null; nota: string | null; anulado: boolean }[]; resumen: { despachadas: number; pendientes: number; estado: string } };
+type Lista = { despachos: { id: string; cantidad: number; documento: string | null; nota: string | null; anulado: boolean }[]; resumen: { despachadas: number; pendientes: number; estado: string; listas: number | null } };
 
 test("Almacén registra un despacho parcial con su guía y el ítem queda parcial", async () => {
   const { app, item } = await entorno();
@@ -32,7 +34,7 @@ test("Almacén registra un despacho parcial con su guía y el ítem queda parcia
   expect(r.status).toBe(201);
   const l = await leer<Lista>(app, `/api/items/${id}/despachos`);
   expect(l.despachos).toMatchObject([{ cantidad: 8, documento: "T001-000123", nota: "Primer camión", anulado: false }]);
-  expect(l.resumen).toEqual({ despachadas: 8, pendientes: 12, estado: "parcial" });
+  expect(l.resumen).toEqual({ despachadas: 8, pendientes: 12, estado: "parcial", listas: 20 });
 });
 
 test("varios despachos se suman hasta completar el ítem y no se puede pasar de la cantidad", async () => {
@@ -74,7 +76,7 @@ test("una salida equivocada se anula: deja de contar pero queda en el historial"
   expect((await llamar(app, `/api/despachos/${despachoId}`, "planta", undefined, "DELETE")).status).toBe(403);
   expect((await llamar(app, `/api/despachos/${despachoId}`, "almacen", undefined, "DELETE")).status).toBe(200);
   const l = await leer<Lista>(app, `/api/items/${id}/despachos`);
-  expect(l.resumen).toEqual({ despachadas: 0, pendientes: 20, estado: "sin_despachar" });
+  expect(l.resumen).toEqual({ despachadas: 0, pendientes: 20, estado: "sin_despachar", listas: 20 });
   expect(l.despachos).toMatchObject([{ cantidad: 10, anulado: true }]);
   expect((await llamar(app, `/api/despachos/${despachoId}`, "almacen", undefined, "DELETE")).status).toBe(409); // ya estaba anulado
   expect((await llamar(app, `/api/items/${id}/despachos`, "almacen", { cantidad: 20 })).status).toBe(201); // lo anulado libera las unidades
@@ -88,4 +90,17 @@ test("el avance del proyecto trae lo despachado por ítem y en total", async () 
   const av = await leer<{ despacho: { unidades: number; despachadas: number; completo: boolean }; items: { itemId: string; despachadas: number }[] }>(app, `/api/proyectos/${proyectoId}/avance`);
   expect(av.items.find((i) => i.itemId === a)!.despachadas).toBe(5);
   expect(av.despacho).toEqual({ unidades: 30, despachadas: 5, completo: false });
+});
+
+test("solo se despacha lo que Planta ya terminó, y hacerlo sin avance se rechaza (409)", async () => {
+  const { app, item } = await entorno();
+  const id = await item(20, true, false);
+  expect((await llamar(app, `/api/items/${id}/despachos`, "almacen", { cantidad: 1 })).status).toBe(409); // nada terminado
+  await llamar(app, `/api/items/${id}/avance/melamina`, "planta", { terminadas: 6 }, "PUT");
+  expect((await llamar(app, `/api/items/${id}/despachos`, "almacen", { cantidad: 7 })).status).toBe(409); // solo 6 listas
+  expect((await llamar(app, `/api/items/${id}/despachos`, "almacen", { cantidad: 6 })).status).toBe(201);
+  expect((await llamar(app, `/api/items/${id}/despachos`, "almacen", { cantidad: 1 })).status).toBe(409); // las 6 ya salieron
+  await llamar(app, `/api/items/${id}/avance/melamina`, "planta", { terminadas: 10 }, "PUT");
+  expect((await llamar(app, `/api/items/${id}/despachos`, "almacen", { cantidad: 4 })).status).toBe(201);
+  expect((await leer<Lista & { resumen: { listas: number | null } }>(app, `/api/items/${id}/despachos`)).resumen.listas).toBe(10);
 });

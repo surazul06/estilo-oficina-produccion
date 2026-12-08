@@ -1,4 +1,4 @@
-// huella: 77236a113bfe3276
+// huella: e1d6c413fa6979c5
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -62877,7 +62877,7 @@ function resumenDespacho(cantidad, despachos) {
     estado: despachadas === 0 ? "sin_despachar" : despachadas >= cantidad ? "completo" : "parcial"
   };
 }
-function validarDespacho(cantidad, yaDespachadas, nuevo) {
+function validarDespacho(cantidad, yaDespachadas, nuevo, listas = null) {
   if (!Number.isInteger(nuevo) || nuevo <= 0)
     throw new ErrorDominio("La cantidad a despachar debe ser un entero mayor que 0");
   const pendientes = cantidad - yaDespachadas;
@@ -62885,6 +62885,9 @@ function validarDespacho(cantidad, yaDespachadas, nuevo) {
     throw new ErrorDominio("Este ítem ya está despachado por completo", "conflicto");
   if (nuevo > pendientes)
     throw new ErrorDominio(`Solo quedan ${pendientes} unidades por despachar (pediste ${nuevo})`, "conflicto");
+  if (listas !== null && yaDespachadas + nuevo > listas) {
+    throw new ErrorDominio(`Solo hay ${Math.max(0, listas - yaDespachadas)} unidades terminadas por despachar (pediste ${nuevo}): Planta debe terminarlas primero`, "conflicto");
+  }
 }
 
 // src/domain/estaciones.ts
@@ -63274,6 +63277,21 @@ async function verificarImagen(db, archivoId) {
 }
 
 // src/api/avance.ts
+async function areasDelItem(db, it) {
+  if (!it.versionCongeladaId)
+    return [];
+  const piezas = await db.select({ origen: pieza.area }).from(pieza).where(eq(pieza.versionModeloId, it.versionCongeladaId));
+  const accesorios = await db.select({ origen: accesorioModelo.area }).from(accesorioModelo).where(eq(accesorioModelo.versionModeloId, it.versionCongeladaId));
+  return areasDeItem([...piezas, ...accesorios]);
+}
+async function unidadesListas(db, it) {
+  const areas = await areasDelItem(db, it);
+  if (areas.length === 0)
+    return null;
+  const filas = await db.select().from(avanceEstacion).where(eq(avanceEstacion.itemId, it.id));
+  const ultima = (a) => filas.find((f) => f.area === a && f.estacion === ESTACIONES[a].at(-1))?.terminadas ?? 0;
+  return Math.min(it.cantidad, ...areas.map(ultima));
+}
 var visibleParaPlanta = (estado, config) => config.liberacionActiva ? estado === "liberado" : estado === "aprobado_tecnico" || estado === "liberado";
 async function calcularAvance(db, almacen, config, proyectoId) {
   const calculo = await cargarCalculo(db, proyectoId);
@@ -65493,7 +65511,7 @@ function rutasDespachos({ db, config }) {
     const filas = await db.select().from(despacho).where(eq(despacho.itemId, it.id)).orderBy(asc(despacho.fecha), sql`rowid`);
     return c.json({
       despachos: filas.map((d) => ({ id: d.id, cantidad: d.cantidad, documento: d.documento, nota: d.nota, fecha: d.fecha, anulado: d.anuladoEn !== null })),
-      resumen: resumenDespacho(it.cantidad, filas.filter((d) => d.anuladoEn === null))
+      resumen: { ...resumenDespacho(it.cantidad, filas.filter((d) => d.anuladoEn === null)), listas: await unidadesListas(db, it) }
     });
   });
   r.post("/items/:id/despachos", guardia("despacho.registrar"), async (c) => {
@@ -65502,12 +65520,16 @@ function rutasDespachos({ db, config }) {
     if (!visibleParaPlanta(it.estado, config))
       throw new ErrorDominio(`Solo se despachan ítems ${config.liberacionActiva ? "liberados" : "aprobados"}`, "conflicto");
     const previas = await db.select({ cantidad: despacho.cantidad }).from(despacho).where(vigentes(it.id));
-    validarDespacho(it.cantidad, resumenDespacho(it.cantidad, previas).despachadas, datos.cantidad);
+    const areas = await areasDelItem(db, it);
+    validarDespacho(it.cantidad, resumenDespacho(it.cantidad, previas).despachadas, datos.cantidad, await unidadesListas(db, it));
     const id = crypto.randomUUID();
+    const total = sql`(select coalesce(sum(cantidad), 0) from despacho where item_id = ${it.id} and anulado_en is null) + ${datos.cantidad}`;
+    const terminadas = areas.map((a) => sql`(select coalesce(terminadas, 0) from avance_estacion where item_id = ${it.id} and area = ${a} and estacion = ${ESTACIONES[a].at(-1)}) >= ${total}`);
+    const condiciones = sql.join([sql`${total} <= ${it.cantidad}`, ...terminadas], sql` and `);
     const creado = await db.insert(despacho).select(sql`select ${id}, ${it.id}, ${datos.cantidad}, ${datos.documento ?? null}, ${datos.nota ?? null}, ${(datos.fecha ?? new Date).getTime()}, ${c.get("usuario").id}, null, null, ${Date.now()}
-      where (select coalesce(sum(cantidad), 0) from despacho where item_id = ${it.id} and anulado_en is null) + ${datos.cantidad} <= ${it.cantidad}`).returning({ id: despacho.id });
+      where ${condiciones}`).returning({ id: despacho.id });
     if (creado.length === 0)
-      throw new ErrorDominio("Otra salida se registró al mismo tiempo. Recarga y revisa cuántas unidades quedan.", "conflicto");
+      throw new ErrorDominio("El avance o los despachos cambiaron mientras registrabas. Recarga y revisa cuántas unidades quedan.", "conflicto");
     const todas = await db.select({ cantidad: despacho.cantidad }).from(despacho).where(vigentes(it.id));
     return c.json({ id, resumen: resumenDespacho(it.cantidad, todas) }, 201);
   });
@@ -65686,24 +65708,48 @@ function rutasItems({ db, config }) {
     if (!visibleParaPlanta(it.estado, config)) {
       throw new ErrorDominio(`Solo se registra avance de ítems ${config.liberacionActiva ? "liberados" : "aprobados"}`, "conflicto");
     }
-    const piezas = it.versionCongeladaId ? await db.select({ origen: pieza.area }).from(pieza).where(eq(pieza.versionModeloId, it.versionCongeladaId)) : [];
-    const accesorios = it.versionCongeladaId ? await db.select({ origen: accesorioModelo.area }).from(accesorioModelo).where(eq(accesorioModelo.versionModeloId, it.versionCongeladaId)) : [];
-    if (!areasDeItem([...piezas, ...accesorios]).includes(area.data))
+    if (!(await areasDelItem(db, it)).includes(area.data))
       throw new ErrorDominio(`Este ítem no tiene piezas de ${area.data}`);
     return { it, area: area.data };
   };
-  const sincronizarArea = async (it, area, usuarioId) => {
-    const filas = await db.select().from(avanceEstacion).where(and(eq(avanceEstacion.itemId, it.id), eq(avanceEstacion.area, area)));
-    const r = resumenDeArea(area, Object.fromEntries(filas.map((f) => [f.estacion, f.terminadas])), it.cantidad);
-    const datos = { terminadas: r.terminadas, estado: r.estado, actualizadoPor: usuarioId, actualizadoEn: new Date };
-    const [fila] = await db.insert(avanceItem).values({ itemId: it.id, area, ...datos }).onConflictDoUpdate({ target: [avanceItem.itemId, avanceItem.area], set: datos }).returning();
-    return fila;
+  const cantidadDe = (itemId) => sql`(select cantidad from item_proyecto where id = ${itemId})`;
+  const despachadasDe = (itemId) => sql`(select coalesce(sum(cantidad), 0) from despacho where item_id = ${itemId} and anulado_en is null)`;
+  const resumenDelArea = (itemId, area, usuarioId) => {
+    const estaciones = ESTACIONES[area];
+    const cant = cantidadDe(itemId);
+    const suma = sql`(select coalesce(sum(min(terminadas, ${cant})), 0) from avance_estacion where item_id = ${itemId} and area = ${area})`;
+    const ultima = sql`coalesce((select min(terminadas, ${cant}) from avance_estacion where item_id = ${itemId} and area = ${area} and estacion = ${estaciones.at(-1)}), 0)`;
+    const ahora = Date.now();
+    return db.insert(avanceItem).select(sql`select ${crypto.randomUUID()}, ${itemId}, ${area}, case when ${suma} <= 0 then 'pendiente' when ${suma} >= ${estaciones.length} * ${cant} then 'terminado' else 'en_proceso' end, ${ultima}, null, ${usuarioId}, ${ahora} where 1`).onConflictDoUpdate({ target: [avanceItem.itemId, avanceItem.area], set: { estado: sql`excluded.estado`, terminadas: sql`excluded.terminadas`, actualizadoPor: usuarioId, actualizadoEn: new Date(ahora) } }).returning();
   };
-  const guardarEstaciones = async (itemId, area, estaciones, terminadas, usuarioId) => {
-    for (const estacion of estaciones) {
-      const datos = { terminadas, actualizadoPor: usuarioId, actualizadoEn: new Date };
-      await db.insert(avanceEstacion).values({ itemId, area, estacion, ...datos }).onConflictDoUpdate({ target: [avanceEstacion.itemId, avanceEstacion.area, avanceEstacion.estacion], set: datos });
+  const sincronizarArea = async (it, area, usuarioId) => (await resumenDelArea(it.id, area, usuarioId))[0];
+  const escribirEstaciones = async (it, area, estaciones, terminadas, usuarioId, enOrden) => {
+    const ahora = Date.now();
+    const orden = ESTACIONES[area];
+    const vecina = (e) => sql`coalesce((select terminadas from avance_estacion where item_id = ${it.id} and area = ${area} and estacion = ${e}), 0)`;
+    const condicion = (estacion) => {
+      const partes = [sql`${terminadas} <= ${cantidadDe(it.id)}`, sql`${terminadas} >= ${despachadasDe(it.id)}`];
+      if (enOrden) {
+        const i = orden.indexOf(estacion);
+        if (i > 0)
+          partes.push(sql`${terminadas} <= ${vecina(orden[i - 1])}`);
+        if (i < orden.length - 1)
+          partes.push(sql`${terminadas} >= ${vecina(orden[i + 1])}`);
+      }
+      return sql.join(partes, sql` and `);
+    };
+    const escrituras = estaciones.map((estacion) => db.insert(avanceEstacion).select(sql`select ${crypto.randomUUID()}, ${it.id}, ${area}, ${estacion}, ${terminadas}, ${usuarioId}, ${ahora} where ${condicion(estacion)}`).onConflictDoUpdate({ target: [avanceEstacion.itemId, avanceEstacion.area, avanceEstacion.estacion], set: { terminadas, actualizadoPor: usuarioId, actualizadoEn: new Date(ahora) } }).returning({ id: avanceEstacion.id }));
+    const resultados = await db.batch([...escrituras, resumenDelArea(it.id, area, usuarioId)]);
+    if (resultados.slice(0, estaciones.length).some((filas) => filas.length === 0)) {
+      const [{ cantidad }] = await db.select({ cantidad: itemProyecto.cantidad }).from(itemProyecto).where(eq(itemProyecto.id, it.id));
+      const [{ despachadas }] = await db.select({ despachadas: sql`coalesce(sum(${despacho.cantidad}), 0)` }).from(despacho).where(and(eq(despacho.itemId, it.id), isNull(despacho.anuladoEn)));
+      if (terminadas > cantidad)
+        throw new ErrorDominio(`El ítem pide ${cantidad} unidades: no se pueden marcar ${terminadas} como terminadas`, "conflicto");
+      if (terminadas < despachadas)
+        throw new ErrorDominio(`Ya se despacharon ${despachadas} unidades: lo terminado no puede ser menor`, "conflicto");
+      throw new ErrorDominio(`Una estación no puede tener más unidades que la anterior ni menos que la siguiente (orden: ${orden.join(" → ")})`, "conflicto");
     }
+    return resultados.at(-1)[0];
   };
   r.put("/:id/avance/:area", guardia("avance.registrar"), async (c) => {
     const cambios = await leerCuerpo(c, Avance);
@@ -65711,9 +65757,7 @@ function rutasItems({ db, config }) {
     if (cambios.terminadas !== undefined && cambios.terminadas > it.cantidad)
       throw new ErrorDominio(`El ítem pide ${it.cantidad} unidades: no se pueden marcar ${cambios.terminadas} como terminadas`);
     const usuarioId = c.get("usuario").id;
-    if (cambios.terminadas !== undefined)
-      await guardarEstaciones(it.id, area, ESTACIONES[area], cambios.terminadas, usuarioId);
-    const fila = await sincronizarArea(it, area, usuarioId);
+    const fila = cambios.terminadas !== undefined ? await escribirEstaciones(it, area, ESTACIONES[area], cambios.terminadas, usuarioId, false) : await sincronizarArea(it, area, usuarioId);
     if (cambios.horasEstimadas !== undefined) {
       await db.update(avanceItem).set({ horasEstimadas: cambios.horasEstimadas }).where(and(eq(avanceItem.itemId, it.id), eq(avanceItem.area, area)));
       return c.json({ ...fila, horasEstimadas: cambios.horasEstimadas });
@@ -65729,8 +65773,7 @@ function rutasItems({ db, config }) {
     if (terminadas > it.cantidad)
       throw new ErrorDominio(`El ítem pide ${it.cantidad} unidades: no se pueden marcar ${terminadas} como terminadas`);
     const usuarioId = c.get("usuario").id;
-    await guardarEstaciones(it.id, area, [estacion], terminadas, usuarioId);
-    await sincronizarArea(it, area, usuarioId);
+    await escribirEstaciones(it, area, [estacion], terminadas, usuarioId, true);
     return c.json({ itemId: it.id, area, estacion, terminadas });
   });
   r.put("/:id/ficha", guardia("item.cargar"), async (c) => {
@@ -65752,8 +65795,10 @@ function rutasItems({ db, config }) {
       return c.json(it);
     if (cambios.cantidad !== undefined) {
       const [{ mayor }] = await db.select({ mayor: sql`coalesce(max(${avanceEstacion.terminadas}), 0)` }).from(avanceEstacion).where(eq(avanceEstacion.itemId, it.id));
-      if (cambios.cantidad < mayor)
-        throw new ErrorDominio(`Planta ya terminó ${mayor} unidades: la cantidad no puede ser menor.`, "conflicto");
+      const [{ salidas }] = await db.select({ salidas: sql`coalesce(sum(${despacho.cantidad}), 0)` }).from(despacho).where(and(eq(despacho.itemId, it.id), isNull(despacho.anuladoEn)));
+      const minimo = Math.max(mayor, salidas);
+      if (cambios.cantidad < minimo)
+        throw new ErrorDominio(`Ya hay ${minimo} unidades terminadas o despachadas: la cantidad no puede ser menor.`, "conflicto");
     }
     const [actualizado] = await db.update(itemProyecto).set(cambios).where(and(eq(itemProyecto.id, it.id), inArray(itemProyecto.estado, ["por_revisar", "observado"]))).returning();
     if (!actualizado)

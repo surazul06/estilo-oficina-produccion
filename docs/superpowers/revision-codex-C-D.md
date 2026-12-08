@@ -54,3 +54,17 @@ Codex: archivar/restaurar excluye y vuelve a incluir proyectos bien; la clave se
 | P1 | Dos proyectos pueden comprar el mismo faltante dos veces (`src/api/calculo.ts`) | Cierto: cada proyecto descontaba lo de todos los demás, y la prueba existente fijaba ese comportamiento (7,3 planchas cada uno; se compraba el doble) | **Corregido:** solo reservan stock los proyectos que van *por delante* en la fila: primero la entrega más cercana (sin fecha, al final), luego el más antiguo. La suma de faltantes ahora es el faltante real. Cambia lo que ven Ventas y Almacén: el segundo proyecto de la fila es el que ve el faltante |
 | P2 | El stock vencido aparece para confirmar y para comprar a la vez (`src/domain/compras.ts`) | Cierto | **Corregido:** un stock vencido solo se manda a confirmar con Almacén |
 | P2 | Todos los QR de un ítem apuntan a la misma ficha (`src/web/pages/Etiquetas.tsx`) | Cierto: el QR no decía pieza ni versión | **Corregido a medias:** el QR lleva la pieza y la versión del despiece; la ficha del ítem marca la pieza en el despiece y avisa si la etiqueta es de una versión anterior. Sigue abriendo la ficha del ítem, no una página por pieza |
+
+## Rango 7: `9b73560..a5b9a79` (revisado 2026-12-08)
+
+Codex: sin hallazgos de permisos (ningún rol sin permiso escribe avances o despachos); el panel de pendientes filtra proyectos activos antes de armarse; no encontró un registro de «entrega» separado del despacho (no hay regla independiente que verificar); sin cambios ajenos al pedido.
+
+| Gravedad | Hallazgo | Verificado | Resultado |
+|---|---|---|---|
+| P1 | Se puede despachar lo que aún no está terminado (`src/api/rutas/despachos.ts`) | Cierto: solo se comparaba con la cantidad del ítem | **Corregido:** solo se despacha lo que pasó la última estación de **todas** las áreas del ítem. La regla se comprueba también dentro del INSERT. La pantalla limita el campo a lo terminado. **Cambio de trabajo:** Planta debe anotar el avance antes de que Almacén despache |
+| P1 | Se puede reducir el avance por debajo de lo ya despachado (`items.ts`) | Cierto | **Corregido:** una estación (o el área) no puede quedar por debajo de lo despachado, y la cantidad del ítem tampoco |
+| P2 | La validación de estación queda fuera de la escritura | Cierto: se comprobaba la cantidad y luego se escribía | **Corregido:** las reglas (no más que la cantidad, no menos que lo despachado, orden de estaciones) van dentro del propio INSERT |
+| P2 | Estaciones y resumen del área pueden desincronizarse | Cierto: eran escrituras sueltas, sin lote | **Corregido:** estaciones y resumen se escriben en un solo lote y el resumen se calcula en la base a partir de las estaciones |
+| P2 | Se puede marcar una etapa posterior sin completar las anteriores | Cierto | **Corregido:** una estación no puede tener más unidades que la anterior ni menos que la siguiente. «Todas» en Canteado con el Corte vacío ahora se rechaza con mensaje |
+
+Aparte: el control de unidades de Planta se quedaba mostrando un número rechazado por el servidor (por ejemplo «10 de 10») aunque no se había guardado; ahora vuelve a lo guardado. Las reglas dentro del INSERT las probé en secuencia, no con dos usuarios reales a la vez.

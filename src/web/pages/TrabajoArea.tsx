@@ -39,6 +39,7 @@ export function TrabajoArea() {
     } catch (e) {
       setError(mensajeDe(e));
       avance.recargar(); // vuelve a mostrar lo que sí quedó guardado
+      throw e; // para que el control de unidades también vuelva a lo guardado
     }
   }
 
@@ -98,7 +99,7 @@ export function TrabajoArea() {
             {a && (
               <div className="mt-3 border-t border-gray-100 pt-3">
                 <EstacionesArea nombre={g.descripcion} estaciones={a.estaciones} cantidad={a.cantidad} puedeCambiar={puedeAvance}
-                  alCambiar={(estacion, n) => marcar(itemId, n, estacion)} alMarcarTodo={() => void marcar(itemId, a.cantidad)} />
+                  alCambiar={(estacion, n) => marcar(itemId, n, estacion)} alMarcarTodo={() => void marcar(itemId, a.cantidad).catch(() => undefined)} />
               </div>
             )}
           </article>

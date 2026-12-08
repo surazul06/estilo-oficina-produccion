@@ -78,12 +78,18 @@ test("Planta suma unidades en una estación, el tablero se actualiza y queda gua
   await waitFor(() => expect(tablero.getByText("1/10")).toBeTruthy());
 });
 
-test("«Todas» en una estación la marca completa sin tocar las demás", async () => {
+test("«Todas» en una estación la marca completa sin tocar las siguientes, y no deja saltarse la anterior", async () => {
   const { proyectoId } = await pantalla("planta");
+  const estacion = async (nombre: string) => (await AVANCE(proyectoId)).find((x) => x.area === "melamina")!.estaciones.find((e) => e.estacion === nombre)!.terminadas;
   fireEvent.click(await screen.findByRole("button", { name: `Marcar todas terminadas de ${ITEM} · Canteado` }));
-  await waitFor(async () => expect((await AVANCE(proyectoId)).find((x) => x.area === "melamina")!.estaciones.find((e) => e.estacion === "canteado")!.terminadas).toBe(10));
+  await screen.findByText(/no puede tener más unidades que la anterior/); // el corte aún no está: no se puede canteado todo
+  expect(await estacion("canteado")).toBe(0);
+  fireEvent.click(screen.getByRole("button", { name: `Marcar todas terminadas de ${ITEM} · Corte` }));
+  await waitFor(async () => expect(await estacion("corte")).toBe(10));
+  fireEvent.click(screen.getByRole("button", { name: `Marcar todas terminadas de ${ITEM} · Canteado` }));
+  await waitFor(async () => expect(await estacion("canteado")).toBe(10));
   const mel = (await AVANCE(proyectoId)).find((x) => x.area === "melamina")!;
-  expect(mel.estaciones.filter((e) => e.terminadas === 0).length).toBe(3);
+  expect(mel.estaciones.filter((e) => e.terminadas === 0).length).toBe(2);
 });
 
 test("«Marcar toda el área» da por hechas todas las estaciones y el área queda terminada", async () => {

@@ -25,3 +25,10 @@ test("un despacho debe ser un entero mayor que 0", () => {
 test("si ya está completo no se puede despachar más y el mensaje lo dice", () => {
   expect(() => validarDespacho(20, 20, 1)).toThrow(/ya está despachado por completo/);
 });
+
+test("no se despacha más de lo que ya está terminado", () => {
+  expect(() => validarDespacho(20, 4, 3, 6)).toThrow(/2 unidades terminadas/); // 6 listas, 4 ya salieron: quedan 2
+  expect(() => validarDespacho(20, 0, 1, 0)).toThrow(/terminad/);
+  expect(() => validarDespacho(20, 4, 2, 6)).not.toThrow();
+  expect(() => validarDespacho(20, 4, 10, null)).not.toThrow(); // sin áreas de producción no hay nada que comparar
+});

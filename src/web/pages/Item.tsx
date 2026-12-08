@@ -25,7 +25,7 @@ interface AccesorioDato { id: string; materialId: string; cantidadPorUnidad: num
 interface VersionDato { id: string; numero: number; modeloId?: string; piezas: PiezaDato[]; accesorios: AccesorioDato[]; planoUrl: string | null; planoTipo: string | null }
 interface ListaDespachos {
   despachos: { id: string; cantidad: number; documento: string | null; nota: string | null; fecha: string; anulado: boolean }[];
-  resumen: { despachadas: number; pendientes: number; estado: "sin_despachar" | "parcial" | "completo" };
+  resumen: { despachadas: number; pendientes: number; estado: "sin_despachar" | "parcial" | "completo"; listas: number | null };
 }
 interface Historial {
   cambios: { id: string; desde: EstadoItem; hacia: EstadoItem; motivo: string | null; creadoEn: string }[];
@@ -111,6 +111,9 @@ export function Item() {
   const puedeEditarDatos = puede(rol, "item.cargar") && (it.estado === "por_revisar" || it.estado === "observado");
   const puedeAvance = puede(rol, "avance.registrar");
   const puedeDespachar = puede(rol, "despacho.registrar");
+  // Solo se despacha lo que Planta ya terminó (sin áreas de producción, solo cuenta lo que falta por despachar).
+  const resumenDesp = despachos.datos?.resumen;
+  const disponiblesParaDespachar = resumenDesp ? Math.max(0, Math.min(resumenDesp.pendientes, resumenDesp.listas === null ? resumenDesp.pendientes : resumenDesp.listas - resumenDesp.despachadas)) : 0;
   const ultimaRevision = historial.datos?.revisiones.at(-1);
   const versionesValidadas = (modelos.datos ?? []).flatMap((m) => {
     const v = [...m.versiones].filter((x) => x.estado === "validada").sort((a, b) => b.numero - a.numero)[0];
@@ -181,6 +184,7 @@ export function Item() {
       avance.recargar();
     } catch (err) {
       setErrorAvance(mensajeDe(err));
+      throw err; // para que el control de unidades también vuelva a lo guardado
     }
   }
 
@@ -373,9 +377,12 @@ export function Item() {
                   ))}
                 </ul>
               )}
-              {puedeDespachar && despachos.datos.resumen.pendientes > 0 && (
+              {puedeDespachar && despachos.datos.resumen.pendientes > 0 && disponiblesParaDespachar === 0 && (
+                <p className="text-sm text-gray-700">Planta todavía no terminó más unidades: no hay nada nuevo que despachar.</p>
+              )}
+              {puedeDespachar && disponiblesParaDespachar > 0 && (
                 <form onSubmit={registrarDespacho} className="grid gap-3 sm:grid-cols-3">
-                  <Campo etiqueta="Unidades a despachar" id="despacho-cantidad" name="cantidad" type="number" min={1} max={despachos.datos.resumen.pendientes} step={1} required />
+                  <Campo etiqueta="Unidades a despachar" id="despacho-cantidad" name="cantidad" type="number" min={1} max={disponiblesParaDespachar} step={1} required />
                   <Campo etiqueta="Guía de remisión (opcional)" id="despacho-documento" name="documento" />
                   <Campo etiqueta="Nota (opcional)" id="despacho-nota" name="nota" />
                   <div className="sm:col-span-3"><Boton type="submit">Registrar despacho</Boton></div>

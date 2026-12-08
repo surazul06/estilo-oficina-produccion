@@ -277,7 +277,7 @@ test("una estación que el área no tiene, unidades de más o un ítem sin aprob
   const { app, mesa, nuevoItem } = await entorno();
   const item = await nuevoItem(mesa, 10);
   expect((await porEstacion(app, item, "melamina", "pintura", "planta", 1)).status).toBe(400); // pintura es de metal
-  expect((await porEstacion(app, item, "metal", "pintura", "planta", 1)).status).toBe(200);
+  expect((await porEstacion(app, item, "metal", "corte", "planta", 1)).status).toBe(200);
   expect((await porEstacion(app, item, "melamina", "corte", "planta", 11)).status).toBe(400);
   expect((await porEstacion(app, item, "melamina", "corte", "planta", -1)).status).toBe(400);
   expect((await porEstacion(app, item, "melamina", "corte", "planta", "casi")).status).toBe(400);
@@ -309,4 +309,26 @@ test("el aviso del ítem dice cuando el modelo es de otro tipo de mueble", async
   const [item] = (await avanceDe(app, proyectoId)).items;
   expect(item!.aviso).toMatch(/anaquel/);
   expect(item!.aviso).toMatch(/mesas/);
+});
+
+test("lo terminado no puede quedar por debajo de lo que ya se despachó (409), ni por estación ni por área", async () => {
+  const { app, tabla, nuevoItem } = await entorno();
+  const item = await nuevoItem(tabla, 4);
+  await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { terminadas: 4 }, "PUT");
+  expect((await llamar(app, `/api/items/${item}/despachos`, "almacen", { cantidad: 3 })).status).toBe(201);
+  expect((await porEstacion(app, item, "melamina", "armado", "planta", 2)).status).toBe(409);
+  expect((await llamar(app, `/api/items/${item}/avance/melamina`, "planta", { terminadas: 2 }, "PUT")).status).toBe(409);
+  const mel = (await leer<Avance>(app, `/api/proyectos/${(await leer<{ proyectoId: string }>(app, `/api/items/${item}`)).proyectoId}/avance`)).items[0]!.areas[0]!;
+  expect(mel.estaciones.every((e) => e.terminadas === 4)).toBe(true); // no se tocó nada
+  expect((await porEstacion(app, item, "melamina", "armado", "planta", 3)).status).toBe(200);
+});
+
+test("una estación no puede tener más unidades que la anterior ni menos que la siguiente", async () => {
+  const { app, mesa, nuevoItem } = await entorno();
+  const item = await nuevoItem(mesa, 10);
+  expect((await porEstacion(app, item, "melamina", "corte", "planta", 5)).status).toBe(200);
+  expect((await porEstacion(app, item, "melamina", "canteado", "planta", 6)).status).toBe(409); // más que el corte
+  expect((await porEstacion(app, item, "melamina", "canteado", "planta", 5)).status).toBe(200);
+  expect((await porEstacion(app, item, "melamina", "corte", "planta", 4)).status).toBe(409); // menos que el canteado
+  expect((await porEstacion(app, item, "melamina", "corte", "planta", 8)).status).toBe(200); // más corte sí
 });

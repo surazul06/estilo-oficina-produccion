@@ -4,7 +4,8 @@ import { z } from "zod";
 import { despacho, itemProyecto } from "../../db/schema";
 import { resumenDespacho, validarDespacho } from "../../domain/despacho";
 import { ErrorDominio } from "../../domain/errores";
-import { visibleParaPlanta } from "../avance";
+import { ESTACIONES } from "../../domain/estaciones";
+import { areasDelItem, unidadesListas, visibleParaPlanta } from "../avance";
 import { guardia, requiereSesion } from "../auth-middleware";
 import type { Deps, VariablesApp } from "../tipos";
 import { leerCuerpo } from "../validar";
@@ -32,7 +33,7 @@ export function rutasDespachos({ db, config }: Deps) {
     const filas = await db.select().from(despacho).where(eq(despacho.itemId, it.id)).orderBy(asc(despacho.fecha), sql`rowid`);
     return c.json({
       despachos: filas.map((d) => ({ id: d.id, cantidad: d.cantidad, documento: d.documento, nota: d.nota, fecha: d.fecha, anulado: d.anuladoEn !== null })),
-      resumen: resumenDespacho(it.cantidad, filas.filter((d) => d.anuladoEn === null)),
+      resumen: { ...resumenDespacho(it.cantidad, filas.filter((d) => d.anuladoEn === null)), listas: await unidadesListas(db, it) },
     });
   });
 
@@ -41,13 +42,18 @@ export function rutasDespachos({ db, config }: Deps) {
     const it = await cargarItem(c.req.param("id"));
     if (!visibleParaPlanta(it.estado, config)) throw new ErrorDominio(`Solo se despachan ítems ${config.liberacionActiva ? "liberados" : "aprobados"}`, "conflicto");
     const previas = await db.select({ cantidad: despacho.cantidad }).from(despacho).where(vigentes(it.id));
-    validarDespacho(it.cantidad, resumenDespacho(it.cantidad, previas).despachadas, datos.cantidad);
+    const areas = await areasDelItem(db, it);
+    validarDespacho(it.cantidad, resumenDespacho(it.cantidad, previas).despachadas, datos.cantidad, await unidadesListas(db, it));
 
-    // La suma se vuelve a comprobar dentro del propio INSERT: dos salidas a la vez no pueden pasarse de la cantidad.
+    // Las sumas se vuelven a comprobar dentro del propio INSERT: dos salidas a la vez, o un avance corregido a la vez, no pueden
+    // dejar más unidades despachadas que la cantidad del ítem o que lo terminado en cada área.
     const id = crypto.randomUUID();
+    const total = sql`(select coalesce(sum(cantidad), 0) from despacho where item_id = ${it.id} and anulado_en is null) + ${datos.cantidad}`;
+    const terminadas = areas.map((a) => sql`(select coalesce(terminadas, 0) from avance_estacion where item_id = ${it.id} and area = ${a} and estacion = ${ESTACIONES[a].at(-1)!}) >= ${total}`);
+    const condiciones = sql.join([sql`${total} <= ${it.cantidad}`, ...terminadas], sql` and `);
     const creado = await db.insert(despacho).select(sql`select ${id}, ${it.id}, ${datos.cantidad}, ${datos.documento ?? null}, ${datos.nota ?? null}, ${(datos.fecha ?? new Date()).getTime()}, ${c.get("usuario")!.id}, null, null, ${Date.now()}
-      where (select coalesce(sum(cantidad), 0) from despacho where item_id = ${it.id} and anulado_en is null) + ${datos.cantidad} <= ${it.cantidad}`).returning({ id: despacho.id });
-    if (creado.length === 0) throw new ErrorDominio("Otra salida se registró al mismo tiempo. Recarga y revisa cuántas unidades quedan.", "conflicto");
+      where ${condiciones}`).returning({ id: despacho.id });
+    if (creado.length === 0) throw new ErrorDominio("El avance o los despachos cambiaron mientras registrabas. Recarga y revisa cuántas unidades quedan.", "conflicto");
     const todas = await db.select({ cantidad: despacho.cantidad }).from(despacho).where(vigentes(it.id));
     return c.json({ id, resumen: resumenDespacho(it.cantidad, todas) }, 201);
   });
