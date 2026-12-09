@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { puede } from "../domain/permisos";
 import type { Rol } from "../domain/tipos";
-import { Boton } from "./ui";
+import { Boton, Mensaje } from "./ui";
 import { useSesion } from "./sesion";
 import { useCarga } from "./useApi";
 
@@ -26,6 +26,7 @@ export function Layout() {
   const { usuario, conSesion, salir } = useSesion();
   const navegar = useNavigate();
   const lugar = useLocation();
+  const [errorSalida, setErrorSalida] = useState<string | null>(null);
   // El número del menú se vuelve a pedir al cambiar de pantalla, para que no quede viejo después de resolver algo.
   const pendientes = useCarga<unknown[]>(usuario ? "/api/pendientes" : null);
   useEffect(() => { pendientes.recargar(); }, [lugar.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -58,11 +59,12 @@ export function Layout() {
           <div className="ml-auto flex items-center gap-3 py-2">
             <span className="rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-800">{ETIQUETA_ROL[usuario.rol]}</span>
             {conSesion
-              ? <Boton variante="suave" onClick={() => void salir()}>Salir</Boton>
+              ? <Boton variante="suave" onClick={() => { setErrorSalida(null); salir().catch((e: unknown) => setErrorSalida(e instanceof Error ? e.message : "No se pudo cerrar la sesión")); }}>Salir</Boton>
               : <Boton onClick={() => { sessionStorage.setItem("destino", window.location.pathname + window.location.search); navegar("/entrar"); }}>Entrar para editar</Boton>}
           </div>
         </div>
       </header>
+      {errorSalida && <div className="mx-auto max-w-7xl px-4 pt-4"><Mensaje>{errorSalida}</Mensaje></div>}
       <main className="mx-auto max-w-7xl px-4 py-6 print:max-w-none print:p-0"><Outlet /></main>
     </div>
   );

@@ -195,3 +195,11 @@ test("la lista de compras dice cuánto comprar en unidades enteras y qué confir
   expect(screen.getByRole("link", { name: "Descargar lista de compras (CSV)" })).toBeTruthy();
   expect((screen.getByRole("link", { name: "Enviar lista de compras por WhatsApp" }) as HTMLAnchorElement).href).toContain("wa.me");
 });
+
+test("una pieza aprobada sin consumo ni optimizado se avisa arriba: el requerimiento está incompleto", async () => {
+  const { deps, abrir } = await pantalla("planta");
+  await deps.db.update(pieza).set({ consumoPorUnidad: null }).where(eq(pieza.nombre, "Parante"));
+  abrir();
+  await screen.findByText(/Requerimiento incompleto: 1 pieza\(s\)/);
+  expect(screen.getByText(/Parante \(Tubo 1 pulgada\)/)).toBeTruthy();
+});

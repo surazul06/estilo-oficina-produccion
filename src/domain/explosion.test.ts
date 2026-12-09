@@ -278,3 +278,23 @@ test("stock comprometido: sin stock registrado sigue siendo 'sin dato' (null), n
   expect(l.faltante).toBeNull();
   expect(l.disponible).toBeNull();
 });
+
+test("una pieza de metal sin consumo cargado se avisa: el requerimiento no la calcula en silencio", () => {
+  const sinConsumo = comp({ materialId: "tubo", origen: "metal", consumoPorUnidad: null, claveColor: null, descripcion: "Tubo del marco" });
+  const { lineas, sinConsumo: avisos } = explotarMateriales({ ...base, items: [item({ componentes: [comp(), sinConsumo] })] });
+  expect(lineas.map((l) => l.materialId)).toEqual(["mel"]);
+  expect(avisos).toEqual([{ itemId: "i1", materialId: "tubo", descripcion: "Tubo del marco" }]);
+});
+
+test("si Planta ya registró el optimizado de ese material, la pieza sin consumo no se avisa", () => {
+  const sinConsumo = comp({ materialId: "tubo", origen: "metal", consumoPorUnidad: null, claveColor: null, descripcion: "Tubo del marco" });
+  const { sinConsumo: avisos } = explotarMateriales({
+    ...base, items: [item({ componentes: [sinConsumo] })], optimizados: [{ materialId: "tubo", color: null, cantidad: 12 }],
+  });
+  expect(avisos).toEqual([]);
+});
+
+test("un ítem sin aprobar no genera avisos de consumo", () => {
+  const sinConsumo = comp({ materialId: "tubo", origen: "metal", consumoPorUnidad: null, claveColor: null });
+  expect(explotarMateriales({ ...base, items: [item({ estado: "por_revisar", componentes: [sinConsumo] })] }).sinConsumo).toEqual([]);
+});

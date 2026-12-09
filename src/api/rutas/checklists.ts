@@ -71,14 +71,14 @@ export async function prepararRevision(db: Db, a: DatosRevision) {
     .from(itemProyecto).innerJoin(proyecto, eq(proyecto.id, itemProyecto.proyectoId)).where(eq(itemProyecto.id, a.itemId));
   if (!fila) throw new ErrorDominio("Ítem no encontrado", "no_encontrado");
 
-  const { puntos } = await vigente(db, fila.norma);
+  const { puntos, version } = await vigente(db, fila.norma);
   const validas = new Set(puntos.map((p) => p.clave));
   const desconocidas = a.puntosMarcados.filter((k) => !validas.has(k));
   if (desconocidas.length > 0) throw new ErrorDominio(`Puntos que no están en el checklist de la norma del proyecto: ${desconocidas.join(", ")}`);
 
   const valores = {
     itemId: a.itemId, numeroRevision: fila.revision, usuarioId: a.usuarioId,
-    resultado: a.resultado, observaciones: a.observaciones, puntosMarcados: a.puntosMarcados,
+    resultado: a.resultado, observaciones: a.observaciones, puntosMarcados: a.puntosMarcados, checklistVersion: version,
   };
   return { valores, sentencia: db.insert(revision).values(valores) };
 }

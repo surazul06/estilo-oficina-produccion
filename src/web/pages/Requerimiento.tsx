@@ -16,7 +16,7 @@ interface Linea {
   origenDato: "estimado" | "optimizado"; optimizadoDesactualizado: boolean; stock: number | null; comprometidoOtros: number; disponible: number | null; faltante: number | null;
   stockDesactualizado: boolean; aviso: "ninguno" | "por_debajo_del_minimo" | "muy_ajustado" | null;
 }
-interface Requerimiento { lineas: Linea[]; pedidosTerceros: { itemId: string; descripcion: string; cantidad: number }[] }
+interface Requerimiento { lineas: Linea[]; pedidosTerceros: { itemId: string; descripcion: string; cantidad: number }[]; sinConsumo: { itemId: string; materialNombre: string; descripcion: string }[] }
 interface Resumen { materialesConFaltante: number; materialesSinDatoDeStock: number; optimizadosPorRevisar: number; whatsapp: string }
 interface ListaCompras {
   comprar: { materialNombre: string; color: string | null; unidad: string; faltante: number; comprar: number }[];
@@ -88,6 +88,13 @@ export function Requerimiento() {
     <div className="flex flex-col gap-4">
       <Ubicacion><Link to={`/proyectos/${id}`}>← {proyecto.datos?.nombre ?? "Proyecto"}</Link></Ubicacion>
       <h1 className="text-2xl font-bold">Requerimiento de materiales</h1>
+
+      {(req.datos?.sinConsumo.length ?? 0) > 0 && (
+        <Mensaje tono="aviso">
+          {`Requerimiento incompleto: ${req.datos!.sinConsumo.length} pieza(s) aprobada(s) no tienen consumo cargado ni optimizado, y no se están contando: `}
+          {req.datos!.sinConsumo.map((p) => `${p.descripcion} (${p.materialNombre})`).join("; ")}
+        </Mensaje>
+      )}
 
       {resumen.datos && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

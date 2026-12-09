@@ -5,6 +5,7 @@ import { material, stock } from "../../db/schema";
 import { MaterialCambioSchema, MaterialNuevoSchema, parsearCsvMateriales } from "../../domain/csv-materiales";
 import { ErrorDominio } from "../../domain/errores";
 import { normalizarTexto } from "../../domain/texto";
+import { esUnidadEntera } from "../../domain/unidades";
 import { guardia, requiereSesion } from "../auth-middleware";
 import { urlsDeArchivos, verificarImagen } from "../imagenes";
 import type { Deps, VariablesApp } from "../tipos";
@@ -62,6 +63,9 @@ export function rutasMateriales({ db, almacen }: Deps) {
     const { color, cantidad } = await leerCuerpo(c, StockSchema);
     const [existe] = await db.select().from(material).where(eq(material.id, materialId));
     if (!existe) throw new ErrorDominio("Material no encontrado", "no_encontrado");
+    if (esUnidadEntera(existe.unidadCompra) && !Number.isInteger(cantidad)) {
+      throw new ErrorDominio(`${existe.nombre} se cuenta en ${existe.unidadCompra}s completas: la cantidad debe ser un número entero`);
+    }
     // "Negro" y "negro" son el mismo color: se actualiza la fila existente en vez de crear otra.
     const delMaterial = await db.select().from(stock).where(eq(stock.materialId, materialId));
     const previo = delMaterial.find((s) => normalizarTexto(s.color ?? "") === normalizarTexto(color ?? ""));

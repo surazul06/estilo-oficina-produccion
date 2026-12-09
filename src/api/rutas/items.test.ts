@@ -302,3 +302,15 @@ test("un ítem con avance de Planta o despachos no se reabre: el avance de la re
   await post(app, `/api/items/${otro}/avance/melamina`, "planta", { terminadas: 0 }, "PUT");
   expect((await transicion(app, otro, "ventas", { hacia: "por_revisar", motivo: "x" })).status).toBe(200);
 });
+
+test("cada revisión guarda con qué versión del checklist se hizo; una versión nueva no cambia las anteriores", async () => {
+  const { app, proyectoId, mel } = await entorno();
+  await post(app, "/api/checklists/expediente", "diseno", { puntos: [{ clave: "altura", texto: "Altura" }] }, "PUT");
+  const id = await itemCon(app, proyectoId, await versionDeModelo(app, mel, true));
+  await transicion(app, id, "diseno", { hacia: "aprobado_tecnico", puntosMarcados: ["altura"] });
+  await post(app, "/api/checklists/expediente", "diseno", { puntos: [{ clave: "altura", texto: "Altura" }, { clave: "ancho", texto: "Ancho" }] }, "PUT");
+  await transicion(app, id, "ventas", { hacia: "por_revisar", motivo: "plano corregido" });
+  await transicion(app, id, "diseno", { hacia: "aprobado_tecnico", puntosMarcados: ["altura", "ancho"] });
+  const h = (await (await app.request(`/api/items/${id}/historial`, { headers: { "x-rol": "diseno" } })).json()) as { revisiones: { resultado: string; checklistVersion: number | null }[] };
+  expect(h.revisiones.map((r) => [r.resultado, r.checklistVersion])).toEqual([["conforme", 1], ["conforme", 2]]);
+});

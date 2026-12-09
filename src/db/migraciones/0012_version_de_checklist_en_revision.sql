@@ -1,0 +1,1 @@
+ALTER TABLE `revision` ADD `checklist_version` integer;

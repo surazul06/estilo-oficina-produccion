@@ -85,3 +85,17 @@ test("registrar el stock con otra mayúscula actualiza la misma fila", async () 
   const [m] = (await (await app.request("/api/materiales", { headers: { "x-rol": "almacen" } })).json()) as { stock: { color: string; cantidad: number }[] }[];
   expect(m!.stock).toMatchObject([{ color: "Negro", cantidad: 8 }]);
 });
+
+test("el stock de un material que se compra por plancha, barra o unidad solo admite enteros", async () => {
+  const { app, id } = await conMaterial(); // unidadCompra: plancha
+  const res = await app.request(`/api/materiales/${id}/stock`, json("almacen", { color: "Negro", cantidad: 2.5 }, "PUT"));
+  expect(res.status).toBe(400);
+  expect(((await res.json()) as { error: string }).error).toContain("entero");
+  expect((await app.request(`/api/materiales/${id}/stock`, json("almacen", { color: "Negro", cantidad: 3 }, "PUT"))).status).toBe(200);
+});
+
+test("el stock de un material que se compra por kilo o metro admite decimales", async () => {
+  const app = crearApp(await depsDePrueba());
+  const m = (await (await app.request("/api/materiales", json("almacen", { ...MELAMINA, nombre: "Soldadura", tipo: "otro", unidadCompra: "kg", unidadConsumo: "kg", factorConversion: 1 }))).json()) as { id: string };
+  expect((await app.request(`/api/materiales/${m.id}/stock`, json("almacen", { color: null, cantidad: 2.5 }, "PUT"))).status).toBe(200);
+});

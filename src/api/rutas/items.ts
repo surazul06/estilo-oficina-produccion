@@ -226,7 +226,7 @@ export function rutasItems({ db, config }: Deps) {
         .returning({ id: itemProyecto.id }),
       db.insert(cambioEstadoItem).select(sql`select ${crypto.randomUUID()}, ${it.id}, ${it.estado}, ${hacia}, ${usuario.id}, ${motivo?.trim() || null}, ${Date.now()} where changes() > 0`),
       ...(insertRevision
-        ? [db.insert(revision).select(sql`select ${crypto.randomUUID()}, ${insertRevision.valores.itemId}, ${insertRevision.valores.numeroRevision}, ${insertRevision.valores.usuarioId}, ${insertRevision.valores.resultado}, ${insertRevision.valores.observaciones}, ${JSON.stringify(insertRevision.valores.puntosMarcados)}, ${Date.now()} where changes() > 0`)]
+        ? [db.insert(revision).select(sql`select ${crypto.randomUUID()}, ${insertRevision.valores.itemId}, ${insertRevision.valores.numeroRevision}, ${insertRevision.valores.usuarioId}, ${insertRevision.valores.resultado}, ${insertRevision.valores.observaciones}, ${JSON.stringify(insertRevision.valores.puntosMarcados)}, ${insertRevision.valores.checklistVersion}, ${Date.now()} where changes() > 0`)]
         : []),
     ] as unknown as Parameters<typeof db.batch>[0];
     const [aplicado] = (await db.batch(sentencias))[0] as unknown as { id: string }[];

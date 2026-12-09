@@ -51,7 +51,9 @@ export interface LineaRequerimiento {
 }
 export interface PedidoTercero { itemId: string; descripcion: string; cantidad: number }
 export interface LineaArea { itemId: string; materialId: string | null; descripcion: string; cantidadTotal: number }
-export interface ResultadoExplosion { lineas: LineaRequerimiento[]; pedidosTerceros: PedidoTercero[] }
+/** Pieza aprobada de un material sin consumo cargado y sin optimizado vigente: el requerimiento no la cuenta. */
+export interface PiezaSinConsumo { itemId: string; materialId: string; descripcion: string }
+export interface ResultadoExplosion { lineas: LineaRequerimiento[]; pedidosTerceros: PedidoTercero[]; sinConsumo: PiezaSinConsumo[] }
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 // Los colores se escriben a mano en tres lugares (ítem, optimizado, stock): "Negro", "negro" y "NEGRO" son el mismo.
@@ -88,6 +90,7 @@ export function explotarMateriales(a: {
 
   const estimados = new Map<string, { materialId: string; color: string | null; valor: number; conEstimacion: boolean }>();
   const pedidosTerceros: PedidoTercero[] = [];
+  const sinConsumoTodas: (PiezaSinConsumo & { color: string | null })[] = [];
 
   for (const item of a.items.filter(entra)) {
     for (const c of item.componentes) {
@@ -95,7 +98,11 @@ export function explotarMateriales(a: {
         pedidosTerceros.push({ itemId: item.itemId, descripcion: c.descripcion, cantidad: item.cantidad * (c.consumoPorUnidad ?? c.cantidadPorUnidad) });
         continue;
       }
-      if (c.materialId === null || c.consumoPorUnidad === null) continue; // sin estimación: solo cuenta el optimizado
+      if (c.materialId === null) continue;
+      if (c.consumoPorUnidad === null) { // sin estimación: solo cuenta el optimizado; si tampoco hay, se avisa abajo
+        sinConsumoTodas.push({ itemId: item.itemId, materialId: c.materialId, descripcion: c.descripcion, color: colorDe(item, c) });
+        continue;
+      }
       const material = materiales.get(c.materialId);
       if (!material) throw new ErrorDominio(`Material desconocido: ${c.materialId}`);
       const color = colorDe(item, c);
@@ -145,7 +152,11 @@ export function explotarMateriales(a: {
     };
   });
 
-  return { lineas, pedidosTerceros };
+  const sinConsumo = sinConsumoTodas
+    .filter((p) => { const o = optimizadoPorClave.get(clave(p.materialId, p.color)); return !o || o.desactualizado === true; })
+    .map(({ itemId, materialId, descripcion }) => ({ itemId, materialId, descripcion }));
+
+  return { lineas, pedidosTerceros, sinConsumo };
 }
 
 export function piezasPorArea(items: ItemCalculo[], area: "melamina" | "metal"): LineaArea[] {

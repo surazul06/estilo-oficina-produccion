@@ -124,3 +124,17 @@ test("la contraseña se puede mostrar para ver lo que se escribe", async () => {
   fireEvent.click(screen.getByLabelText("Mostrar contraseña"));
   expect(campo.type).toBe("password");
 });
+
+test("si el servidor no cierra la sesión, se avisa y no se finge que se salió", async () => {
+  conLogin(true);
+  const normal = globalThis.fetch;
+  globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) =>
+    String(url) === "/api/auth/sign-out" ? respuesta({ error: "boom" }, 500) : normal(url, init)) as typeof fetch;
+  montar("/proyectos");
+  fireEvent.change(await screen.findByLabelText("Correo"), { target: { value: "bruno@x.pe" } });
+  fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: "clave-larga-123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Salir" }));
+  await screen.findByText(/No se pudo cerrar la sesión/);
+  expect(screen.getByRole("button", { name: "Salir" })).toBeTruthy();
+});

@@ -47,7 +47,7 @@ export function Checklists() {
             <form key={`${norma}-${datos.version}`} onSubmit={guardar} className="flex flex-col gap-3">
               <label htmlFor="puntos" className="text-sm font-medium text-gray-700">Puntos de la lista (uno por línea)</label>
               <textarea id="puntos" name="puntos" rows={10} defaultValue={texto} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-base" />
-              <p className="text-xs text-gray-600">Guardar crea una versión nueva. Las revisiones ya hechas conservan la versión con la que se hicieron.</p>
+              <p className="text-xs text-gray-600">Guardar crea una versión nueva. Las revisiones ya hechas guardan la versión con la que se hicieron (las anteriores a este dato no la tienen anotada).</p>
               {errorForm && <Mensaje>{errorForm}</Mensaje>}
               {aviso && <Mensaje tono="aviso">{aviso}</Mensaje>}
               <div><Boton type="submit">Guardar nueva versión</Boton></div>

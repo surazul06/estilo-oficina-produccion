@@ -174,6 +174,8 @@ export const revision = sqliteTable("revision", {
   resultado: text("resultado", { enum: ["conforme", "observado"] }).notNull(),
   observaciones: text("observaciones").notNull().default(""),
   puntosMarcados: text("puntos_marcados", { mode: "json" }).notNull().$type<string[]>().default(sql`'[]'`),
+  /** Versión del checklist de la norma con la que se hizo la revisión; null en las revisiones anteriores a este dato. */
+  checklistVersion: integer("checklist_version"),
   creadoEn: creadoEn(),
 });
 

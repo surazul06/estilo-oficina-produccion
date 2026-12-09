@@ -113,3 +113,16 @@ Codex: la ruta de fichas exige el permiso `item.cargar` y valida que el registro
 | P2 | La sugerencia ignora la categoría real del modelo (`ImportarOP.tsx`) | Cierto: la pantalla no pasaba la categoría al emparejamiento | **Corregido:** se pasa la categoría; probado con un modelo de categoría «silla» que ya no se sugiere para un escritorio |
 
 Aparte: tres pruebas de «días restantes» y «entrega vencida» fallaban entre las 00:00 y las 05:00 UTC porque dependían de la hora del día (se vio a las 01:32 UTC); ahora usan solo la fecha de Lima. Las pruebas que armaban un ítem desajustado por la API pasaron a simular datos antiguos directamente en la base. Codex señala que no probó que los bytes de la ficha se hayan subido ni que la imagen corresponda al ítem: sigue sin verificarse.
+
+## Rango 1: `c86a11f..ab5fb01` (revisado 2026-12-09)
+
+| Gravedad | Hallazgo | Verificado | Resultado |
+|---|---|---|---|
+| P1 | Cerrar sesión ocultaba un fallo del servidor (`sesion.tsx`) | Cierto: el error se tragaba y la pantalla volvía a leer la sesión como si todo hubiera salido bien | **Corregido:** si el servidor no cierra la sesión, se muestra «No se pudo cerrar la sesión…» y la sesión sigue visible. Probado con un 500 en `sign-out` |
+| P1 | Las revisiones no guardaban con qué versión del checklist se hicieron (`checklists.ts`) | Cierto: la pantalla de Checklists decía que las revisiones viejas conservaban su versión, pero no había dónde guardarla | **Corregido:** nueva columna `checklist_version` en `revision` (migración 0012); cada revisión nueva guarda la versión vigente. Las revisiones anteriores quedan en «sin dato» y el texto de la pantalla lo dice |
+| P1 | Una pieza sin consumo cargado desaparecía del requerimiento (`explosion.ts`) | Cierto: `continue` silencioso. Los materiales con optimizado de Planta no eran el problema; sí los que no tenían ni consumo ni optimizado | **Corregido:** el cálculo devuelve `sinConsumo` (piezas aprobadas sin consumo y sin optimizado vigente) y la pantalla de Requerimiento muestra «Requerimiento incompleto…» con la lista. No se inventa una cifra |
+| P2 | Una respuesta 2xx que no es JSON se aceptaba como dato (`api.ts`) | Cierto: `res.json().catch(() => null)` devolvía `null` | **Corregido:** un éxito con cuerpo que no es JSON (p. ej. una página HTML de un proxy) es «Respuesta inesperada del servidor»; un 204 sigue siendo válido |
+| P2 | El texto interno del servidor se mostraba también en errores 5xx (`api.ts`) | Cierto | **Corregido:** el texto propio del servidor solo se muestra en 4xx (errores de negocio); en 5xx sale el mensaje genérico |
+| P2 | El stock aceptaba decimales en unidades que no se parten (`materiales.ts`) | Cierto: `z.number().min(0)` | **Corregido:** si el material se compra por plancha, barra, unidad, pieza, juego, par, caja, paquete, rollo, tubo o bolsa, la cantidad debe ser entera (400 con mensaje; el campo de la pantalla avanza de 1 en 1). Kilo, metro, litro, etc. admiten decimales. La lista de unidades enteras es una decisión mía: si usan otra unidad discreta, se agrega en `src/domain/unidades.ts` |
+
+Aparte: `ErrorApi` con 4xx sigue mostrando el mensaje del servidor; si algún error de negocio devolviera 5xx, saldría el genérico. Las pruebas de red de `api()` usan respuestas simuladas, no un servidor real.

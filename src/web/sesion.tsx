@@ -38,7 +38,12 @@ export function SesionProvider({ children }: { children: ReactNode }) {
   }, [leerSesion]);
 
   const salir = useCallback(async () => {
-    await api("/api/auth/sign-out", { method: "POST", body: "{}" }).catch(() => undefined);
+    try {
+      await api("/api/auth/sign-out", { method: "POST", body: "{}" });
+    } catch {
+      // Si el servidor no cerró la sesión, no se finge que se salió: la sesión sigue abierta en esta computadora.
+      throw new Error("No se pudo cerrar la sesión. Revisa tu conexión e inténtalo de nuevo");
+    }
     await leerSesion(); // con el acceso abierto, quien sale vuelve a ser visor; si no, queda sin sesión
   }, [leerSesion]);
 

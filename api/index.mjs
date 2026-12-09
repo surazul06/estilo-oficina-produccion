@@ -1,4 +1,4 @@
-// huella: d62854be6943416d
+// huella: a917473f4c6faa41
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -62729,6 +62729,7 @@ var revision = sqliteTable("revision", {
   resultado: text("resultado", { enum: ["conforme", "observado"] }).notNull(),
   observaciones: text("observaciones").notNull().default(""),
   puntosMarcados: text("puntos_marcados", { mode: "json" }).notNull().$type().default(sql`'[]'`),
+  checklistVersion: integer("checklist_version"),
   creadoEn: creadoEn()
 });
 var optimizado = sqliteTable("optimizado", {
@@ -62932,14 +62933,19 @@ function explotarMateriales(a) {
   const vigenciaMs = (a.diasStockVigente ?? 30) * DIA_MS2;
   const estimados = new Map;
   const pedidosTerceros = [];
+  const sinConsumoTodas = [];
   for (const item of a.items.filter(entra)) {
     for (const c of item.componentes) {
       if (c.origen === "tercero") {
         pedidosTerceros.push({ itemId: item.itemId, descripcion: c.descripcion, cantidad: item.cantidad * (c.consumoPorUnidad ?? c.cantidadPorUnidad) });
         continue;
       }
-      if (c.materialId === null || c.consumoPorUnidad === null)
+      if (c.materialId === null)
         continue;
+      if (c.consumoPorUnidad === null) {
+        sinConsumoTodas.push({ itemId: item.itemId, materialId: c.materialId, descripcion: c.descripcion, color: colorDe(item, c) });
+        continue;
+      }
       const material = materiales.get(c.materialId);
       if (!material)
         throw new ErrorDominio(`Material desconocido: ${c.materialId}`);
@@ -62987,7 +62993,11 @@ function explotarMateriales(a) {
       stockDesactualizado: st ? a.ahora.getTime() - st.actualizadoEn.getTime() > vigenciaMs : true
     };
   });
-  return { lineas, pedidosTerceros };
+  const sinConsumo = sinConsumoTodas.filter((p) => {
+    const o = optimizadoPorClave.get(clave(p.materialId, p.color));
+    return !o || o.desactualizado === true;
+  }).map(({ itemId, materialId, descripcion }) => ({ itemId, materialId, descripcion }));
+  return { lineas, pedidosTerceros, sinConsumo };
 }
 function piezasPorArea(items, area) {
   validarItems(items);
@@ -63259,6 +63269,7 @@ function calcularRequerimiento(c, config, comprometido = []) {
   });
   return {
     ...r,
+    sinConsumo: r.sinConsumo.map((p) => ({ ...p, materialNombre: c.nombreDe(p.materialId) })),
     lineas: r.lineas.map((l) => ({
       ...l,
       materialNombre: c.nombreDe(l.materialId),
@@ -65488,7 +65499,7 @@ async function prepararRevision(db, a) {
   const [fila] = await db.select({ revision: itemProyecto.revision, norma: proyecto.normaAplicable }).from(itemProyecto).innerJoin(proyecto, eq(proyecto.id, itemProyecto.proyectoId)).where(eq(itemProyecto.id, a.itemId));
   if (!fila)
     throw new ErrorDominio("Ítem no encontrado", "no_encontrado");
-  const { puntos } = await vigente(db, fila.norma);
+  const { puntos, version } = await vigente(db, fila.norma);
   const validas = new Set(puntos.map((p) => p.clave));
   const desconocidas = a.puntosMarcados.filter((k) => !validas.has(k));
   if (desconocidas.length > 0)
@@ -65499,7 +65510,8 @@ async function prepararRevision(db, a) {
     usuarioId: a.usuarioId,
     resultado: a.resultado,
     observaciones: a.observaciones,
-    puntosMarcados: a.puntosMarcados
+    puntosMarcados: a.puntosMarcados,
+    checklistVersion: version
   };
   return { valores, sentencia: db.insert(revision).values(valores) };
 }
@@ -65868,7 +65880,7 @@ function rutasItems({ db, config }) {
     const sentencias = [
       db.update(itemProyecto).set({ estado: nuevo.estado, revision: nuevo.revision, versionCongeladaId: congelada }).where(and(eq(itemProyecto.id, it.id), eq(itemProyecto.estado, it.estado), eq(itemProyecto.revision, it.revision))).returning({ id: itemProyecto.id }),
       db.insert(cambioEstadoItem).select(sql`select ${crypto.randomUUID()}, ${it.id}, ${it.estado}, ${hacia}, ${usuario.id}, ${motivo?.trim() || null}, ${Date.now()} where changes() > 0`),
-      ...insertRevision ? [db.insert(revision).select(sql`select ${crypto.randomUUID()}, ${insertRevision.valores.itemId}, ${insertRevision.valores.numeroRevision}, ${insertRevision.valores.usuarioId}, ${insertRevision.valores.resultado}, ${insertRevision.valores.observaciones}, ${JSON.stringify(insertRevision.valores.puntosMarcados)}, ${Date.now()} where changes() > 0`)] : []
+      ...insertRevision ? [db.insert(revision).select(sql`select ${crypto.randomUUID()}, ${insertRevision.valores.itemId}, ${insertRevision.valores.numeroRevision}, ${insertRevision.valores.usuarioId}, ${insertRevision.valores.resultado}, ${insertRevision.valores.observaciones}, ${JSON.stringify(insertRevision.valores.puntosMarcados)}, ${insertRevision.valores.checklistVersion}, ${Date.now()} where changes() > 0`)] : []
     ];
     const [aplicado] = (await db.batch(sentencias))[0];
     if (!aplicado)
@@ -65888,6 +65900,12 @@ function rutasItems({ db, config }) {
 
 // src/api/rutas/materiales.ts
 init_zod();
+
+// src/domain/unidades.ts
+var UNIDADES_ENTERAS = new Set(["plancha", "barra", "unidad", "pieza", "juego", "par", "caja", "paquete", "rollo", "tubo", "bolsa"]);
+var esUnidadEntera = (unidadCompra) => UNIDADES_ENTERAS.has(unidadCompra.trim().toLowerCase());
+
+// src/api/rutas/materiales.ts
 var StockSchema = object({
   color: string2().trim().nullable().transform((c) => c === "" ? null : c),
   cantidad: number2().min(0)
@@ -65935,6 +65953,9 @@ function rutasMateriales({ db, almacen }) {
     const [existe] = await db.select().from(material).where(eq(material.id, materialId));
     if (!existe)
       throw new ErrorDominio("Material no encontrado", "no_encontrado");
+    if (esUnidadEntera(existe.unidadCompra) && !Number.isInteger(cantidad)) {
+      throw new ErrorDominio(`${existe.nombre} se cuenta en ${existe.unidadCompra}s completas: la cantidad debe ser un número entero`);
+    }
     const delMaterial = await db.select().from(stock).where(eq(stock.materialId, materialId));
     const previo = delMaterial.find((s) => normalizarTexto(s.color ?? "") === normalizarTexto(color ?? ""));
     const ahora = new Date;

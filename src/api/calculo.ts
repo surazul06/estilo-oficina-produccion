@@ -114,6 +114,7 @@ export function calcularRequerimiento(c: Calculo, config: Config, comprometido: 
   });
   return {
     ...r,
+    sinConsumo: r.sinConsumo.map((p) => ({ ...p, materialNombre: c.nombreDe(p.materialId) })),
     lineas: r.lineas.map((l) => ({
       ...l, materialNombre: c.nombreDe(l.materialId),
       aviso: l.optimizado === null ? null : avisoDe(c, l.materialId, l.color, l.optimizado),

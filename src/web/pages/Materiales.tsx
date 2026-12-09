@@ -3,6 +3,7 @@ import { puede } from "../../domain/permisos";
 import { api } from "../api";
 import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { useSesion } from "../sesion";
+import { esUnidadEntera } from "../../domain/unidades";
 import { SubirArchivo } from "../componentes/SubirArchivo";
 import { Boton, Campo, Celda, Etiqueta, Fila, Mensaje, Tabla, Tarjeta } from "../ui";
 import { leerTexto, mensajeDe, useCarga } from "../useApi";
@@ -133,7 +134,7 @@ export function Materiales() {
             <h2 className="text-lg font-semibold">{`Registrar stock de ${elegido.nombre}`}</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               <Campo etiqueta="Color" id="color" name="color" placeholder="Negro, Griss, Rovere… (vacío si no aplica)" />
-              <Campo etiqueta="Cantidad" id="cantidad" name="cantidad" type="number" min={0} step="any" required />
+              <Campo etiqueta="Cantidad" id="cantidad" name="cantidad" type="number" min={0} step={esUnidadEntera(elegido.unidadCompra) ? 1 : "any"} required />
             </div>
             <p className="text-xs text-gray-600">{`Cantidad en ${elegido.unidadCompra}. Si ya hay stock de ese color, se actualiza (no se suma).`}</p>
             {errorForm && <Mensaje>{errorForm}</Mensaje>}
