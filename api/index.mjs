@@ -1,4 +1,4 @@
-// huella: 82d1e2372c6089ff
+// huella: d62854be6943416d
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -63116,12 +63116,24 @@ function tipoDeModelo(modelo) {
   const porCategoria = tipoDeMueble(modelo.categoria);
   return porCategoria !== "otro" ? porCategoria : tipoDeMueble(modelo.nombre);
 }
+var ENLACES = new Set(["para", "con", "junto", "tipo", "sobre", "bajo", "debajo", "encima", "incluye", "incorporada", "incorporado"]);
+function tiposPrincipales(descripcion) {
+  const t = normalizarTexto(descripcion);
+  const hallados = [];
+  for (const [tipo, re] of PALABRAS)
+    for (const m of t.matchAll(new RegExp(re.source, "g")))
+      hallados.push({ tipo, en: m.index });
+  hallados.sort((x, y) => x.en - y.en);
+  const principales = hallados.filter(({ en }) => !t.slice(0, en).split(/[^a-zñ]+/).filter(Boolean).slice(-2).some((w) => ENLACES.has(w)));
+  return [...new Set((principales.length > 0 ? principales : hallados.slice(0, 1)).map((x) => x.tipo))];
+}
 function tiposCompatibles(descripcion, modelo) {
-  const a = tipoDeMueble(descripcion);
+  const principales = tiposPrincipales(descripcion);
+  const a = principales[0] ?? "otro";
   const b = tipoDeModelo(modelo);
   if (a === "mesa" && b === "escritorio" && /\b(cpu|teclado)\b/.test(normalizarTexto(descripcion)))
     return true;
-  return a === "otro" || b === "otro" || mismaFamilia(a, b);
+  return a === "otro" || b === "otro" || principales.some((x) => mismaFamilia(x, b));
 }
 function avisoDeTipo(descripcion, modelo) {
   if (tiposCompatibles(descripcion, modelo))
@@ -65601,12 +65613,15 @@ var ImportarProyecto = object({
   archivoFuenteId: string2().min(1).nullish()
 });
 var ItemCambio = ItemBase.partial();
-async function verificarVersion(db, versionModeloId) {
+async function verificarVersion(db, versionModeloId, descripcion) {
   if (!versionModeloId)
     return;
-  const [v] = await db.select({ id: versionModelo.id }).from(versionModelo).where(eq(versionModelo.id, versionModeloId));
+  const [v] = await db.select({ categoria: modelo.categoria, nombre: modelo.nombre }).from(versionModelo).innerJoin(modelo, eq(modelo.id, versionModelo.modeloId)).where(eq(versionModelo.id, versionModeloId));
   if (!v)
     throw new ErrorDominio("La versión de modelo no existe");
+  const aviso = descripcion ? avisoDeTipo(descripcion, v) : null;
+  if (aviso)
+    throw new ErrorDominio(aviso, "conflicto");
 }
 function rutasProyectos({ db }) {
   const r = new Hono2;
@@ -65628,6 +65643,9 @@ function rutasProyectos({ db }) {
       const faltan = versiones.filter((v) => !existen.some((e) => e.id === v));
       if (faltan.length > 0)
         throw new ErrorDominio("Una de las versiones de modelo no existe");
+      for (const i of items)
+        if (i.versionModeloId)
+          await verificarVersion(db, i.versionModeloId, i.descripcion);
     }
     if (archivoFuenteId) {
       const [a] = await db.select({ id: archivo.id }).from(archivo).where(eq(archivo.id, archivoFuenteId));
@@ -65676,7 +65694,7 @@ function rutasProyectos({ db }) {
     if (!p)
       throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
     const datos = await leerCuerpo(c, ItemNuevo);
-    await verificarVersion(db, datos.versionModeloId);
+    await verificarVersion(db, datos.versionModeloId, datos.descripcion);
     const [it] = await db.insert(itemProyecto).values({ ...datos, colores: datos.colores ?? {}, proyectoId }).returning();
     return c.json(it, 201);
   });
@@ -65780,11 +65798,13 @@ function rutasItems({ db, config }) {
     return c.json({ itemId: it.id, area, estacion, terminadas });
   });
   r.put("/:id/ficha", guardia("item.cargar"), async (c) => {
-    const { archivoId } = await leerCuerpo(c, object({ archivoId: string2().min(1).nullable() }));
+    const { archivoId, soloSiVacia } = await leerCuerpo(c, object({ archivoId: string2().min(1).nullable(), soloSiVacia: boolean2().optional() }));
     const it = await cargar(c.req.param("id"));
     if (archivoId)
       await verificarImagen(db, archivoId);
-    await db.update(itemProyecto).set({ fichaArchivoId: archivoId, imagenArchivoId: archivoId }).where(eq(itemProyecto.id, it.id));
+    const [hecho] = await db.update(itemProyecto).set({ fichaArchivoId: archivoId, imagenArchivoId: archivoId }).where(and(eq(itemProyecto.id, it.id), soloSiVacia ? isNull(itemProyecto.fichaArchivoId) : undefined)).returning({ id: itemProyecto.id });
+    if (!hecho)
+      throw new ErrorDominio("Ese ítem ya tiene su ficha", "conflicto");
     return c.json({ itemId: it.id, fichaArchivoId: archivoId });
   });
   r.patch("/:id", guardia("item.cargar"), async (c) => {
@@ -65793,7 +65813,9 @@ function rutasItems({ db, config }) {
       throw new ErrorDominio("Un ítem aprobado no se edita: reábrelo con un motivo y vuelve a revisarlo", "conflicto");
     }
     const cambios = await leerCuerpo(c, ItemCambio);
-    await verificarVersion(db, cambios.versionModeloId);
+    if (cambios.versionModeloId !== undefined || cambios.descripcion !== undefined) {
+      await verificarVersion(db, cambios.versionModeloId !== undefined ? cambios.versionModeloId : it.versionModeloId, cambios.descripcion ?? it.descripcion);
+    }
     if (Object.keys(cambios).length === 0)
       return c.json(it);
     if (cambios.cantidad !== undefined) {

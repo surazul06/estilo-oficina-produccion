@@ -4,6 +4,9 @@ import type { Deps } from "../api/tipos";
 
 const DIA = 24 * 60 * 60 * 1000;
 
+/** Medianoche UTC del día de hoy en Perú (UTC−5): así se guarda una fecha de entrega, y la prueba no depende de la hora del día. */
+const hoyEnLima = () => Date.parse(new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10));
+
 export async function proyectoConItems(deps: Deps, opciones: { entregaEnDias?: number | null; fotoModelo?: boolean } = {}) {
   const { db } = deps;
   const [mel] = await db.insert(material).values({ nombre: "Melamina 18 mm", tipo: "tablero", espesorMm: 18, unidadCompra: "plancha", unidadConsumo: "m2", factorConversion: 5.246, planchaLargoMm: 2440, planchaAnchoMm: 2150 }).returning();
@@ -21,7 +24,7 @@ export async function proyectoConItems(deps: Deps, opciones: { entregaEnDias?: n
 
   const [p] = await db.insert(proyecto).values({
     nombre: "Equipamiento CETPRO", cliente: "Constructora JRM", codigoOp: "Z0100-164", normaAplicable: "minedu_ebr",
-    fechaDespacho: opciones.entregaEnDias === undefined || opciones.entregaEnDias === null ? null : new Date(Date.now() + opciones.entregaEnDias * DIA),
+    fechaDespacho: opciones.entregaEnDias === undefined || opciones.entregaEnDias === null ? null : new Date(hoyEnLima() + opciones.entregaEnDias * DIA),
   }).returning();
   const colores = { melamina: "Haya", metal: "Negro", regaton: "Negro" };
   const [aprobado] = await db.insert(itemProyecto).values({ proyectoId: p!.id, descripcion: "Mesa CPU aula 1", cantidad: 10, versionModeloId: v!.id, versionCongeladaId: v!.id, estado: "aprobado_tecnico", colores }).returning();

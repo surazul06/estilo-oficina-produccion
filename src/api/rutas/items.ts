@@ -133,10 +133,13 @@ export function rutasItems({ db, config }: Deps) {
 
   // Ficha técnica del ítem (la página de la OP que le corresponde, como imagen). También es su imagen en las listas. `null` la quita.
   r.put("/:id/ficha", guardia("item.cargar"), async (c) => {
-    const { archivoId } = await leerCuerpo(c, z.object({ archivoId: z.string().min(1).nullable() }));
+    // `soloSiVacia` lo usa la carga masiva: la ficha se escribe solo si el ítem sigue sin ninguna (otra persona pudo cargarla mientras tanto).
+    const { archivoId, soloSiVacia } = await leerCuerpo(c, z.object({ archivoId: z.string().min(1).nullable(), soloSiVacia: z.boolean().optional() }));
     const it = await cargar(c.req.param("id"));
     if (archivoId) await verificarImagen(db, archivoId);
-    await db.update(itemProyecto).set({ fichaArchivoId: archivoId, imagenArchivoId: archivoId }).where(eq(itemProyecto.id, it.id));
+    const [hecho] = await db.update(itemProyecto).set({ fichaArchivoId: archivoId, imagenArchivoId: archivoId })
+      .where(and(eq(itemProyecto.id, it.id), soloSiVacia ? isNull(itemProyecto.fichaArchivoId) : undefined)).returning({ id: itemProyecto.id });
+    if (!hecho) throw new ErrorDominio("Ese ítem ya tiene su ficha", "conflicto");
     return c.json({ itemId: it.id, fichaArchivoId: archivoId });
   });
 
@@ -146,7 +149,10 @@ export function rutasItems({ db, config }: Deps) {
       throw new ErrorDominio("Un ítem aprobado no se edita: reábrelo con un motivo y vuelve a revisarlo", "conflicto");
     }
     const cambios = await leerCuerpo(c, ItemCambio);
-    await verificarVersion(db, cambios.versionModeloId);
+    // Si cambia el modelo o la descripción, el modelo resultante debe ser del mismo tipo de mueble que el ítem.
+    if (cambios.versionModeloId !== undefined || cambios.descripcion !== undefined) {
+      await verificarVersion(db, cambios.versionModeloId !== undefined ? cambios.versionModeloId : it.versionModeloId, cambios.descripcion ?? it.descripcion);
+    }
     if (Object.keys(cambios).length === 0) return c.json(it);
     // No se puede bajar la cantidad por debajo de lo que Planta ya terminó ni de lo ya despachado.
     if (cambios.cantidad !== undefined) {

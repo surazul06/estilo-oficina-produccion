@@ -90,3 +90,15 @@ test("una mesa con porta CPU o teclado es, para la norma, un escritorio para com
   expect(tiposCompatibles("Mesa de melamina de 18 mm 100x200x75", escritorio)).toBe(false);
   expect(tiposCompatibles("Escritorio para docentes con 02 cajones", { categoria: "mesa", nombre: "Mesa de melamina con porta CPU" })).toBe(false);
 });
+
+test("una descripción que nombra otro mueble como componente o acompañante no bloquea el modelo del mueble principal ni del conjunto", () => {
+  // «Escritorio con silla»: el principal es el escritorio; la silla va como acompañante
+  expect(tiposCompatibles("Escritorio para docente con silla", { categoria: "escritorio", nombre: "Escritorio docente" })).toBe(true);
+  // un conjunto nombra los dos muebles: sirve el modelo de cualquiera de los dos
+  expect(tiposCompatibles("Juego de mesa y silla para alumno", { categoria: "silla", nombre: "Silla de alumno" })).toBe(true);
+  expect(tiposCompatibles("Juego de mesa y silla para alumno", { categoria: "mesa", nombre: "Mesa de alumno" })).toBe(true);
+  // pero un mueble solo mencionado como destino sigue sin valer (como «silla para escritorio»)
+  expect(tiposCompatibles("Silla de polipropileno para escritorio de docente", { categoria: "escritorio", nombre: "Escritorio" })).toBe(false);
+  expect(tiposCompatibles("Mesa auxiliar junto al armario", { categoria: "armario", nombre: "Armario" })).toBe(false);
+  expect(tiposCompatibles("Anaquel metálico", { categoria: "mesa", nombre: "Mesa" })).toBe(false);
+});

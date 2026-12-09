@@ -57,6 +57,37 @@ test("no pisa la ficha de un ítem que ya la tiene", async () => {
   expect((await deps.db.select().from(itemProyecto).where(eq(itemProyecto.id, items[0]!.id)))[0]!.fichaArchivoId).toBe(previa!.id);
 });
 
+test("dos ítems con la misma descripción no reciben la misma ficha: se dejan sin asignar y se avisa", async () => {
+  const generadas: number[] = [];
+  const { deps, items } = await pantalla(PAGINAS, generadas);
+  const [p] = await deps.db.select().from(proyecto);
+  // Un cuarto ítem con la descripción del primero (la OP trae uno solo): no hay forma de saber cuál es cuál.
+  await deps.db.insert(itemProyecto).values({ proyectoId: p!.id, descripcion: items[0]!.descripcion, cantidad: 1 });
+  const { cleanup } = await import("@testing-library/react");
+  cleanup();
+  montar(`/proyectos/${p!.id}`);
+  await elegir();
+  await screen.findByText(/Listo: 2 fichas asignadas/);
+  expect(screen.getByText(/2 ítems con descripción repetida: asígnales su ficha a mano/)).toBeTruthy();
+  const filas = await deps.db.select().from(itemProyecto);
+  expect(filas.filter((f) => f.descripcion === items[0]!.descripcion).map((f) => f.fichaArchivoId)).toEqual([null, null]);
+  expect(generadas.sort()).toEqual([4, 5]);
+});
+
+test("si otra persona cargó la ficha de un ítem mientras tanto, no se pisa y se cuenta aparte", async () => {
+  const { deps, items } = await pantalla();
+  const [previa] = await deps.db.insert(archivo).values({ tipo: "image/jpeg", clave: "previa.jpg", nombreOriginal: "previa.jpg", tamanoBytes: 5 }).returning();
+  // La pantalla ya cargó los ítems sin ficha; aquí alguien más le pone la ficha al primero antes de que termine la carga.
+  usarAbridorDeFichas(async () => ({ paginas: PAGINAS, generar: async (n) => {
+    await deps.db.update(itemProyecto).set({ fichaArchivoId: previa!.id, imagenArchivoId: previa!.id }).where(eq(itemProyecto.id, items[0]!.id));
+    return new Blob([`ficha ${n}`], { type: "image/jpeg" });
+  } }));
+  await elegir();
+  await screen.findByText(/Listo: 2 fichas asignadas/);
+  expect(screen.getByText(/1 ya tenía ficha y no se tocó/)).toBeTruthy();
+  expect((await deps.db.select().from(itemProyecto).where(eq(itemProyecto.id, items[0]!.id)))[0]!.fichaArchivoId).toBe(previa!.id);
+});
+
 test("si las fichas no cuadran con los ítems de la OP, avisa y no asigna nada", async () => {
   const generadas: number[] = [];
   await pantalla(PAGINAS.slice(0, 4), generadas); // 2 fichas para 3 ítems

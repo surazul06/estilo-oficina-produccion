@@ -11,7 +11,7 @@ import { subirArchivo } from "../subida";
 import { Boton, Campo, Celda, Etiqueta, Fila, Mensaje, Selector, Tabla, Tarjeta } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
 
-interface ModeloLista { id: string; codigo: string; nombre: string; versiones: { id: string; numero: number; estado: string }[] }
+interface ModeloLista { id: string; codigo: string; nombre: string; categoria: string; versiones: { id: string; numero: number; estado: string }[] }
 const ETIQUETA_COLOR: Record<string, string> = { melamina: "Melamina", canto: "Canto", metal: "Metal", regaton: "Regatón", asiento: "Asiento", respaldo: "Respaldo" };
 
 interface Lectura {
@@ -29,7 +29,7 @@ export function ImportarOP({ alCrear }: { alCrear: (proyectoId: string) => void 
   const [error, setError] = useState<string | null>(null);
 
   const biblioteca = useMemo<ModeloBiblioteca[]>(() => (modelos.datos ?? []).map((m) => ({
-    modeloId: m.id, codigo: m.codigo, nombre: m.nombre,
+    modeloId: m.id, codigo: m.codigo, nombre: m.nombre, categoria: m.categoria,
     versionId: [...m.versiones].filter((v) => v.estado === "validada").sort((a, b) => b.numero - a.numero)[0]?.id ?? null,
   })), [modelos.datos]);
   const opcionesModelo = biblioteca.filter((m) => m.versionId).map((m) => ({ valor: m.versionId!, texto: `${m.codigo} · ${m.nombre}` }));

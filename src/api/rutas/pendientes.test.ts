@@ -46,7 +46,7 @@ test("un ítem observado le aparece a Ventas", async () => {
 
 test("Coordinación ve la entrega vencida; Almacén lo terminado por despachar", async () => {
   const e = await entorno();
-  const p = await e.proyecto("Colegio", new Date(Date.now() - 4 * 86_400_000));
+  const p = await e.proyecto("Colegio", new Date(Date.parse(new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10)) - 4 * 86_400_000) /* fecha de Lima: no depende de la hora */);
   const id = await e.item(p, 2, true);
   for (const est of ["corte", "canteado", "taladrado", "armado"]) await llamar(e.app, `/api/items/${id}/avance/melamina/${est}`, "planta", { terminadas: 2 }, "PUT");
   expect((await pendientes(e.app, "coordinacion")).map((x) => x.texto)).toEqual(["Entrega vencida hace 4 días"]);

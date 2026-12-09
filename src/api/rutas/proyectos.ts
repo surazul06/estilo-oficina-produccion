@@ -4,6 +4,7 @@ import { z } from "zod";
 import { archivo, itemProyecto, modelo, proyecto, versionModelo } from "../../db/schema";
 import { ErrorDominio } from "../../domain/errores";
 import { CLAVES_COLOR } from "../../domain/tipos";
+import { avisoDeTipo } from "../../domain/tipo-mueble";
 import { guardia, requiereSesion } from "../auth-middleware";
 import type { Db } from "../../db/cliente";
 import type { Deps, VariablesApp } from "../tipos";
@@ -37,10 +38,14 @@ const ImportarProyecto = z.object({
 });
 export const ItemCambio = ItemBase.partial();
 
-export async function verificarVersion(db: Db, versionModeloId: string | null | undefined): Promise<void> {
+/** La versión debe existir y, si se da la descripción del ítem, su modelo debe ser del mismo tipo de mueble (un anaquel no lleva el modelo de una mesa). */
+export async function verificarVersion(db: Db, versionModeloId: string | null | undefined, descripcion?: string): Promise<void> {
   if (!versionModeloId) return;
-  const [v] = await db.select({ id: versionModelo.id }).from(versionModelo).where(eq(versionModelo.id, versionModeloId));
+  const [v] = await db.select({ categoria: modelo.categoria, nombre: modelo.nombre }).from(versionModelo)
+    .innerJoin(modelo, eq(modelo.id, versionModelo.modeloId)).where(eq(versionModelo.id, versionModeloId));
   if (!v) throw new ErrorDominio("La versión de modelo no existe");
+  const aviso = descripcion ? avisoDeTipo(descripcion, v) : null;
+  if (aviso) throw new ErrorDominio(aviso, "conflicto");
 }
 
 export function rutasProyectos({ db }: Deps) {
@@ -67,6 +72,7 @@ export function rutasProyectos({ db }: Deps) {
       const existen = await db.select({ id: versionModelo.id }).from(versionModelo).where(inArray(versionModelo.id, versiones));
       const faltan = versiones.filter((v) => !existen.some((e) => e.id === v));
       if (faltan.length > 0) throw new ErrorDominio("Una de las versiones de modelo no existe");
+      for (const i of items) if (i.versionModeloId) await verificarVersion(db, i.versionModeloId, i.descripcion);
     }
     if (archivoFuenteId) {
       const [a] = await db.select({ id: archivo.id }).from(archivo).where(eq(archivo.id, archivoFuenteId));
@@ -116,7 +122,7 @@ export function rutasProyectos({ db }: Deps) {
     const [p] = await db.select({ id: proyecto.id }).from(proyecto).where(eq(proyecto.id, proyectoId));
     if (!p) throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
     const datos = await leerCuerpo(c, ItemNuevo);
-    await verificarVersion(db, datos.versionModeloId);
+    await verificarVersion(db, datos.versionModeloId, datos.descripcion);
     const [it] = await db.insert(itemProyecto).values({ ...datos, colores: datos.colores ?? {}, proyectoId }).returning();
     return c.json(it, 201);
   });

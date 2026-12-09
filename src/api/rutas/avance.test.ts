@@ -1,7 +1,8 @@
 import { test, expect } from "bun:test";
 import { crearApp } from "../app";
 import { depsDePrueba, json } from "../prueba";
-import { archivo, material } from "../../db/schema";
+import { eq } from "drizzle-orm";
+import { archivo, itemProyecto, material } from "../../db/schema";
 import type { Config } from "../tipos";
 
 type App = ReturnType<typeof crearApp>;
@@ -205,9 +206,10 @@ test("la foto del modelo se guarda y sale en la lista, en el modelo y en el avan
 });
 
 test("si el modelo es de otro tipo de mueble, no se muestra su foto: sale la ficha del propio ítem", async () => {
-  const { app, proyectoId, mesa, imagen } = await entorno();
+  const { deps, app, proyectoId, mesa, imagen } = await entorno();
   await llamar(app, `/api/modelos/${mesa.m}/imagen`, "diseno", { archivoId: await imagen("mesa.jpg") }, "PUT");
-  const id = ((await (await llamar(app, `/api/proyectos/${proyectoId}/items`, "ventas", { descripcion: "ANAQUEL METALICO 80X50X1.80", cantidad: 6, versionModeloId: mesa.v, colores: {} })).json()) as { id: string }).id;
+  const id = ((await (await llamar(app, `/api/proyectos/${proyectoId}/items`, "ventas", { descripcion: "Mesa 80X50X1.80", cantidad: 6, versionModeloId: mesa.v, colores: {} })).json()) as { id: string }).id;
+  await deps.db.update(itemProyecto).set({ descripcion: "ANAQUEL METALICO 80X50X1.80" }).where(eq(itemProyecto.id, id)); // un ítem de antes del control: por la API ya no se puede crear así
   expect((await avanceDe(app, proyectoId)).items[0]!.imagenUrl).toBe(null); // antes salía la foto de la mesa
   await llamar(app, `/api/items/${id}/ficha`, "ventas", { archivoId: await imagen("ficha-item-7.jpg") }, "PUT");
   expect((await avanceDe(app, proyectoId)).items[0]!.imagenUrl).toBe("https://almacen.falso/ficha-item-7.jpg");
@@ -305,8 +307,9 @@ test("las horas estimadas siguen siendo por área y no tocan las estaciones", as
 });
 
 test("el aviso del ítem dice cuando el modelo es de otro tipo de mueble", async () => {
-  const { app, proyectoId, mesa } = await entorno();
-  await llamar(app, `/api/proyectos/${proyectoId}/items`, "ventas", { descripcion: "ANAQUEL METALICO CON DIVISIONES 80X50X1.80", cantidad: 6, versionModeloId: mesa.v });
+  const { deps, app, proyectoId, mesa } = await entorno();
+  await llamar(app, `/api/proyectos/${proyectoId}/items`, "ventas", { descripcion: "Mesa 80X50X1.80", cantidad: 6, versionModeloId: mesa.v });
+  await deps.db.update(itemProyecto).set({ descripcion: "ANAQUEL METALICO CON DIVISIONES 80X50X1.80" }); // un ítem de antes del control de tipo
   const [item] = (await avanceDe(app, proyectoId)).items;
   expect(item!.aviso).toMatch(/anaquel/);
   expect(item!.aviso).toMatch(/mesas/);

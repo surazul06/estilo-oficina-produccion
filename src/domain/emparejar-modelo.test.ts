@@ -74,3 +74,10 @@ test("no empareja un ítem con un modelo de otro tipo de mueble aunque comparta 
 test("el anaquel metálico de la OP real no se empareja con ninguna mesa de la biblioteca", () => {
   expect(emparejarModelo("ANAQUEL METALICO CON DIVISIONES HORIZONTALES CADA 0.50 CM (4 niveles) (B) METALICO CON BANDEJAS DE METALICA 80X50X1.80", BIBLIOTECA)).toBeNull();
 });
+
+test("usa la categoría real del modelo, no solo las palabras de su nombre", () => {
+  // El nombre no dice «escritorio»: sin la categoría parecería una mesa más.
+  const biblioteca = [{ ...m("MOD-7", "Modelo estándar 100x50x80 melamina"), categoria: "escritorio" }];
+  expect(emparejarModelo("MESA DE MELAMINA 100x50x80", biblioteca)).toBeNull();
+  expect(emparejarModelo("ESCRITORIO DE MELAMINA 100x50x80", biblioteca)?.modeloId).toBe("m-MOD-7");
+});

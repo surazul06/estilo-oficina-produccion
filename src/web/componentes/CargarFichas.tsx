@@ -2,7 +2,7 @@ import { useState, type ChangeEvent } from "react";
 import { asignarFichas } from "../../domain/fichas-op";
 import { leerOrdenDePedido } from "../../domain/op-parser";
 import { normalizarTexto } from "../../domain/texto";
-import { api } from "../api";
+import { api, ErrorApi } from "../api";
 import { abrirFichasDe } from "../fichas-pdf";
 import { leerPdf } from "../leer-pdf";
 import { enLotes } from "../lotes";
@@ -30,29 +30,39 @@ export function CargarFichas({ items, alTerminar }: { items: { id: string; descr
       const asignacion = asignarFichas(op.items, abiertas.paginas, Math.max(...op.items.map((i) => i.pagina)));
       if (asignacion.porItem.size === 0) { setResultado({ texto: asignacion.aviso ?? "Ese PDF no trae fichas técnicas después de la tabla.", error: true }); return; }
 
-      // Cada ítem del proyecto se busca en la OP por su descripción; los que ya tienen ficha se dejan como están.
+      // Cada ítem del proyecto se busca en la OP por su descripción. Una descripción repetida (en la OP o en el proyecto) no identifica
+      // un ítem: esos no se asignan, porque podrían quedar con la ficha de otro. Los que ya tienen ficha se dejan como están.
+      const contar = (descripciones: string[]) => descripciones.reduce((m, d) => m.set(clave(d), (m.get(clave(d)) ?? 0) + 1), new Map<string, number>());
+      const enOp = contar(op.items.map((i) => i.descripcion)), enProyecto = contar(items.map((i) => i.descripcion));
       const numeroPorDescripcion = new Map(op.items.map((i) => [clave(i.descripcion), i.numero]));
-      const pendientes = items.filter((i) => i.fichaArchivoId === null).flatMap((i) => {
+      const sinFicha = items.filter((i) => i.fichaArchivoId === null);
+      const repetida = (d: string) => (enOp.get(clave(d)) ?? 0) > 1 || (enProyecto.get(clave(d)) ?? 0) > 1;
+      const repetidas = sinFicha.filter((i) => numeroPorDescripcion.has(clave(i.descripcion)) && repetida(i.descripcion)).length;
+      const pendientes = sinFicha.filter((i) => !repetida(i.descripcion)).flatMap((i) => {
         const numero = numeroPorDescripcion.get(clave(i.descripcion));
         const pagina = numero === undefined ? undefined : asignacion.porItem.get(numero);
         return numero !== undefined && pagina !== undefined ? [{ id: i.id, numero, pagina }] : [];
       });
-      const sinOp = items.filter((i) => i.fichaArchivoId === null && !numeroPorDescripcion.has(clave(i.descripcion))).length;
+      const sinOp = sinFicha.filter((i) => !numeroPorDescripcion.has(clave(i.descripcion))).length;
 
       let hechas = 0;
       let fallidas = 0;
+      let yaTenian = 0;
       setTrabajando(`Preparando las fichas: 0 de ${pendientes.length}…`);
       await enLotes(pendientes, async ({ id, numero, pagina }) => {
         try {
           const blob = await abiertas.generar(pagina);
           const archivoId = await subirArchivo(new File([blob], `ficha-item-${numero}.jpg`, { type: "image/jpeg" }));
-          await api(`/api/items/${id}/ficha`, { method: "PUT", body: JSON.stringify({ archivoId }) });
+          // El servidor la escribe solo si el ítem sigue sin ficha: si otra persona la cargó mientras tanto, no se pisa.
+          await api(`/api/items/${id}/ficha`, { method: "PUT", body: JSON.stringify({ archivoId, soloSiVacia: true }) });
           hechas++;
-        } catch { fallidas++; }
-        setTrabajando(`Preparando las fichas: ${hechas + fallidas} de ${pendientes.length}…`);
+        } catch (e) { if (e instanceof ErrorApi && e.status === 409) yaTenian++; else fallidas++; }
+        setTrabajando(`Preparando las fichas: ${hechas + fallidas + yaTenian} de ${pendientes.length}…`);
       });
       const partes = [`Listo: ${hechas} ${hechas === 1 ? "ficha asignada" : "fichas asignadas"}.`];
       if (sinOp > 0) partes.push(`${sinOp} ${sinOp === 1 ? "ítem no figura" : "ítems no figuran"} en esa OP.`);
+      if (repetidas > 0) partes.push(`${repetidas} ${repetidas === 1 ? "ítem con descripción repetida: asígnale" : "ítems con descripción repetida: asígnales"} su ficha a mano.`);
+      if (yaTenian > 0) partes.push(`${yaTenian} ${yaTenian === 1 ? "ya tenía" : "ya tenían"} ficha y no se tocó.`);
       if (fallidas > 0) partes.push(`${fallidas} no se pudo${fallidas === 1 ? "" : "ieron"} preparar: inténtalo de nuevo.`);
       setResultado({ texto: partes.join(" "), error: fallidas > 0 });
       alTerminar();

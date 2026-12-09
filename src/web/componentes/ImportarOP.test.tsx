@@ -52,6 +52,16 @@ test("empareja el ítem con el modelo de la biblioteca y lo deja preseleccionado
   expect(screen.getAllByText("Sin modelo: requerirá despiece").length).toBe(2); // los ítems 1 y 3 no tienen modelo parecido
 });
 
+test("la sugerencia usa la categoría real del modelo: un modelo de categoría «silla» no se sugiere para un escritorio aunque su nombre lo diga", async () => {
+  const { deps } = await pantalla();
+  await deps.db.update(modelo).set({ categoria: "silla" });
+  cleanupAntes();
+  usarLectorDePdf(async () => opDePrueba());
+  montar("/proyectos");
+  await elegir();
+  expect(((await screen.findByLabelText("Modelo del ítem 2")) as HTMLSelectElement).value).toBe("");
+});
+
 test("muestra los avisos de la lectura, como la suma que no coincide con el total del documento", async () => {
   await pantalla();
   await elegir();

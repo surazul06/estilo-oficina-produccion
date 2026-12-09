@@ -71,13 +71,27 @@ export function tipoDeModelo(modelo: { categoria: string; nombre: string }): Tip
   return porCategoria !== "otro" ? porCategoria : tipoDeMueble(modelo.nombre);
 }
 
+// Un mueble nombrado después de una de estas palabras es un acompañante o un destino («… con silla», «silla para escritorio»), no el principal.
+const ENLACES = new Set(["para", "con", "junto", "tipo", "sobre", "bajo", "debajo", "encima", "incluye", "incorporada", "incorporado"]);
+
+/** Tipos de mueble que la descripción presenta como principales: todos los que nombra, salvo los de acompañante o destino. Un conjunto («mesa y silla») da varios. */
+function tiposPrincipales(descripcion: string): TipoMueble[] {
+  const t = normalizarTexto(descripcion);
+  const hallados: { tipo: TipoMueble; en: number }[] = [];
+  for (const [tipo, re] of PALABRAS) for (const m of t.matchAll(new RegExp(re.source, "g"))) hallados.push({ tipo, en: m.index! });
+  hallados.sort((x, y) => x.en - y.en);
+  const principales = hallados.filter(({ en }) => !t.slice(0, en).split(/[^a-zñ]+/).filter(Boolean).slice(-2).some((w) => ENLACES.has(w)));
+  return [...new Set((principales.length > 0 ? principales : hallados.slice(0, 1)).map((x) => x.tipo))];
+}
+
 /** ¿Pueden ser el mismo mueble? Si alguno no se puede clasificar, se da por posible (no se inventan conflictos). */
 export function tiposCompatibles(descripcion: string, modelo: { categoria: string; nombre: string }): boolean {
-  const a = tipoDeMueble(descripcion);
+  const principales = tiposPrincipales(descripcion);
+  const a = principales[0] ?? "otro";
   const b = tipoDeModelo(modelo);
   // La norma (art. 9.3.2) llama «escritorio para computadora» al mueble con soporte para CPU o teclado, aunque la OP lo escriba «mesa».
   if (a === "mesa" && b === "escritorio" && /\b(cpu|teclado)\b/.test(normalizarTexto(descripcion))) return true;
-  return a === "otro" || b === "otro" || mismaFamilia(a, b);
+  return a === "otro" || b === "otro" || principales.some((x) => mismaFamilia(x, b));
 }
 
 /** Avisa si el modelo asignado es de otro tipo de mueble que el ítem de la OP (por ejemplo, un anaquel con el modelo de una mesa). */

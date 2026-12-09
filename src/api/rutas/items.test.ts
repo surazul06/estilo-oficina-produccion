@@ -185,10 +185,11 @@ test("dos validaciones simultáneas de la misma versión: una se aplica y la otr
 });
 
 test("no se aprueba un ítem cuyo modelo es de otro tipo de mueble que su descripción", async () => {
-  const { app, proyectoId, mel } = await entorno();
+  const { deps, app, proyectoId, mel } = await entorno();
   const v = await versionDeModelo(app, mel, true); // modelo de categoría «mesa»
-  const res = await post(app, `/api/proyectos/${proyectoId}/items`, "ventas", { descripcion: "ANAQUEL METALICO CON DIVISIONES 80X50X1.80", cantidad: 6, versionModeloId: v, colores: {} });
-  const id = ((await res.json()) as { id: string }).id;
+  const id = await itemCon(app, proyectoId, v);
+  // Un ítem de antes del control de tipo (por la API ya no se puede crear así): su descripción es de un anaquel.
+  await deps.db.update(itemProyecto).set({ descripcion: "ANAQUEL METALICO CON DIVISIONES 80X50X1.80" }).where(eq(itemProyecto.id, id));
   const r = await transicion(app, id, "diseno", { hacia: "aprobado_tecnico" });
   expect(r.status).toBe(409);
   expect(((await r.json()) as { error: string }).error).toMatch(/anaquel.*mesas/);
@@ -227,6 +228,33 @@ test("la ficha debe ser una imagen que exista; la cargan Ventas, Diseño y Geren
   const ok = await subirImagen(deps);
   expect((await post(app, `/api/items/${id}/ficha`, "planta", { archivoId: ok }, "PUT")).status).toBe(403);
   for (const rol of ["diseno", "gerencia", "admin"]) expect((await post(app, `/api/items/${id}/ficha`, rol, { archivoId: ok }, "PUT")).status).toBe(200);
+});
+
+test("la carga masiva de fichas no pisa una ficha que ya existe: con soloSiVacia el servidor responde 409 y no cambia nada", async () => {
+  const { deps, app, proyectoId } = await entorno();
+  const id = await itemCon(app, proyectoId);
+  const { archivo, itemProyecto } = await import("../../db/schema");
+  const previa = await subirImagen(deps);
+  const [otra] = await deps.db.insert(archivo).values({ tipo: "image/jpeg", clave: "otra.jpg", nombreOriginal: "otra.jpg", tamanoBytes: 10 }).returning();
+  expect((await post(app, `/api/items/${id}/ficha`, "ventas", { archivoId: previa, soloSiVacia: true }, "PUT")).status).toBe(200); // estaba vacía: se asigna
+  expect((await post(app, `/api/items/${id}/ficha`, "ventas", { archivoId: otra!.id, soloSiVacia: true }, "PUT")).status).toBe(409); // ya tiene: no se pisa
+  expect((await deps.db.select().from(itemProyecto).where(eq(itemProyecto.id, id)))[0]).toMatchObject({ fichaArchivoId: previa, imagenArchivoId: previa });
+  expect((await post(app, `/api/items/${id}/ficha`, "ventas", { archivoId: otra!.id }, "PUT")).status).toBe(200); // sin la opción, reemplazar sigue siendo posible
+});
+
+test("un ítem no se crea, no se edita ni se importa con el modelo de otro tipo de mueble", async () => {
+  const { app, proyectoId, mel } = await entorno();
+  const vMesa = await versionDeModelo(app, mel, false); // modelo de categoría «mesa»
+  const anaquel = { descripcion: "ANAQUEL METALICO 80x50x1.80", cantidad: 2, versionModeloId: vMesa };
+  expect((await post(app, `/api/proyectos/${proyectoId}/items`, "ventas", anaquel)).status).toBe(409);
+  const id = await itemCon(app, proyectoId); // «Mesa 2.00x1.00», sin modelo
+  expect((await post(app, `/api/items/${id}`, "ventas", { versionModeloId: vMesa }, "PATCH")).status).toBe(200); // mesa con modelo de mesa
+  expect((await post(app, `/api/items/${id}`, "ventas", { descripcion: "ANAQUEL METALICO 80x50x1.80" }, "PATCH")).status).toBe(409); // cambiarle la descripción también cuenta
+  const otro = await itemCon(app, proyectoId);
+  expect((await post(app, `/api/items/${otro}`, "ventas", { descripcion: "ANAQUEL METALICO", versionModeloId: vMesa }, "PATCH")).status).toBe(409);
+  const importar = (items: object[]) => post(app, "/api/proyectos/importar", "ventas", { proyecto: { ...PROYECTO, codigoOp: "Z-IMP" }, items });
+  expect((await importar([{ descripcion: "ANAQUEL METALICO 80x50x1.80", cantidad: 1, versionModeloId: vMesa }])).status).toBe(409);
+  expect((await importar([{ descripcion: "Mesa 100x50x80", cantidad: 1, versionModeloId: vMesa }])).status).toBe(201);
 });
 
 test("un ítem ya aprobado con el modelo de otro tipo de mueble no se libera a Planta", async () => {
