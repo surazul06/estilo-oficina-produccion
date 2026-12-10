@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { fireEvent, waitFor, within } from "@testing-library/react";
+import { within } from "@testing-library/react";
 import { eq } from "drizzle-orm";
 import { cambioEstadoItem, itemProyecto, optimizado, pieza, proyecto, stock } from "../../db/schema";
 import { proyectoConItems } from "../fixturas";
@@ -63,24 +63,6 @@ test("un stock viejo se marca 'Desactualizado'", async () => {
   await within(fila).findByText("Desactualizado");
 });
 
-test("Planta registra el optimizado y este manda sobre la estimación", async () => {
-  const { abrir } = await pantalla("planta");
-  abrir();
-  fireEvent.click((await screen.findAllByRole("button", { name: "Registrar optimizado" }))[0]!);
-  fireEvent.change(screen.getByLabelText("Cantidad optimizada"), { target: { value: "2" } });
-  fireEvent.click(screen.getByRole("button", { name: "Guardar optimizado" }));
-  await waitFor(() => expect(within(filaDe("Melamina 18 mm")).getByText("Optimizado")).toBeTruthy());
-});
-
-test("un optimizado por debajo del mínimo teórico avisa", async () => {
-  const { abrir } = await pantalla("planta");
-  abrir();
-  fireEvent.click((await screen.findAllByRole("button", { name: "Registrar optimizado" }))[0]!);
-  fireEvent.change(screen.getByLabelText("Cantidad optimizada"), { target: { value: "0.5" } });
-  fireEvent.click(screen.getByRole("button", { name: "Guardar optimizado" }));
-  await screen.findAllByText(/por debajo del mínimo teórico/i);
-});
-
 test("un optimizado viejo (cambiaron los ítems aprobados después) se marca desactualizado", async () => {
   const { deps, proyectoId, mel, aprobado, abrir } = await pantalla("planta");
   await deps.db.insert(optimizado).values({ proyectoId, materialId: mel, color: "Haya", cantidad: 2, registradoPor: "usuario-planta", registradoEn: new Date(Date.now() - 2 * DIA) });
@@ -90,27 +72,12 @@ test("un optimizado viejo (cambiaron los ítems aprobados después) se marca des
   await within(fila).findByText(/Optimizado desactualizado/);
 });
 
-test("Planta puede registrar el optimizado de un material sin cálculo (tubo a mano)", async () => {
-  const { deps, tubo, abrir } = await pantalla("planta");
-  await deps.db.update(pieza).set({ consumoPorUnidad: null }).where(eq(pieza.materialId, tubo));
-  abrir();
-  await enTabla("Melamina 18 mm");
-  fireEvent.click(screen.getAllByRole("button", { name: "Registrar optimizado" })[0]!);
-  fireEvent.change(screen.getByLabelText("Material"), { target: { value: tubo } });
-  fireEvent.change(screen.getByLabelText("Color"), { target: { value: "Negro" } });
-  fireEvent.change(screen.getByLabelText("Cantidad optimizada"), { target: { value: "18" } });
-  fireEvent.click(screen.getByRole("button", { name: "Guardar optimizado" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Guardar optimizado" })).toBeNull()); // el formulario se cierra al guardar
-  const fila = (await enTabla("Tubo 1 pulgada")).closest("tr")!;
-  await within(fila).findByText("Optimizado");
-  expect(within(fila).getByText(/18 barra/)).toBeTruthy();
-});
-
-test("Ventas ve el requerimiento pero no puede registrar el optimizado", async () => {
-  const { abrir } = await pantalla("ventas");
+test("el requerimiento no registra optimizados: lleva a la sección de optimización", async () => {
+  const { proyectoId, abrir } = await pantalla("planta");
   abrir();
   await enTabla("Melamina 18 mm");
   expect(screen.queryByRole("button", { name: "Registrar optimizado" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Optimización de materiales" }).getAttribute("href")).toBe(`/proyectos/${proyectoId}/optimizacion`);
 });
 
 test("las tarjetas dicen cuántos materiales faltan y cuántos no tienen dato de stock", async () => {

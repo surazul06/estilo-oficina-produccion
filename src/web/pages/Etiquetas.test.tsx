@@ -24,9 +24,9 @@ test("muestra una etiqueta por cada pieza con sus medidas, material, color y a q
   expect(screen.getByText("Mueble 10 de 10 · pieza 1 de 1")).toBeTruthy();
 });
 
-test("cada etiqueta lleva un código QR que abre la ficha del ítem", async () => {
+test("cada etiqueta lleva un código QR que abre el despiece del ítem", async () => {
   const { aprobado } = await pantalla();
-  await waitFor(() => expect(screen.getAllByRole("img", { name: /Abrir la ficha de Mesa CPU aula 1/ }).length).toBe(10));
+  await waitFor(() => expect(screen.getAllByRole("img", { name: /Abrir el despiece de Mesa CPU aula 1/ }).length).toBe(10));
   expect(aprobado).toBeTruthy();
 });
 

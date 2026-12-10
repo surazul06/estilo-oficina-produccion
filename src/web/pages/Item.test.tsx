@@ -26,13 +26,13 @@ test("la ficha muestra la descripción, cantidad, estado, modelo y colores del �
   expect(datos.getByText("Cantidad").nextElementSibling!.textContent).toBe("5");
 });
 
-test("el despiece muestra las piezas por unidad y del lote completo", async () => {
-  await ficha("planta", "aprobado");
-  const fila = (await screen.findByText("Parante")).closest("tr")!;
-  expect(within(fila).getByText("4")).toBeTruthy();   // por unidad
-  expect(within(fila).getByText("40")).toBeTruthy();  // 4 × 10 del lote
-  const base = screen.getByText("Tablero superior").closest("tr")!;
-  expect(within(base).getByText("10")).toBeTruthy();
+test("la ficha enlaza al despiece y a la optimización, sin mezclar sus tablas", async () => {
+  const { itemId } = await ficha("planta", "aprobado");
+  await screen.findByRole("heading", { name: "Mesa CPU aula 1" });
+  const nav = screen.getByRole("navigation", { name: "Secciones del ítem" });
+  expect(within(nav).getByRole("link", { name: "Despiece" }).getAttribute("href")).toMatch(new RegExp(`/items/${itemId}/despiece$`));
+  expect(within(nav).getByRole("link", { name: "Optimización" }).getAttribute("href")).toMatch(/\/optimizacion$/);
+  expect(screen.queryByText("Tablero superior")).toBeNull();
 });
 
 test("el visor muestra el plano adjunto al ítem (imagen)", async () => {
@@ -307,21 +307,13 @@ test("Planta no ve dónde subir la foto del ítem", async () => {
   expect(screen.queryByLabelText("Foto o ficha del ítem")).toBeNull();
 });
 
-test("el QR de una etiqueta marca la pieza en el despiece", async () => {
-  const { deps } = await entornoWeb("planta");
-  const f = await proyectoConItems(deps);
-  const [it] = await deps.db.select().from(itemProyecto).where(eq(itemProyecto.id, f.aprobado));
-  montar(`/proyectos/${f.proyectoId}/items/${f.aprobado}?pieza=Parante&version=${it!.versionCongeladaId}`);
-  const fila = (await screen.findByText(/^Parante/)).closest("tr")!;
-  expect(within(fila).getByText(/etiqueta/i)).toBeTruthy();
-  expect(screen.queryByText(/versión anterior/i)).toBeNull();
-});
-
-test("un QR de otra versión del despiece avisa que la etiqueta es vieja", async () => {
+test("un QR viejo que llega a la ficha conserva su pieza y versión hacia el despiece", async () => {
   const { deps } = await entornoWeb("planta");
   const f = await proyectoConItems(deps);
   montar(`/proyectos/${f.proyectoId}/items/${f.aprobado}?pieza=Parante&version=version-vieja`);
   expect(await screen.findByText(/versión anterior/i)).toBeTruthy();
+  const enlace = screen.getByRole("link", { name: "Despiece" });
+  expect(enlace.getAttribute("href")).toContain("pieza=Parante");
 });
 
 test("un ítem abierto con el proyecto equivocado en la dirección no mezcla datos: avisa y no muestra la ficha", async () => {

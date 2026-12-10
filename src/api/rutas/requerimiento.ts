@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { archivo, material, optimizado } from "../../db/schema";
+import { archivo, material, optimizado, usuario } from "../../db/schema";
 import { ErrorDominio } from "../../domain/errores";
 import { piezasPorArea } from "../../domain/explosion";
 import { normalizarTexto } from "../../domain/texto";
@@ -10,7 +10,8 @@ import { etiquetasDeItem } from "../../domain/etiquetas";
 import { aCsvCompras, listaDeCompras, textoCompras } from "../../domain/compras";
 import { enlaceWhatsApp, resumenWhatsApp } from "../../domain/whatsapp";
 import { calcularAvance } from "../avance";
-import { avisoDe, calcularRequerimiento, cargarCalculo, comprometidoDeOtros } from "../calculo";
+import { avisoDe, calcularRequerimiento, cargarCalculo, comprometidoDeOtros, detalleOptimizado } from "../calculo";
+import { urlDeArchivo } from "../imagenes";
 import { guardia, requiereSesion } from "../auth-middleware";
 import type { Deps, VariablesApp } from "../tipos";
 import { leerCuerpo } from "../validar";
@@ -31,6 +32,29 @@ export function rutasRequerimiento({ db, config, almacen }: Deps) {
 
   r.get("/:id/requerimiento", requiereSesion, async (c) =>
     c.json(calcularRequerimiento(await cargarCalculo(db, c.req.param("id")), config, await comprometidoDeOtros(db, config, c.req.param("id")))));
+
+  // Todo lo de la optimización en un solo lugar: lo estimado, lo optimizado, quién y cuándo lo registró, el archivo del resultado y el chequeo contra el área de piezas.
+  r.get("/:id/optimizacion", requiereSesion, async (c) => {
+    const calculo = await cargarCalculo(db, c.req.param("id"));
+    const lineas = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, calculo.proyecto.id)).lineas;
+    const registros = await db.select({ o: optimizado, quien: usuario.nombre, a: archivo })
+      .from(optimizado).leftJoin(usuario, eq(usuario.id, optimizado.registradoPor)).leftJoin(archivo, eq(archivo.id, optimizado.archivoId))
+      .where(eq(optimizado.proyectoId, calculo.proyecto.id));
+    const unidades = new Map((await db.select({ id: material.id, unidadCompra: material.unidadCompra }).from(material)).map((m) => [m.id, m.unidadCompra]));
+    return c.json({
+      lineas: await Promise.all(lineas.map(async (l) => {
+        const reg = registros.find((x) => x.o.materialId === l.materialId && normalizarTexto(x.o.color ?? "") === normalizarTexto(l.color ?? ""));
+        const url = reg?.a ? await urlDeArchivo(almacen, reg.a) : null;
+        return {
+          materialId: l.materialId, materialNombre: l.materialNombre, unidadCompra: unidades.get(l.materialId) ?? "", color: l.color,
+          estimado: l.estimado, optimizado: l.optimizado, requerido: l.requerido, desactualizado: l.optimizadoDesactualizado,
+          registradoPor: reg?.quien ?? null, registradoEn: reg?.o.registradoEn ?? null,
+          archivo: reg?.a ? { id: reg.a.id, tipo: reg.a.tipo, nombre: reg.a.nombreOriginal, url } : null,
+          detalle: l.optimizado === null ? null : detalleOptimizado(calculo, l.materialId, l.color, l.optimizado),
+        };
+      })),
+    });
+  });
 
   r.put("/:id/optimizado", guardia("optimizado.registrar"), async (c) => {
     const calculo = await cargarCalculo(db, c.req.param("id"));

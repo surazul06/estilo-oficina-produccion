@@ -1,4 +1,4 @@
-// huella: d2e15c9380690ac9
+// huella: fad7eca7766eb1a0
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -63225,15 +63225,17 @@ async function cargarCalculo(db, proyectoId) {
     stocks: stocks.map((s) => ({ materialId: s.materialId, color: s.color, cantidad: s.cantidad, actualizadoEn: s.actualizadoEn }))
   };
 }
-function avisoDe(c, materialId, color, planchas) {
+function detalleOptimizado(c, materialId, color, planchas) {
   const m = c.materiales.find((x) => x.id === materialId);
   if (!m?.planchaLargoMm || !m.planchaAnchoMm)
     return null;
   const area = areaPiezasM2(c.itemsCalculo, materialId, color);
   if (area === 0)
     return null;
-  return verificarOptimizado({ areaPiezasM2: area, areaPlanchaM2: m.planchaLargoMm * m.planchaAnchoMm / 1e6, planchas }).aviso;
+  const areaPlanchaM2 = m.planchaLargoMm * m.planchaAnchoMm / 1e6;
+  return { areaPiezasM2: area, areaPlanchaM2, ...verificarOptimizado({ areaPiezasM2: area, areaPlanchaM2, planchas }) };
 }
+var avisoDe = (c, materialId, color, planchas) => detalleOptimizado(c, materialId, color, planchas)?.aviso ?? null;
 function vaAntes(a, b) {
   const fa = a.fechaDespacho?.getTime() ?? Infinity, fb = b.fechaDespacho?.getTime() ?? Infinity;
   if (fa !== fb)
@@ -66328,6 +66330,32 @@ function rutasRequerimiento({ db, config, almacen }) {
   const r = new Hono2;
   r.get("/:id/avance", requiereSesion, async (c) => c.json(await calcularAvance(db, almacen, config, c.req.param("id"))));
   r.get("/:id/requerimiento", requiereSesion, async (c) => c.json(calcularRequerimiento(await cargarCalculo(db, c.req.param("id")), config, await comprometidoDeOtros(db, config, c.req.param("id")))));
+  r.get("/:id/optimizacion", requiereSesion, async (c) => {
+    const calculo = await cargarCalculo(db, c.req.param("id"));
+    const lineas = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, calculo.proyecto.id)).lineas;
+    const registros = await db.select({ o: optimizado, quien: usuario.nombre, a: archivo }).from(optimizado).leftJoin(usuario, eq(usuario.id, optimizado.registradoPor)).leftJoin(archivo, eq(archivo.id, optimizado.archivoId)).where(eq(optimizado.proyectoId, calculo.proyecto.id));
+    const unidades = new Map((await db.select({ id: material.id, unidadCompra: material.unidadCompra }).from(material)).map((m) => [m.id, m.unidadCompra]));
+    return c.json({
+      lineas: await Promise.all(lineas.map(async (l) => {
+        const reg = registros.find((x) => x.o.materialId === l.materialId && normalizarTexto(x.o.color ?? "") === normalizarTexto(l.color ?? ""));
+        const url = reg?.a ? await urlDeArchivo(almacen, reg.a) : null;
+        return {
+          materialId: l.materialId,
+          materialNombre: l.materialNombre,
+          unidadCompra: unidades.get(l.materialId) ?? "",
+          color: l.color,
+          estimado: l.estimado,
+          optimizado: l.optimizado,
+          requerido: l.requerido,
+          desactualizado: l.optimizadoDesactualizado,
+          registradoPor: reg?.quien ?? null,
+          registradoEn: reg?.o.registradoEn ?? null,
+          archivo: reg?.a ? { id: reg.a.id, tipo: reg.a.tipo, nombre: reg.a.nombreOriginal, url } : null,
+          detalle: l.optimizado === null ? null : detalleOptimizado(calculo, l.materialId, l.color, l.optimizado)
+        };
+      }))
+    });
+  });
   r.put("/:id/optimizado", guardia("optimizado.registrar"), async (c) => {
     const calculo = await cargarCalculo(db, c.req.param("id"));
     const { materialId, color, cantidad, archivoId } = await leerCuerpo(c, Optimizado);

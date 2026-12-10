@@ -46,7 +46,7 @@ export function Etiquetas() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-2 print:gap-2">
           {d.etiquetas.map((e, i) => (
             <article key={i} className="flex gap-3 rounded-lg border border-gray-400 bg-white p-3 [break-inside:avoid]">
-              <CodigoQR texto={`${window.location.origin}/proyectos/${id}/items/${e.itemId}?pieza=${encodeURIComponent(e.descripcion)}${e.versionId ? `&version=${e.versionId}` : ""}`} etiqueta={`Abrir la ficha de ${e.itemDescripcion}`} className="h-20 w-20 shrink-0" />
+              <CodigoQR texto={`${window.location.origin}/proyectos/${id}/items/${e.itemId}/despiece?pieza=${encodeURIComponent(e.descripcion)}${e.versionId ? `&version=${e.versionId}` : ""}`} etiqueta={`Abrir el despiece de ${e.itemDescripcion}`} className="h-20 w-20 shrink-0" />
               <div className="flex min-w-0 flex-col gap-0.5 text-sm">
                 <p className="truncate text-xs text-gray-600">{`${d.proyecto.codigoOp ? `OP ${d.proyecto.codigoOp} · ` : ""}${e.itemDescripcion}`}</p>
                 <p className="text-base font-bold leading-tight">{e.descripcion}</p>

@@ -1,13 +1,8 @@
-import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { puede } from "../../domain/permisos";
-import { api } from "../api";
 import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { nombreDeTipo } from "../../domain/tipo-mueble";
-import { SubirArchivo } from "../componentes/SubirArchivo";
-import { useSesion } from "../sesion";
-import { Boton, Campo, Celda, Etiqueta, Fila, Mensaje, Selector, Tabla, Tarjeta, Ubicacion, type Tono } from "../ui";
-import { mensajeDe, useCarga } from "../useApi";
+import { Celda, Etiqueta, Fila, Mensaje, Tabla, Tarjeta, Ubicacion, type Tono } from "../ui";
+import { useCarga } from "../useApi";
 import type { AvanceProyecto } from "./Proyecto";
 import type { ProyectoFila } from "./Proyectos";
 
@@ -27,10 +22,6 @@ interface MaterialDato { id: string; nombre: string; tipo: string; unidadCompra:
 interface ItemMin { id: string; descripcion: string }
 
 const numero = (n: number) => new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 }).format(n);
-const TEXTO_AVISO = {
-  por_debajo_del_minimo: "Optimizado por debajo del mínimo teórico: revisa el cálculo",
-  muy_ajustado: "Optimizado muy ajustado respecto al área de las piezas",
-} as const;
 
 function Indicador({ titulo, valor, tono }: { titulo: string; valor: number; tono: Tono }) {
   const barra = { ok: "border-t-emerald-600", aviso: "border-t-amber-400", error: "border-t-red-600", neutro: "border-t-gray-300", info: "border-t-blue-500" }[tono];
@@ -44,40 +35,16 @@ function Indicador({ titulo, valor, tono }: { titulo: string; valor: number; ton
 
 export function Requerimiento() {
   const { id } = useParams();
-  const { usuario } = useSesion();
   const proyecto = useCarga<ProyectoFila & { items: ItemMin[] }>(`/api/proyectos/${id}`);
   const req = useCarga<Requerimiento>(`/api/proyectos/${id}/requerimiento`);
   const resumen = useCarga<Resumen>(`/api/proyectos/${id}/resumen`);
   const avance = useCarga<AvanceProyecto>(`/api/proyectos/${id}/avance`);
   const compras = useCarga<ListaCompras>(`/api/proyectos/${id}/compras`);
   const materiales = useCarga<MaterialDato[]>("/api/materiales");
-  const [formulario, setFormulario] = useState<{ materialId: string; color: string } | null>(null);
-  const [archivoId, setArchivoId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const puedeOptimizar = usuario ? puede(usuario.rol, "optimizado.registrar") : false;
 
   const mats = [...(materiales.datos ?? [])].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
   const material = (mid: string) => mats.find((m) => m.id === mid);
   const itemDe = (iid: string) => proyecto.datos?.items.find((i) => i.id === iid)?.descripcion ?? "—";
-
-  async function guardar(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const campos = e.currentTarget.elements;
-    const leer = (n: string) => (campos.namedItem(n) as HTMLInputElement | HTMLSelectElement).value.trim();
-    const cantidad = Number(leer("cantidad"));
-    setError(null);
-    if (!Number.isFinite(cantidad) || cantidad <= 0) { setError("La cantidad optimizada debe ser mayor que 0"); return; }
-    try {
-      await api(`/api/proyectos/${id}/optimizado`, {
-        method: "PUT",
-        body: JSON.stringify({ materialId: leer("material"), color: leer("color") === "" ? null : leer("color"), cantidad, archivoId: archivoId ?? undefined }),
-      });
-      setFormulario(null); setArchivoId(null);
-      req.recargar(); resumen.recargar(); avance.recargar(); compras.recargar();
-    } catch (err) {
-      setError(mensajeDe(err));
-    }
-  }
 
   if (req.error) return <div className="flex flex-col gap-3"><Mensaje>{req.error}</Mensaje><Link className="underline" to={`/proyectos/${id}`}>← Proyecto</Link></div>;
   const lineas = req.datos?.lineas ?? [];
@@ -87,7 +54,10 @@ export function Requerimiento() {
   return (
     <div className="flex flex-col gap-4">
       <Ubicacion><Link to={`/proyectos/${id}`}>← {proyecto.datos?.nombre ?? "Proyecto"}</Link></Ubicacion>
-      <h1 className="text-2xl font-bold">Requerimiento de materiales</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">Requerimiento de materiales</h1>
+        <Link className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50" to={`/proyectos/${id}/optimizacion`}>Optimización de materiales</Link>
+      </div>
 
       {(req.datos?.sinConsumo.length ?? 0) > 0 && (
         <Mensaje tono="aviso">
@@ -139,7 +109,7 @@ export function Requerimiento() {
 
       {lineas.length > 0 && <h2 className="text-lg font-semibold">Total del proyecto</h2>}
       {lineas.length > 0 && (
-        <Tabla columnas={["Material", "Necesidad", "Origen", "Stock", "Faltante", "Avisos", ""]}>
+        <Tabla columnas={["Material", "Necesidad", "Origen", "Stock", "Faltante", ""]}>
           {lineas.map((l) => {
             const m = material(l.materialId);
             const u = m?.unidadCompra ?? "";
@@ -169,10 +139,8 @@ export function Requerimiento() {
                 <Celda etiqueta="Faltante" tono={l.faltante === null ? "aviso" : l.faltante > 0 ? "error" : "ok"}>
                   {l.faltante === null ? "Sin dato" : l.faltante > 0 ? numero(l.faltante) : "Sin faltante"}
                 </Celda>
-                <Celda etiqueta="Avisos">{l.aviso && l.aviso !== "ninguno" ? <span className="text-amber-800">{TEXTO_AVISO[l.aviso]}</span> : "—"}</Celda>
                 <Celda etiqueta="">
                   <span className="flex flex-col items-start gap-1">
-                    {puedeOptimizar && <Boton variante="suave" onClick={() => { setFormulario({ materialId: l.materialId, color: l.color ?? "" }); setError(null); }}>Registrar optimizado</Boton>}
                     {m?.tipo === "tablero" && (
                       <a className="text-sm text-blue-700 hover:underline" href={`/api/proyectos/${id}/listado-corte?materialId=${encodeURIComponent(l.materialId)}${l.color ? `&color=${encodeURIComponent(l.color)}` : ""}&formato=csv`}>Descargar listado de piezas (CSV)</a>
                     )}
@@ -216,25 +184,6 @@ export function Requerimiento() {
             <a className="rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800" href={compras.datos.whatsapp} target="_blank" rel="noreferrer">Enviar lista de compras por WhatsApp</a>
           </div>
         </section>
-      )}
-
-      {puedeOptimizar && !formulario && req.datos && <div><Boton variante="suave" onClick={() => setFormulario({ materialId: mats[0]?.id ?? "", color: "" })}>Registrar optimizado de otro material</Boton></div>}
-      {puedeOptimizar && formulario && (
-        <Tarjeta>
-          <form key={`${formulario.materialId}-${formulario.color}`} onSubmit={guardar} className="grid gap-3 sm:grid-cols-3">
-            <h2 className="text-lg font-semibold sm:col-span-3">Registrar el requerimiento optimizado</h2>
-            <Selector etiqueta="Material" id="material" name="material" defaultValue={formulario.materialId} opciones={mats.map((m) => ({ valor: m.id, texto: m.nombre }))} />
-            <Campo etiqueta="Color" id="color" name="color" defaultValue={formulario.color} placeholder="Vacío si no aplica" />
-            <Campo etiqueta="Cantidad optimizada" id="cantidad" name="cantidad" type="number" min={0} step="any" required />
-            <div className="sm:col-span-3"><SubirArchivo etiqueta="Resultado de la optimización (PDF o imagen, opcional)" tipos="plano" alSubir={async (a) => { setArchivoId(a); }} /></div>
-            <p className="text-xs text-gray-600 sm:col-span-3">La cantidad va en la unidad de compra (planchas, barras…). Manda sobre la estimación mientras los ítems aprobados no cambien.</p>
-            {error && <div className="sm:col-span-3"><Mensaje>{error}</Mensaje></div>}
-            <div className="flex gap-2 sm:col-span-3">
-              <Boton type="submit">Guardar optimizado</Boton>
-              <Boton type="button" variante="suave" onClick={() => { setFormulario(null); setError(null); }}>Cancelar</Boton>
-            </div>
-          </form>
-        </Tarjeta>
       )}
 
       {terceros.length > 0 && (

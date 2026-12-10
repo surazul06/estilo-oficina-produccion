@@ -34,12 +34,12 @@ interface Historial {
 }
 interface ChecklistDato { version: number | null; puntos: { clave: string; texto: string }[] }
 interface ModeloLista { id: string; codigo: string; nombre: string; versiones: { id: string; numero: number; estado: string }[] }
-interface MaterialMin { id: string; nombre: string }
 
 const ETIQUETA_COLOR = { melamina: "Melamina", canto: "Canto", metal: "Metal", regaton: "Regatón", asiento: "Asiento", respaldo: "Respaldo" } as const;
 const CAMPO_COLOR: Record<(typeof CLAVES_COLOR)[number], string> = {
   melamina: "Color de la melamina", canto: "Color del canto", metal: "Color del metal", regaton: "Color de regatones", asiento: "Color del asiento", respaldo: "Color del respaldo",
 };
+const BOTON_ENLACE = "rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50";
 const numero = (n: number) => new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 }).format(n);
 
 interface Accion { hacia: EstadoItem; etiqueta: string; pideTexto: boolean }
@@ -75,7 +75,6 @@ export function Item() {
   const { id, itemId } = useParams();
   // Un QR de etiqueta trae la pieza y la versión del despiece con que se imprimió.
   const [consulta] = useSearchParams();
-  const piezaDeEtiqueta = consulta.get("pieza");
   const versionDeEtiqueta = consulta.get("version");
   const { usuario } = useSesion();
   const item = useCarga<ItemDato>(`/api/items/${itemId}`);
@@ -88,7 +87,6 @@ export function Item() {
   const versionId = item.datos ? item.datos.versionCongeladaId ?? item.datos.versionModeloId : null;
   const version = useCarga<VersionDato>(versionId ? `/api/versiones/${versionId}` : null);
   const archivoFuente = useCarga<{ url: string; tipo: string; nombre: string }>(item.datos?.archivoFuenteId ? `/api/archivos/${item.datos.archivoFuenteId}/url` : null);
-  const materiales = useCarga<MaterialMin[]>("/api/materiales");
   const modelos = useCarga<ModeloLista[]>("/api/modelos");
 
   const [pendiente, setPendiente] = useState<Accion | null>(null);
@@ -107,7 +105,6 @@ export function Item() {
     return <div className="flex flex-col gap-3"><Mensaje>Este ítem no pertenece a este proyecto.</Mensaje><Link className="underline" to={`/proyectos/${it.proyectoId}/items/${it.id}`}>Abrir el ítem en su proyecto</Link></div>;
   }
   const d = avance.datos?.items.find((x) => x.itemId === it.id);
-  const nombreMaterial = (mid: string | null) => (mid ? materiales.datos?.find((m) => m.id === mid)?.nombre ?? "—" : "—");
   const acciones = accionesPara(it.estado, rol);
   const revisaChecklist = (rol === "diseno" || rol === "admin") && it.estado === "por_revisar";
   const puntos = checklist.datos?.puntos ?? [];
@@ -245,6 +242,10 @@ export function Item() {
           </div>
           <EstadoGrande tono={TONO_ESTADO_ITEM[it.estado]}>{ETIQUETA_ESTADO_ITEM[it.estado]}</EstadoGrande>
         </div>
+        <nav aria-label="Secciones del ítem" className="flex flex-wrap gap-2 border-t border-gray-200 px-5 py-3">
+          <Link className={BOTON_ENLACE} to={`/proyectos/${id}/items/${it.id}/despiece${consulta.size > 0 ? `?${consulta.toString()}` : ""}`}>Despiece</Link>
+          <Link className={BOTON_ENLACE} to={`/proyectos/${id}/optimizacion`}>Optimización</Link>
+        </nav>
         <section aria-label="Datos del ítem" className="grid gap-x-8 gap-y-4 border-t border-gray-200 p-5 sm:grid-cols-2 lg:grid-cols-4">
           <Dato etiqueta="Cantidad">{it.cantidad}</Dato>
           <Dato etiqueta="Modelo">{version.datos ? `${d?.modeloNombre ?? "—"} (v${version.datos.numero})` : "Sin modelo enlazado todavía"}</Dato>
@@ -420,29 +421,6 @@ export function Item() {
               </Tabla>
               <p className="text-xs text-gray-600">El faltante es del proyecto completo: los ítems comparten el mismo stock.</p>
             </section>
-          )}
-
-          {version.datos && (
-            <Tarjeta>
-              <h2 className="mb-2 text-lg font-semibold">Despiece</h2>
-              <Tabla columnas={["Pieza", "Área", "Material", "Por unidad", `Del lote (×${it.cantidad})`, "Medidas"]}>
-                {version.datos.piezas.map((p) => (
-                  <Fila key={p.id}>
-                    <Celda etiqueta="Pieza">{p.nombre}{piezaDeEtiqueta === p.nombre && <strong className="ml-2 rounded bg-amber-200 px-1.5 py-0.5 text-xs text-amber-900">← pieza de la etiqueta</strong>}</Celda>
-                    <Celda etiqueta="Área">{ETIQUETA_AREA[p.area]}</Celda>
-                    <Celda etiqueta="Material">{nombreMaterial(p.materialId)}</Celda>
-                    <Celda etiqueta="Por unidad">{p.cantidadPorUnidad}</Celda>
-                    <Celda etiqueta="Del lote">{p.cantidadPorUnidad * it.cantidad}</Celda>
-                    <Celda etiqueta="Medidas">{p.largoMm && p.anchoMm ? `${p.largoMm}×${p.anchoMm} mm` : "—"}</Celda>
-                  </Fila>
-                ))}
-              </Tabla>
-              {version.datos.accesorios.length > 0 && (
-                <ul className="mt-3 flex flex-col gap-1 text-sm" aria-label="Accesorios">
-                  {version.datos.accesorios.map((a) => <li key={a.id}>{`Accesorio: ${nombreMaterial(a.materialId)} · ${numero(a.cantidadPorUnidad)} por unidad · ${numero(a.cantidadPorUnidad * it.cantidad)} del lote`}</li>)}
-                </ul>
-              )}
-            </Tarjeta>
           )}
 
           {historial.datos && (historial.datos.cambios.length > 0 || historial.datos.revisiones.length > 0) && (

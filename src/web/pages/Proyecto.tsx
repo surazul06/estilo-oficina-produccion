@@ -208,6 +208,7 @@ export function Proyecto() {
 
       <div className="flex flex-wrap gap-2">
         <Link className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50" to={`/proyectos/${p.id}/requerimiento`}>Requerimiento de materiales</Link>
+        <Link className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50" to={`/proyectos/${p.id}/optimizacion`}>Optimización de materiales</Link>
         <Link className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50" to={`/proyectos/${p.id}/trabajo`}>Trabajo por área</Link>
         <Link className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50" to={`/proyectos/${p.id}/etiquetas`}>Etiquetas de piezas</Link>
         {puedeCargar && !agregando && <Boton onClick={() => setAgregando(true)}>Agregar ítem</Boton>}

@@ -346,3 +346,28 @@ test("con demasiadas etiquetas se recorta y se avisa", async () => {
   expect(r.etiquetas.length).toBe(2000);
   expect(r.recortado).toBe(true);
 });
+
+type Opt = { lineas: { materialId: string; materialNombre: string; unidadCompra: string; color: string | null; estimado: number; optimizado: number | null; registradoPor: string | null; registradoEn: string | null; desactualizado: boolean; archivo: { tipo: string; nombre: string } | null; detalle: { areaPiezasM2: number; areaPlanchaM2: number; minimoTeorico: number; utilizacion: number; aviso: string } | null }[] };
+
+test("la optimización detalla cada material: estimado, optimizado, quién y cuándo, el archivo del resultado y el chequeo contra el área de piezas", async () => {
+  const { deps, app, proyectoId, mel, nuevoItem } = await entorno();
+  await nuevoItem(21, true);
+  const [a] = await deps.db.insert(archivo).values({ tipo: "application/pdf", clave: "x.pdf", nombreOriginal: "sketchcut.pdf", tamanoBytes: 10 }).returning();
+  await post(app, `/api/proyectos/${proyectoId}/optimizado`, "planta", { materialId: mel, color: "panela", cantidad: 10, archivoId: a!.id }, "PUT");
+  const o = await leer<Opt>(app, `/api/proyectos/${proyectoId}/optimizacion`);
+  const l = o.lineas.find((x) => x.materialId === mel)!;
+  expect(l).toMatchObject({ materialNombre: "Melamina 18 mm", unidadCompra: "plancha", color: "panela", optimizado: 10, desactualizado: false, archivo: { tipo: "application/pdf", nombre: "sketchcut.pdf" } });
+  expect(l.estimado).toBeCloseTo(8.654, 2);
+  expect(l.registradoPor).toEqual(expect.any(String));
+  expect(Date.now() - new Date(l.registradoEn!).getTime()).toBeLessThan(10_000);
+  expect(l.detalle).toMatchObject({ minimoTeorico: 9, aviso: "ninguno" });
+  expect(l.detalle!.areaPiezasM2).toBeCloseTo(45.4, 1);
+  expect(l.detalle!.utilizacion).toBeCloseTo(0.865, 2);
+});
+
+test("la optimización muestra también lo que aún no se optimizó, sin inventar datos del registro", async () => {
+  const { app, proyectoId, mel, nuevoItem } = await entorno();
+  await nuevoItem(21, true);
+  const l = (await leer<Opt>(app, `/api/proyectos/${proyectoId}/optimizacion`)).lineas.find((x) => x.materialId === mel)!;
+  expect(l).toMatchObject({ optimizado: null, registradoPor: null, registradoEn: null, archivo: null, detalle: null });
+});

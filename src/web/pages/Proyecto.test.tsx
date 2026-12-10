@@ -191,3 +191,11 @@ test("avisa en la fila cuando el modelo asignado es de otro tipo de mueble (un a
   montar(`/proyectos/${proyectoId}`);
   await screen.findByText(/El ítem es un anaquel, pero el modelo asignado es de mesas/);
 });
+
+test("el proyecto lleva a la sección independiente de optimización", async () => {
+  const { deps } = await entornoWeb("coordinacion");
+  const { proyectoId } = await proyectoConItems(deps);
+  montar(`/proyectos/${proyectoId}`);
+  const enlace = await screen.findByRole("link", { name: "Optimización de materiales" });
+  expect(enlace.getAttribute("href")).toBe(`/proyectos/${proyectoId}/optimizacion`);
+});

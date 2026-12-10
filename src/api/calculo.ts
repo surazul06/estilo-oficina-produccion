@@ -65,14 +65,17 @@ export async function cargarCalculo(db: Db, proyectoId: string) {
 }
 export type Calculo = Awaited<ReturnType<typeof cargarCalculo>>;
 
-/** Aviso del optimizado frente al área real de piezas; null si no se puede calcular (sin plancha o sin piezas). */
-export function avisoDe(c: Calculo, materialId: string, color: string | null, planchas: number) {
+/** Optimizado frente al área real de piezas; null si no se puede calcular (sin plancha o sin piezas). */
+export function detalleOptimizado(c: Calculo, materialId: string, color: string | null, planchas: number) {
   const m = c.materiales.find((x) => x.id === materialId);
   if (!m?.planchaLargoMm || !m.planchaAnchoMm) return null;
   const area = areaPiezasM2(c.itemsCalculo, materialId, color);
   if (area === 0) return null;
-  return verificarOptimizado({ areaPiezasM2: area, areaPlanchaM2: (m.planchaLargoMm * m.planchaAnchoMm) / 1_000_000, planchas }).aviso;
+  const areaPlanchaM2 = (m.planchaLargoMm * m.planchaAnchoMm) / 1_000_000;
+  return { areaPiezasM2: area, areaPlanchaM2, ...verificarOptimizado({ areaPiezasM2: area, areaPlanchaM2, planchas }) };
 }
+
+export const avisoDe = (c: Calculo, materialId: string, color: string | null, planchas: number) => detalleOptimizado(c, materialId, color, planchas)?.aviso ?? null;
 
 export type LineaConNombre = LineaRequerimiento & { materialNombre: string; aviso: string | null };
 
