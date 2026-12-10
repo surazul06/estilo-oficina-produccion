@@ -7,7 +7,9 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "types": ["bun-types"],
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "api", "scripts"]
+  "include": ["src", "api", "scripts"],
+  "exclude": ["src/components/liquid-glass"]
 }
