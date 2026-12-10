@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Analytics } from "@vercel/analytics/react";
 import { Layout } from "./Layout";
 import { SesionProvider, useSesion } from "./sesion";
 import { Checklists } from "./pages/Checklists";
@@ -51,6 +52,7 @@ export function App() {
           <Route path="*" element={<p className="text-gray-700">Esta página no existe</p>} />
         </Route>
       </Routes>
+      <Analytics />
     </SesionProvider>
   );
 }
