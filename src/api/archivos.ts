@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { link, lstat, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { head } from "@vercel/blob";
+import { del, head } from "@vercel/blob";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -44,6 +44,8 @@ export interface AlmacenArchivos {
   urlValida?(clave: string, url: string): boolean;
   /** Solo Blob: ¿el archivo existe de verdad en este almacén y es del tipo reservado? (evita confirmar URLs ajenas o de subidas que no ocurrieron). */
   existe?(url: string, tipo: string): Promise<boolean>;
+  /** Borra el archivo del almacén (al eliminar un proyecto). Si no se puede, no falla: solo queda el archivo suelto en el almacén. */
+  borrar?(clave: string, url: string | null): Promise<void>;
   /** Solo el almacenamiento local: rutas que reciben y sirven los bytes, montadas en /api/archivos/local. */
   rutasLocales?: Hono<{ Variables: VariablesApp }>;
 }
@@ -100,6 +102,7 @@ export function almacenLocal(dir: string): AlmacenArchivos {
     urlSubida: async (clave) => ({ url: `/api/archivos/local/${clave}`, metodo: "PUT" }),
     urlLectura: async (clave) => `/api/archivos/local/${clave}`,
     rutasLocales: rutas,
+    borrar: async (clave) => { if (CLAVE_VALIDA.test(clave)) await unlink(join(dir, clave)).catch(() => {}); },
   };
 }
 
@@ -153,6 +156,7 @@ export function almacenBlob(db: Db, opciones: OpcionesBlob): AlmacenArchivos {
       } catch { return false; }
     },
     existe: async (url, tipo) => (await consultar(url))?.contentType === tipo,
+    borrar: async (_clave, url) => { if (url) await del(url, { token: opciones.token }).catch(() => {}); },
     rutasBlob: rutas,
   };
 }

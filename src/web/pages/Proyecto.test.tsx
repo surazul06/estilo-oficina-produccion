@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { fireEvent, waitFor, within } from "@testing-library/react";
-import { avanceEstacion, avanceItem, itemProyecto, modelo, pieza, versionModelo } from "../../db/schema";
+import { avanceEstacion, avanceItem, itemProyecto, modelo, pieza, proyecto, versionModelo } from "../../db/schema";
 import { proyectoConItems } from "../fixturas";
 import { entornoWeb, montar, screen, usarDom } from "../prueba";
 
@@ -198,4 +198,30 @@ test("el proyecto lleva a la sección independiente de optimización", async () 
   montar(`/proyectos/${proyectoId}`);
   const enlace = await screen.findByRole("link", { name: "Optimización de materiales" });
   expect(enlace.getAttribute("href")).toBe(`/proyectos/${proyectoId}/optimizacion`);
+});
+
+test("coordinación elimina el proyecto escribiendo su nombre; sin eso el botón no actúa", async () => {
+  const { deps } = await entornoWeb("coordinacion");
+  const { proyectoId } = await proyectoConItems(deps);
+  montar(`/proyectos/${proyectoId}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Eliminar proyecto" }));
+  const confirmar = screen.getByRole("button", { name: "Sí, eliminar para siempre" }) as HTMLButtonElement;
+  expect(confirmar.disabled).toBe(true);
+  fireEvent.input(screen.getByLabelText(/Escribe el nombre del proyecto/), { target: { value: "Equipamiento CETPRO" } });
+  expect((screen.getByRole("button", { name: "Sí, eliminar para siempre" }) as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Sí, eliminar para siempre" }));
+  await screen.findByRole("heading", { name: "Proyectos" });
+  expect(await deps.db.select().from(proyecto)).toEqual([]);
+});
+
+test("Planta y Ventas no ven «Eliminar proyecto»", async () => {
+  for (const rol of ["planta", "ventas"] as const) {
+    const { deps } = await entornoWeb(rol);
+    const { proyectoId } = await proyectoConItems(deps);
+    const { cleanup } = await import("@testing-library/react");
+    montar(`/proyectos/${proyectoId}`);
+    await screen.findByRole("heading", { name: "Equipamiento CETPRO" });
+    expect(screen.queryByRole("button", { name: "Eliminar proyecto" })).toBeNull();
+    cleanup();
+  }
 });

@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { CLAVES_COLOR } from "../../domain/tipos";
 import { api } from "../api";
@@ -84,6 +84,10 @@ export function Proyecto() {
   const puedeFecha = rol ? puede(rol, "proyecto.fecha") : false;
   const puedeArchivar = rol ? puede(rol, "proyecto.archivar") : false;
   const [confirmandoArchivar, setConfirmandoArchivar] = useState(false);
+  const puedeEliminar = rol ? puede(rol, "proyecto.eliminar") : false;
+  const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
+  const [nombreEscrito, setNombreEscrito] = useState("");
+  const irA = useNavigate();
   const [errorArchivo, setErrorArchivo] = useState<string | null>(null);
 
   function recargar() { proyecto.recargar(); avance.recargar(); resumen.recargar(); }
@@ -107,6 +111,16 @@ export function Proyecto() {
       await api(`/api/proyectos/${p.id}/${accion}`, { method: "POST" });
       setConfirmandoArchivar(false);
       recargar();
+    } catch (err) {
+      setErrorArchivo(mensajeDe(err));
+    }
+  }
+
+  async function eliminar() {
+    setErrorArchivo(null);
+    try {
+      await api(`/api/proyectos/${p.id}`, { method: "DELETE", body: JSON.stringify({ confirmar: nombreEscrito }) });
+      irA("/proyectos");
     } catch (err) {
       setErrorArchivo(mensajeDe(err));
     }
@@ -213,7 +227,18 @@ export function Proyecto() {
         <Link className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50" to={`/proyectos/${p.id}/etiquetas`}>Etiquetas de piezas</Link>
         {puedeCargar && !agregando && <Boton onClick={() => setAgregando(true)}>Agregar ítem</Boton>}
         {puedeArchivar && p.estado !== "archivado" && !confirmandoArchivar && <Boton variante="suave" onClick={() => setConfirmandoArchivar(true)}>Archivar proyecto</Boton>}
+        {puedeEliminar && !confirmandoEliminar && <Boton variante="suave" onClick={() => setConfirmandoEliminar(true)}>Eliminar proyecto</Boton>}
       </div>
+      {confirmandoEliminar && (
+        <Tarjeta>
+          <p className="font-medium">¿Eliminar este proyecto para siempre? Se borran sus ítems, avance, despachos, revisiones, optimizados y archivos. No se puede deshacer; si solo quieres sacarlo de la lista, archívalo. Podrás volver a cargarlo desde cero.</p>
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            <Campo id="nombre-eliminar" etiqueta={`Escribe el nombre del proyecto para confirmar: ${p.nombre}`} defaultValue="" onInput={(e) => setNombreEscrito(e.currentTarget.value)} autoComplete="off" />
+            <Boton variante="peligro" disabled={nombreEscrito.trim() !== p.nombre} onClick={eliminar}>Sí, eliminar para siempre</Boton>
+            <Boton variante="suave" onClick={() => { setConfirmandoEliminar(false); setNombreEscrito(""); }}>Cancelar</Boton>
+          </div>
+        </Tarjeta>
+      )}
       {confirmandoArchivar && (
         <Tarjeta>
           <p className="font-medium">¿Archivar este proyecto? Dejará de verse en la lista principal. Se podrá restaurar cuando quieras desde «Ver archivados».</p>

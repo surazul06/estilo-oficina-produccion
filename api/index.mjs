@@ -1,4 +1,4 @@
-// huella: 2e4632d5e797e9ea
+// huella: e7e1caf239f8f805
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -58705,6 +58705,7 @@ var PERMITIDOS = {
   "avance.registrar": ["planta", "coordinacion"],
   "proyecto.fecha": ["ventas", "coordinacion", "gerencia"],
   "proyecto.archivar": ["ventas", "coordinacion", "gerencia"],
+  "proyecto.eliminar": ["coordinacion", "gerencia"],
   "despacho.registrar": ["almacen", "coordinacion", "gerencia"]
 };
 var puede = (rol, accion) => rol === "admin" || rol !== "visor" && PERMITIDOS[accion].includes(rol);
@@ -64875,6 +64876,24 @@ var utf8Encoder = new TextEncoder;
  */
 
 // node_modules/@vercel/blob/dist/index.js
+async function del(urlOrPathname, options) {
+  const urls = Array.isArray(urlOrPathname) ? urlOrPathname : [urlOrPathname];
+  if ((options == null ? undefined : options.ifMatch) && urls.length > 1) {
+    throw new BlobError("ifMatch can only be used when deleting a single URL.");
+  }
+  const headers = {
+    "content-type": "application/json"
+  };
+  if (options == null ? undefined : options.ifMatch) {
+    headers["x-if-match"] = options.ifMatch;
+  }
+  await requestApi("/delete", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ urls }),
+    signal: options == null ? undefined : options.abortSignal
+  }, options);
+}
 async function head(urlOrPathname, options) {
   const searchParams = new URLSearchParams({ url: urlOrPathname });
   const response = await requestApi(`?${searchParams.toString()}`, {
@@ -65319,6 +65338,10 @@ function almacenBlob(db, opciones) {
       }
     },
     existe: async (url, tipo) => (await consultar(url))?.contentType === tipo,
+    borrar: async (_clave, url) => {
+      if (url)
+        await del(url, { token: opciones.token }).catch(() => {});
+    },
     rutasBlob: rutas
   };
 }
@@ -65645,7 +65668,7 @@ async function verificarVersion(db, versionModeloId, descripcion) {
   if (aviso)
     throw new ErrorDominio(aviso, "conflicto");
 }
-function rutasProyectos({ db }) {
+function rutasProyectos({ db, almacen }) {
   const r = new Hono2;
   r.post("/", guardia("proyecto.crear"), async (c) => {
     const [p] = await db.insert(proyecto).values(await leerCuerpo(c, ProyectoNuevo)).returning();
@@ -65704,6 +65727,53 @@ function rutasProyectos({ db }) {
   };
   r.post("/:id/archivar", guardia("proyecto.archivar"), cambiarEstado("archivado"));
   r.post("/:id/restaurar", guardia("proyecto.archivar"), cambiarEstado("activo"));
+  r.delete("/:id", guardia("proyecto.eliminar"), async (c) => {
+    const proyectoId = c.req.param("id");
+    const [p] = await db.select().from(proyecto).where(eq(proyecto.id, proyectoId));
+    if (!p)
+      throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
+    const { confirmar } = await leerCuerpo(c, object({ confirmar: string2() }));
+    if (confirmar.trim() !== p.nombre)
+      throw new ErrorDominio("Para eliminar el proyecto escribe su nombre exacto");
+    const items = await db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, proyectoId));
+    const itemIds = items.map((i) => i.id);
+    const optimizados = await db.select().from(optimizado).where(eq(optimizado.proyectoId, proyectoId));
+    const candidatos = [...new Set([...items.flatMap((i) => [i.archivoFuenteId, i.imagenArchivoId, i.fichaArchivoId]), ...optimizados.map((o) => o.archivoId)].filter((a) => !!a))];
+    await db.batch([
+      ...itemIds.length ? [
+        db.delete(despacho).where(inArray(despacho.itemId, itemIds)),
+        db.delete(avanceEstacion).where(inArray(avanceEstacion.itemId, itemIds)),
+        db.delete(avanceItem).where(inArray(avanceItem.itemId, itemIds)),
+        db.delete(revision).where(inArray(revision.itemId, itemIds)),
+        db.delete(cambioEstadoItem).where(inArray(cambioEstadoItem.itemId, itemIds))
+      ] : [],
+      db.delete(optimizado).where(eq(optimizado.proyectoId, proyectoId)),
+      db.delete(itemProyecto).where(eq(itemProyecto.proyectoId, proyectoId)),
+      db.delete(proyecto).where(eq(proyecto.id, proyectoId))
+    ]);
+    let borrados = 0;
+    if (candidatos.length) {
+      const enUso = new Set;
+      const marcar = (filas) => filas.forEach((f) => f.a && enUso.add(f.a));
+      for (const [columna, tabla] of [
+        [itemProyecto.archivoFuenteId, itemProyecto],
+        [itemProyecto.imagenArchivoId, itemProyecto],
+        [itemProyecto.fichaArchivoId, itemProyecto],
+        [optimizado.archivoId, optimizado],
+        [modelo.imagenArchivoId, modelo],
+        [versionModelo.planoArchivoId, versionModelo],
+        [material.imagenArchivoId, material]
+      ])
+        marcar(await db.select({ a: columna }).from(tabla).where(inArray(columna, candidatos)));
+      const sueltos = (await db.select().from(archivo).where(inArray(archivo.id, candidatos))).filter((a) => !enUso.has(a.id));
+      for (const a of sueltos) {
+        await db.delete(archivo).where(eq(archivo.id, a.id));
+        await almacen.borrar?.(a.clave, a.url).catch(() => {});
+        borrados += 1;
+      }
+    }
+    return c.json({ eliminado: proyectoId, items: itemIds.length, archivos: borrados });
+  });
   r.get("/:id", requiereSesion, async (c) => {
     const [p] = await db.select().from(proyecto).where(eq(proyecto.id, c.req.param("id")));
     if (!p)
