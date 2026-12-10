@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { api } from "../api";
 import { useSesion } from "../sesion";
 import { puede } from "../../domain/permisos";
-import { Boton, Mensaje, Selector, Tarjeta } from "../ui";
+import { GlassTabs } from "@/components/liquid-glass";
+import { Boton, Mensaje, Tarjeta } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
 
 interface Lista { norma: string; version: number | null; puntos: { clave: string; texto: string; orden: number }[] }
@@ -36,7 +37,7 @@ export function Checklists() {
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-bold">Checklists</h1>
-      <Selector etiqueta="Norma" id="norma" value={norma} onChange={(e) => { setNorma(e.target.value); setAviso(null); setErrorForm(null); }} opciones={NORMAS} className="max-w-xs" />
+      <div><GlassTabs aria-label="Norma" value={norma} onValueChange={(v) => { setNorma(v); setAviso(null); setErrorForm(null); }} options={NORMAS.map((n) => ({ value: n.valor, label: n.texto }))} /></div>
       {error && <Mensaje>{error}</Mensaje>}
       {datos && (
         <Tarjeta>

@@ -11,9 +11,22 @@ import { App } from "./App";
 /** DOM de jsdom solo mientras corre el archivo de pruebas; así no contamina las pruebas del servidor. */
 export function usarDom(): void {
   let limpiar: (() => void) | undefined;
-  beforeAll(() => { limpiar = globalJsdom("<!doctype html><html><body></body></html>", { url: "http://localhost/" }); });
+  const eventosDeBun: Record<string, unknown> = {};
+  const EVENTOS = ["Event", "CustomEvent"] as const;
+  beforeAll(() => {
+    for (const n of EVENTOS) eventosDeBun[n] = (globalThis as Record<string, unknown>)[n];
+    limpiar = globalJsdom("<!doctype html><html><body></body></html>", { url: "http://localhost/" });
+    // `new Event(...)` debe crear eventos de jsdom: los componentes de vidrio los lanzan sobre elementos del DOM.
+    const ventana = (globalThis as unknown as { window: Record<string, unknown> }).window;
+    for (const n of EVENTOS) (globalThis as Record<string, unknown>)[n] = ventana[n];
+  });
   afterEach(() => { cleanup(); sessionStorage.clear(); });
-  afterAll(() => limpiar?.());
+  afterAll(async () => {
+    // React 19 agenda trabajo en tareas propias: se deja correr antes de quitar `window`, o fallan «entre pruebas».
+    await new Promise((r) => setTimeout(r, 30));
+    limpiar?.();
+    for (const n of EVENTOS) (globalThis as Record<string, unknown>)[n] = eventosDeBun[n];
+  });
 }
 
 export const respuesta = (cuerpo: unknown, estado = 200) =>

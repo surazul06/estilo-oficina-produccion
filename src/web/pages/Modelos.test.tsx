@@ -27,7 +27,7 @@ test("el filtro por nivel deja solo los modelos de ese nivel", async () => {
   await conModelos();
   montar("/modelos");
   await screen.findByText("Mesa CPU 650");
-  fireEvent.change(screen.getByLabelText("Nivel"), { target: { value: "secundaria" } });
+  fireEvent.click(screen.getByRole("radio", { name: "Secundaria" }));
   await waitFor(() => expect(screen.getAllByRole("row").length).toBe(2));
   expect(screen.getByText("Mesa CPU 650")).toBeTruthy();
 });

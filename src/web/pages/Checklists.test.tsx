@@ -21,9 +21,9 @@ test("cambiar de norma muestra la lista de esa norma y su versión", async () =>
   fireEvent.change(await screen.findByLabelText("Puntos de la lista (uno por línea)"), { target: { value: "Punto uno" } });
   fireEvent.click(screen.getByRole("button", { name: "Guardar nueva versión" }));
   await screen.findByText("Versión 1 guardada");
-  fireEvent.change(screen.getByLabelText("Norma"), { target: { value: "expediente" } });
+  fireEvent.click(screen.getByRole("radio", { name: "Expediente del cliente" }));
   await screen.findByText("Esta norma todavía no tiene lista");
-  fireEvent.change(screen.getByLabelText("Norma"), { target: { value: "minedu_ebr" } });
+  fireEvent.click(screen.getByRole("radio", { name: "MINEDU (EBR)" }));
   await screen.findByText("Versión vigente: 1");
 });
 

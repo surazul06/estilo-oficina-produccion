@@ -1,3 +1,4 @@
+// @ts-nocheck — archivo del kit Liquid Glass, copiado tal cual; no cumple noUncheckedIndexedAccess.
 import { drawDom } from './dom-snapshot'
 import { clamp, getGlassEngine, surfaceColorOf } from './engine'
 

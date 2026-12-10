@@ -1,3 +1,4 @@
+// @ts-nocheck — archivo del kit Liquid Glass, copiado tal cual; no cumple noUncheckedIndexedAccess.
 import { Children, createContext, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
 
 import { drawAround, drawDom } from './dom-snapshot'

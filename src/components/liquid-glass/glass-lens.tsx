@@ -1,3 +1,4 @@
+// @ts-nocheck — archivo del kit Liquid Glass, copiado tal cual; no cumple noUncheckedIndexedAccess.
 'use client'
 
 // GlassLens — the sliding glass lens of a segmented control / tab bar. Bring your own

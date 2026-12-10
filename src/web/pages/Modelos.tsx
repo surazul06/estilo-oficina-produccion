@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { GlassTabs } from "@/components/liquid-glass";
 import { puede } from "../../domain/permisos";
 import { normalizarTexto } from "../../domain/texto";
 import { api } from "../api";
@@ -76,7 +77,7 @@ export function Modelos() {
 
       <Tarjeta>
         <div className="flex flex-wrap items-end gap-3">
-          <Selector etiqueta="Nivel" id="f-nivel" value={nivel} onChange={(e) => setNivel(e.target.value)} opciones={NIVELES} />
+          <GlassTabs aria-label="Nivel" value={nivel} onValueChange={setNivel} options={NIVELES.map((n) => ({ value: n.valor, label: n.texto }))} />
           <Selector etiqueta="Filtrar categoría" id="f-categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} opciones={[{ valor: "", texto: "Todas" }, ...categorias.map((c) => ({ valor: c, texto: c }))]} />
           <form onSubmit={buscar} className="flex items-end gap-2">
             <Campo etiqueta="Buscar" id="q" name="q" type="search" placeholder="Nombre o código" />

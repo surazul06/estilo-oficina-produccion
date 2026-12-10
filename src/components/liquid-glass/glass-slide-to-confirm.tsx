@@ -1,3 +1,4 @@
+// @ts-nocheck — archivo del kit Liquid Glass, copiado tal cual; no cumple noUncheckedIndexedAccess.
 'use client'
 
 // GlassSlideToConfirm — a slide-to-confirm track whose thumb is a liquid glass lens.
