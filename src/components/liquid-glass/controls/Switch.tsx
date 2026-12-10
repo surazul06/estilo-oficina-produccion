@@ -1,3 +1,4 @@
+// @ts-nocheck — archivo del kit Liquid Glass, copiado tal cual; no cumple noUncheckedIndexedAccess.
 'use client'
 
 // Behaviour (role, keyboard, the hidden input a form reads) comes from UI SDK's switch.

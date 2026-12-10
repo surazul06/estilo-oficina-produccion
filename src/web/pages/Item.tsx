@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Checkbox } from "@/components/liquid-glass/controls/Checkbox";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { transicionPermitida } from "../../domain/estados";
@@ -300,11 +301,8 @@ export function Item() {
                     <ul className="flex flex-col gap-2">
                       {puntos.map((p) => (
                         <li key={p.clave}>
-                          <label className="flex items-center gap-2 text-sm">
-                            <input type="checkbox" checked={marcados.has(p.clave)}
-                              onChange={(e) => setMarcados((s) => { const n = new Set(s); if (e.target.checked) n.add(p.clave); else n.delete(p.clave); return n; })} />
-                            {p.texto}
-                          </label>
+                          <Checkbox label={p.texto} checked={marcados.has(p.clave)}
+                            onChange={(marcado) => setMarcados((s) => { const n = new Set(s); if (marcado) n.add(p.clave); else n.delete(p.clave); return n; })} />
                         </li>
                       ))}
                     </ul>

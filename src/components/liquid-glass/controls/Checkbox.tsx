@@ -1,3 +1,4 @@
+// @ts-nocheck — archivo del kit Liquid Glass, copiado tal cual; no cumple noUncheckedIndexedAccess.
 import { Checkbox as CheckboxControl } from '@ui-sdk/react/checkbox'
 import { useId, useRef, type ReactNode } from 'react'
 

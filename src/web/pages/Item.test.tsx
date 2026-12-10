@@ -73,7 +73,8 @@ test("Diseño no puede aprobar hasta marcar todos los puntos del checklist", asy
 test("sin checklist cargado se avisa y se puede aprobar igual", async () => {
   await ficha("diseno");
   await screen.findByText(/No hay checklist cargado para esta norma/);
-  expect(((await screen.findByRole("button", { name: "Aprobar" })) as HTMLButtonElement).disabled).toBe(false);
+  const aprobar = (await screen.findByRole("button", { name: "Aprobar" })) as HTMLButtonElement;
+  await waitFor(() => expect(aprobar.disabled).toBe(false));
 });
 
 test("Observar exige escribir las observaciones y queda en el historial", async () => {
@@ -122,7 +123,7 @@ test("Planta marca toda el área y el ítem avanza 50 %", async () => {
   await ficha("planta", "aprobado");
   fireEvent.click(await screen.findByRole("button", { name: "Marcar toda el área de Melamina" }));
   await screen.findByText("50 %");
-  expect(screen.getAllByText("10 de 10 terminadas").length).toBe(4); // las 4 estaciones de melamina
+  await waitFor(() => expect(screen.getAllByText("10 de 10 terminadas").length).toBe(4)); // las 4 estaciones de melamina
 });
 
 test("Planta escribe cuántas unidades lleva en una estación y el avance sigue ese número", async () => {

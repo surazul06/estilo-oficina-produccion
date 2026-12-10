@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { Navigate } from "react-router-dom";
 import { Boton, Campo, Mensaje, Tarjeta } from "../ui";
 import { useSesion } from "../sesion";
@@ -36,9 +37,7 @@ export function Login() {
         <form onSubmit={enviar} className="flex flex-col gap-3">
           <Campo etiqueta="Correo" id="correo" name="correo" type="email" autoComplete="username" required />
           <Campo etiqueta="Contraseña" id="clave" name="clave" type={verClave ? "text" : "password"} autoComplete="current-password" required />
-          <label className="flex items-center gap-2 text-sm text-gray-600">
-            <input type="checkbox" checked={verClave} onChange={(e) => setVerClave(e.target.checked)} /> Mostrar contraseña
-          </label>
+          <Switch label="Mostrar contraseña" size="sm" checked={verClave} onChange={setVerClave} />
           {error && <Mensaje>{error}</Mensaje>}
           <Boton type="submit" disabled={enviando}>{enviando ? "Entrando…" : "Entrar"}</Boton>
         </form>
