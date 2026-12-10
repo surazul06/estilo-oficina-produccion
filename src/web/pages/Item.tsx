@@ -11,9 +11,9 @@ import { VisorPlano } from "../componentes/VisorPlano";
 import { SubirArchivo } from "../componentes/SubirArchivo";
 import { ETIQUETA_AREA, ETIQUETA_ESTADO_AVANCE, ETIQUETA_ESTADO_ITEM, fechaCorta, TONO_AVANCE, TONO_ESTADO_ITEM } from "../formato";
 import { useSesion } from "../sesion";
-import { Boton, Campo, Celda, Dato, EstadoGrande, Etiqueta, Fila, Mensaje, rellenoDe, Selector, Tabla, Tarjeta, Ubicacion, type Tono } from "../ui";
+import { Boton, Campo, Dato, EstadoGrande, Etiqueta, Mensaje, rellenoDe, Selector, Tarjeta, Ubicacion } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
-import { Barra, type AvanceProyecto, type Necesidad } from "./Proyecto";
+import { Barra, type AvanceProyecto } from "./Proyecto";
 import type { ProyectoFila } from "./Proyectos";
 
 interface ItemDato {
@@ -60,15 +60,6 @@ function accionesPara(estado: EstadoItem, rol: Parameters<typeof transicionPermi
     { hacia: "por_revisar", etiqueta: "Volver a revisión", pideTexto: true },
   ];
   return candidatas.filter((a) => transicionPermitida(estado, a.hacia, rol));
-}
-
-function textoNecesidad(n: Necesidad): string {
-  switch (n.estado) {
-    case "hay": return "Hay stock";
-    case "falta": return `Faltan ${numero(n.faltante ?? 0)}`;
-    case "sin_dato_stock": return "Sin dato de stock";
-    case "sin_calculo": return "Sin cálculo: falta el optimizado de Planta";
-  }
 }
 
 export function Item() {
@@ -392,35 +383,6 @@ export function Item() {
               )}
               {errorDespacho && <div className="mt-2"><Mensaje>{errorDespacho}</Mensaje></div>}
             </Tarjeta>
-          )}
-
-          {d?.aprobado && d.necesidades.length > 0 && (
-            <section className="flex flex-col gap-2" aria-label="Materiales y accesorios">
-              <h2 className="text-lg font-semibold">Materiales y accesorios</h2>
-              <Tabla columnas={["Foto", "Material", "Color", "Disponibilidad"]}>
-                {d.necesidades.map((n) => {
-                  const tono: Tono = n.estado === "hay" ? "ok" : n.estado === "falta" ? "error" : "aviso";
-                  return (
-                    <Fila key={`${n.materialId}-${n.color}`} borde={tono}>
-                      <Celda etiqueta="Foto">
-                        {n.imagenUrl
-                          ? <ImagenAmpliable src={n.imagenUrl} alt={`Imagen de ${n.materialNombre}`} className="h-12 w-12 rounded-md border border-gray-200 object-cover" />
-                          : <span className="grid h-12 w-12 place-items-center rounded-md border border-dashed border-gray-300 text-[10px] text-gray-500">Sin foto</span>}
-                      </Celda>
-                      <Celda etiqueta="Material"><span className="font-semibold">{n.materialNombre}</span></Celda>
-                      <Celda etiqueta="Color">{n.color ?? "—"}</Celda>
-                      <Celda etiqueta="Disponibilidad" tono={tono}>
-                        <span className="flex flex-col items-center gap-1">
-                          <span>{textoNecesidad(n)}</span>
-                          {(n.estado === "hay" || n.estado === "falta") && n.stockDesactualizado && <span className="rounded-full bg-white/70 px-2 text-xs font-semibold text-amber-900">Desactualizado</span>}
-                        </span>
-                      </Celda>
-                    </Fila>
-                  );
-                })}
-              </Tabla>
-              <p className="text-xs text-gray-600">El faltante es del proyecto completo: los ítems comparten el mismo stock.</p>
-            </section>
           )}
 
           {historial.datos && (historial.datos.cambios.length > 0 || historial.datos.revisiones.length > 0) && (

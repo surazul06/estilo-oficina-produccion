@@ -149,26 +149,11 @@ test("Planta carga las horas estimadas de un área", async () => {
   expect(screen.getByText("Horas estimadas: sin estimar")).toBeTruthy(); // metal
 });
 
-test("el ítem aprobado lista sus materiales y accesorios con su situación de stock y la foto", async () => {
-  const { deps, reg } = await ficha("planta", "aprobado");
-  const [a] = await deps.db.insert(archivo).values({ tipo: "image/webp", clave: "regaton.webp", nombreOriginal: "regaton.webp", tamanoBytes: 5 }).returning();
-  await deps.db.update(material).set({ imagenArchivoId: a!.id }).where(eq(material.id, reg));
-  const { cleanup } = await import("@testing-library/react");
-  cleanup();
-  const [it] = await deps.db.select().from(itemProyecto).where(eq(itemProyecto.descripcion, "Mesa CPU aula 1"));
-  montar(`/proyectos/${it!.proyectoId}/items/${it!.id}`);
-  await screen.findByText("Regatón de PVC");
-  expect(screen.getAllByText("Sin dato de stock").length).toBe(3);
-  await waitFor(() => expect(screen.getByAltText("Imagen de Regatón de PVC")).toBeTruthy());
-});
-
-test("un ítem con stock insuficiente muestra cuánto falta", async () => {
-  const { deps, reg } = await entornoWeb("planta").then(async ({ deps }) => ({ deps, ...(await proyectoConItems(deps)) }));
-  const { stock } = await import("../../db/schema");
-  await deps.db.insert(stock).values({ materialId: reg, color: "Negro", cantidad: 12, actualizadoEn: new Date() });
-  const [it] = await deps.db.select().from(itemProyecto).where(eq(itemProyecto.descripcion, "Mesa CPU aula 1"));
-  montar(`/proyectos/${it!.proyectoId}/items/${it!.id}`);
-  await screen.findByText("Faltan 28"); // 40 regatones necesarios − 12
+test("la ficha del ítem no mezcla los materiales: eso vive en la sección Optimización", async () => {
+  await ficha("planta", "aprobado");
+  await screen.findByRole("heading", { name: "Mesa CPU aula 1" });
+  expect(screen.queryByRole("region", { name: "Materiales y accesorios" })).toBeNull();
+  expect(screen.queryByText("Regatón de PVC")).toBeNull();
 });
 
 test("Ventas corrige los colores de un ítem por revisar", async () => {

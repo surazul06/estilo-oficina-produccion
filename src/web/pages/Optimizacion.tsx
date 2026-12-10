@@ -6,8 +6,9 @@ import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { SubirArchivo } from "../componentes/SubirArchivo";
 import { fechaCorta } from "../formato";
 import { useSesion } from "../sesion";
-import { Boton, Campo, Dato, Etiqueta, Mensaje, Selector, Tarjeta, Ubicacion } from "../ui";
+import { Boton, Campo, Celda, Dato, Etiqueta, Fila, Mensaje, Selector, Tabla, Tarjeta, Ubicacion, type Tono } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
+import type { AvanceProyecto, Necesidad } from "./Proyecto";
 import type { ProyectoFila } from "./Proyectos";
 
 interface DetalleOptimizado { areaPiezasM2: number; areaPlanchaM2: number; minimoTeorico: number; utilizacion: number; aviso: "ninguno" | "por_debajo_del_minimo" | "muy_ajustado" }
@@ -21,6 +22,14 @@ interface LineaOptimizacion {
 interface MaterialDato { id: string; nombre: string }
 
 const numero = (n: number) => new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 }).format(n);
+function textoNecesidad(n: Necesidad): string {
+  switch (n.estado) {
+    case "hay": return "Hay stock";
+    case "falta": return `Faltan ${numero(n.faltante ?? 0)}`;
+    case "sin_dato_stock": return "Sin dato de stock";
+    case "sin_calculo": return "Sin cálculo: falta el optimizado de Planta";
+  }
+}
 const TEXTO_AVISO = {
   por_debajo_del_minimo: "Optimizado por debajo del mínimo teórico: revisa el cálculo",
   muy_ajustado: "Optimizado muy ajustado respecto al área de las piezas",
@@ -33,6 +42,8 @@ export function Optimizacion() {
   const proyecto = useCarga<ProyectoFila>(`/api/proyectos/${id}`);
   const datos = useCarga<{ lineas: LineaOptimizacion[] }>(`/api/proyectos/${id}/optimizacion`);
   const materiales = useCarga<MaterialDato[]>("/api/materiales");
+  const avance = useCarga<AvanceProyecto>(`/api/proyectos/${id}/avance`);
+  const itemsConMateriales = (avance.datos?.items ?? []).filter((i) => i.aprobado && i.necesidades.length > 0);
   const [formulario, setFormulario] = useState<{ materialId: string; color: string } | null>(null);
   const [archivoId, setArchivoId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -108,6 +119,40 @@ export function Optimizacion() {
           </section>
         );
       })}
+
+      {itemsConMateriales.length > 0 && (
+        <section aria-label="Materiales y accesorios por ítem" className="flex flex-col gap-4">
+          <h2 className="text-lg font-semibold">Materiales y accesorios por ítem</h2>
+          {itemsConMateriales.map((it) => (
+            <div key={it.itemId} className="flex flex-col gap-2">
+              <Link className="font-semibold text-blue-700 hover:underline" to={`/proyectos/${id}/items/${it.itemId}`}>{it.descripcion}</Link>
+              <Tabla columnas={["Foto", "Material", "Color", "Disponibilidad"]}>
+                {it.necesidades.map((n) => {
+                  const tono: Tono = n.estado === "hay" ? "ok" : n.estado === "falta" ? "error" : "aviso";
+                  return (
+                    <Fila key={`${n.materialId}-${n.color}`} borde={tono}>
+                      <Celda etiqueta="Foto">
+                        {n.imagenUrl
+                          ? <ImagenAmpliable src={n.imagenUrl} alt={`Imagen de ${n.materialNombre}`} className="h-12 w-12 rounded-md border border-gray-200 object-cover" />
+                          : <span className="grid h-12 w-12 place-items-center rounded-md border border-dashed border-gray-300 text-[10px] text-gray-500">Sin foto</span>}
+                      </Celda>
+                      <Celda etiqueta="Material"><span className="font-semibold">{n.materialNombre}</span></Celda>
+                      <Celda etiqueta="Color">{n.color ?? "—"}</Celda>
+                      <Celda etiqueta="Disponibilidad" tono={tono}>
+                        <span className="flex flex-col items-center gap-1">
+                          <span>{textoNecesidad(n)}</span>
+                          {(n.estado === "hay" || n.estado === "falta") && n.stockDesactualizado && <span className="rounded-full bg-white/70 px-2 text-xs font-semibold text-amber-900">Desactualizado</span>}
+                        </span>
+                      </Celda>
+                    </Fila>
+                  );
+                })}
+              </Tabla>
+            </div>
+          ))}
+          <p className="text-xs text-gray-600">El faltante es del proyecto completo: los ítems comparten el mismo stock.</p>
+        </section>
+      )}
 
       {puedeOptimizar && !formulario && datos.datos && <div><Boton variante="suave" onClick={() => setFormulario({ materialId: mats[0]?.id ?? "", color: "" })}>Registrar optimizado de otro material</Boton></div>}
       {puedeOptimizar && formulario && (

@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { fireEvent, waitFor, within } from "@testing-library/react";
 import { eq } from "drizzle-orm";
-import { archivo, cambioEstadoItem, optimizado, pieza } from "../../db/schema";
+import { archivo, cambioEstadoItem, material, optimizado, pieza } from "../../db/schema";
 import { proyectoConItems } from "../fixturas";
 import { entornoWeb, montar, screen, usarDom } from "../prueba";
 import type { Rol } from "../../domain/tipos";
@@ -103,4 +103,29 @@ test("hay un enlace de vuelta al requerimiento", async () => {
   abrir();
   await tarjetaDe("Melamina 18 mm · Haya");
   expect(screen.getByRole("link", { name: "Requerimiento de materiales" }).getAttribute("href")).toBe(`/proyectos/${proyectoId}/requerimiento`);
+});
+
+test("la optimización lista los materiales y accesorios de cada ítem aprobado con su stock y la foto", async () => {
+  const { deps, proyectoId, reg } = await pantalla("planta");
+  const [a] = await deps.db.insert(archivo).values({ tipo: "image/webp", clave: "regaton.webp", nombreOriginal: "regaton.webp", tamanoBytes: 5 }).returning();
+  await deps.db.update(material).set({ imagenArchivoId: a!.id }).where(eq(material.id, reg));
+  const { cleanup } = await import("@testing-library/react");
+  cleanup();
+  montar(`/proyectos/${proyectoId}/optimizacion`);
+  const zona = await screen.findByRole("region", { name: "Materiales y accesorios por ítem" });
+  await within(zona).findByText("Regatón de PVC");
+  expect(within(zona).getByRole("link", { name: "Mesa CPU aula 1" })).toBeTruthy();
+  expect(within(zona).queryByText("Mesa CPU aula 2")).toBeNull(); // por revisar: no es aprobado
+  expect(within(zona).getAllByText("Sin dato de stock").length).toBe(3);
+  await waitFor(() => expect(within(zona).getByAltText("Imagen de Regatón de PVC")).toBeTruthy());
+});
+
+test("con stock insuficiente la optimización muestra cuánto falta de cada material", async () => {
+  const { deps, proyectoId, reg } = await pantalla("planta");
+  const { stock } = await import("../../db/schema");
+  await deps.db.insert(stock).values({ materialId: reg, color: "Negro", cantidad: 12, actualizadoEn: new Date() });
+  const { cleanup } = await import("@testing-library/react");
+  cleanup();
+  montar(`/proyectos/${proyectoId}/optimizacion`);
+  await screen.findByText("Faltan 28"); // 40 regatones necesarios − 12
 });
