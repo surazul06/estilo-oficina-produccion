@@ -371,3 +371,27 @@ test("la optimización muestra también lo que aún no se optimizó, sin inventa
   const l = (await leer<Opt>(app, `/api/proyectos/${proyectoId}/optimizacion`)).lineas.find((x) => x.materialId === mel)!;
   expect(l).toMatchObject({ optimizado: null, registradoPor: null, registradoEn: null, archivo: null, detalle: null });
 });
+
+test("un ítem aprobado con el modelo de otro tipo de mueble no cuenta como trabajo ni como material, y se avisa", async () => {
+  const { proyectoConItems } = await import("../../web/fixturas");
+  const deps = await depsDePrueba({ config: { liberacionActiva: false, diasStockVigente: 30 } });
+  const app = crearApp(deps);
+  const f = await proyectoConItems(deps);
+  // Un anaquel metálico enlazado, por error, al modelo de la Mesa CPU y aprobado.
+  const [mal] = await deps.db.insert(itemProyecto).values({
+    proyectoId: f.proyectoId, descripcion: "ANAQUEL METALICO CON BANDEJAS 80X50X1.80", cantidad: 6, versionModeloId: f.versionId, versionCongeladaId: f.versionId,
+    estado: "aprobado_tecnico", colores: { melamina: "Haya", metal: "Negro" },
+  }).returning();
+
+  const trabajo = await leer<{ itemId: string }[]>(app, `/api/proyectos/${f.proyectoId}/trabajo?area=melamina`);
+  expect(trabajo.some((l) => l.itemId === mal!.id)).toBe(false);
+  expect(trabajo.some((l) => l.itemId === f.aprobado)).toBe(true);
+  const etiquetas = await leer<{ items: { id: string }[] }>(app, `/api/proyectos/${f.proyectoId}/etiquetas`);
+  expect(etiquetas.items.some((i) => i.id === mal!.id)).toBe(false);
+  const avance = await leer<{ items: { itemId: string; areas: unknown[]; modeloEquivocado: boolean; aviso: string | null }[] }>(app, `/api/proyectos/${f.proyectoId}/avance`);
+  const fila = avance.items.find((i) => i.itemId === mal!.id)!;
+  expect(fila.areas).toEqual([]);
+  expect(fila.modeloEquivocado).toBe(true);
+  expect(fila.aviso).toMatch(/anaquel/i);
+  expect(avance.items.find((i) => i.itemId === f.aprobado)!.modeloEquivocado).toBe(false);
+});

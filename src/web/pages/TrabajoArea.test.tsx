@@ -125,3 +125,18 @@ test("sin ítems aprobados se explica en vez de quedar en blanco", async () => {
   fireEvent.click(await screen.findByRole("tab", { name: "Metal" }));
   await screen.findByText(/No hay ítems aprobados con trabajo de metal/);
 });
+
+test("un ítem aprobado con el modelo de otro tipo de mueble no aparece como trabajo y se avisa aparte", async () => {
+  const { deps } = await entornoWeb("planta");
+  const f = await proyectoConItems(deps);
+  await deps.db.insert(itemProyecto).values({
+    proyectoId: f.proyectoId, descripcion: "ANAQUEL METALICO CON BANDEJAS 80X50X1.80", cantidad: 6, versionModeloId: f.versionId, versionCongeladaId: f.versionId,
+    estado: "aprobado_tecnico", colores: { melamina: "Haya", metal: "Negro" },
+  });
+  montar(`/proyectos/${f.proyectoId}/trabajo`);
+  await screen.findByText("Tablero superior");
+  const aviso = await screen.findByRole("region", { name: "Ítems sin trabajo por modelo equivocado" });
+  expect(within(aviso).getByText(/ANAQUEL METALICO CON BANDEJAS/)).toBeTruthy();
+  expect(within(aviso).getByText(/anaquel, pero el modelo asignado es de mesas/)).toBeTruthy();
+  expect(screen.queryAllByText(/ANAQUEL METALICO/).length).toBe(1); // solo en el aviso, no en el tablero ni en las tarjetas
+});

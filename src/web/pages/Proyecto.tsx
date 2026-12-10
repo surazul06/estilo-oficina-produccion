@@ -22,7 +22,7 @@ export interface Necesidad {
 export interface AvanceItemDato {
   itemId: string; descripcion: string; cantidad: number; despachadas: number; aprobado: boolean; porcentaje: number; modeloNombre: string | null; imagenUrl: string | null; fichaUrl: string | null;
   areas: { area: "melamina" | "metal" | "tercero"; estado: "pendiente" | "en_proceso" | "terminado"; terminadas: number; equivalente: number; cantidad: number; horasEstimadas: number | null; estaciones: { estacion: string; terminadas: number }[] }[];
-  tipo: TipoMueble; areasModelo: ("melamina" | "metal" | "tercero")[]; aviso: string | null;
+  tipo: TipoMueble; areasModelo: ("melamina" | "metal" | "tercero")[]; aviso: string | null; modeloEquivocado: boolean;
   necesidades: Necesidad[];
 }
 export interface AvanceProyecto {

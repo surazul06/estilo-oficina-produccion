@@ -1,4 +1,4 @@
-// huella: fad7eca7766eb1a0
+// huella: 2e4632d5e797e9ea
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -63159,18 +63159,24 @@ async function cargarCalculo(db, proyectoId) {
     throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
   const items = await db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, proyectoId));
   const versiones = [...new Set(items.filter((i) => aprobado(i.estado)).map((i) => i.versionCongeladaId).filter((v) => !!v))];
-  const [piezas, accesorios, materiales, optimizados, stocks, cambios] = await Promise.all([
+  const [piezas, accesorios, materiales, optimizados, stocks, cambios, modelosDeVersion] = await Promise.all([
     versiones.length ? db.select().from(pieza).where(inArray(pieza.versionModeloId, versiones)) : [],
     versiones.length ? db.select().from(accesorioModelo).where(inArray(accesorioModelo.versionModeloId, versiones)) : [],
     db.select().from(material),
     db.select().from(optimizado).where(eq(optimizado.proyectoId, proyectoId)),
     db.select().from(stock),
-    items.length ? db.select({ desde: cambioEstadoItem.desde, hacia: cambioEstadoItem.hacia, creadoEn: cambioEstadoItem.creadoEn }).from(cambioEstadoItem).where(inArray(cambioEstadoItem.itemId, items.map((i) => i.id))) : []
+    items.length ? db.select({ desde: cambioEstadoItem.desde, hacia: cambioEstadoItem.hacia, creadoEn: cambioEstadoItem.creadoEn }).from(cambioEstadoItem).where(inArray(cambioEstadoItem.itemId, items.map((i) => i.id))) : [],
+    versiones.length ? db.select({ versionId: versionModelo.id, categoria: modelo.categoria, nombre: modelo.nombre }).from(versionModelo).innerJoin(modelo, eq(modelo.id, versionModelo.modeloId)).where(inArray(versionModelo.id, versiones)) : []
   ]);
+  const modeloPorVersion = new Map(modelosDeVersion.map((m) => [m.versionId, m]));
+  const modeloEquivocado = new Set(items.filter((i) => {
+    const m = i.versionCongeladaId ? modeloPorVersion.get(i.versionCongeladaId) : undefined;
+    return aprobado(i.estado) && !!m && avisoDeTipo(i.descripcion, m) !== null;
+  }).map((i) => i.id));
   const ultimoCambioDeAprobados = Math.max(0, ...cambios.filter((c) => aprobado(c.desde) !== aprobado(c.hacia)).map((c) => c.creadoEn.getTime()));
   const nombre = new Map(materiales.map((m) => [m.id, m.nombre]));
   const itemsCalculo = items.map((i) => {
-    const componentes = !aprobado(i.estado) ? [] : [
+    const componentes = !aprobado(i.estado) || modeloEquivocado.has(i.id) ? [] : [
       ...piezas.filter((x) => x.versionModeloId === i.versionCongeladaId).map((x) => ({
         materialId: x.materialId,
         origen: x.area,
@@ -63200,7 +63206,7 @@ async function cargarCalculo(db, proyectoId) {
     cantidad: i.cantidad,
     colores: i.colores,
     versionId: i.versionCongeladaId,
-    piezas: !aprobado(i.estado) ? [] : piezas.filter((x) => x.versionModeloId === i.versionCongeladaId && x.materialId && x.largoMm && x.anchoMm).map((x) => ({
+    piezas: !aprobado(i.estado) || modeloEquivocado.has(i.id) ? [] : piezas.filter((x) => x.versionModeloId === i.versionCongeladaId && x.materialId && x.largoMm && x.anchoMm).map((x) => ({
       descripcion: x.nombre,
       materialId: x.materialId,
       claveColor: x.claveColor,
@@ -63217,6 +63223,7 @@ async function cargarCalculo(db, proyectoId) {
   return {
     proyecto: p,
     items,
+    modeloEquivocado,
     itemsCalculo,
     itemsCorte,
     materiales,
@@ -63365,6 +63372,7 @@ async function calcularAvance(db, almacen, config, proyectoId) {
       tipo: (mod ? tipoDeMueble(mod.categoria) : "otro") !== "otro" ? tipoDeMueble(mod.categoria) : tipoDeMueble(it.descripcion),
       areasModelo,
       aviso: avisoTipo ?? avisoDeAreas(it.descripcion, areasModelo),
+      modeloEquivocado: calculo.modeloEquivocado.has(it.id),
       modeloNombre: mod?.nombre ?? null,
       imagenUrl: (mod?.imagenArchivoId && !avisoTipo ? urls.get(mod.imagenArchivoId) : undefined) ?? (it.imagenArchivoId ? urls.get(it.imagenArchivoId) : undefined) ?? null,
       fichaUrl: it.fichaArchivoId ? urls.get(it.fichaArchivoId) ?? null : null,

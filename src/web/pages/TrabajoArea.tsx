@@ -30,6 +30,8 @@ export function TrabajoArea() {
     grupos.set(l.itemId, g);
   }
 
+  const excluidos = (avance.datos?.items ?? []).filter((x) => x.modeloEquivocado);
+
   // Una estación (corte, canteado…) o, sin estación, toda el área de una vez.
   async function marcar(itemId: string, terminadas: number, estacion?: string) {
     setError(null);
@@ -60,6 +62,17 @@ export function TrabajoArea() {
       {trabajo.error && <Mensaje>{trabajo.error}</Mensaje>}
       {trabajo.cargando && !trabajo.datos && <p className="text-gray-600">Cargando…</p>}
       {trabajo.datos && grupos.size === 0 && <p className="text-gray-600">{`No hay ítems aprobados con trabajo de ${area}.`}</p>}
+
+      {excluidos.length > 0 && (
+        <section aria-label="Ítems sin trabajo por modelo equivocado" className="flex flex-col gap-1 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
+          <h2 className="font-semibold text-amber-900">Ítems aprobados que no cuentan como trabajo: su modelo es de otro tipo de mueble</h2>
+          <ul className="flex flex-col gap-1">
+            {excluidos.map((x) => (
+              <li key={x.itemId}><Link className="font-semibold text-blue-700 hover:underline" to={`/proyectos/${id}/items/${x.itemId}`}>{x.descripcion}</Link>{x.aviso ? ` — ${x.aviso}` : ""}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {filasTablero.length > 0 && (
         <section aria-label={`Tablero de ${area}`} className="flex flex-col gap-2">

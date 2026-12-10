@@ -84,6 +84,8 @@ export async function calcularAvance(db: Db, almacen: AlmacenArchivos, config: C
       areasModelo,
       // Primero el desajuste de tipo (anaquel con el modelo de una mesa) y, si no hay, el de materiales.
       aviso: avisoTipo ?? avisoDeAreas(it.descripcion, areasModelo),
+      // Aprobado con el modelo de otro tipo de mueble: no cuenta como trabajo ni como material hasta corregir el modelo.
+      modeloEquivocado: calculo.modeloEquivocado.has(it.id),
       modeloNombre: mod?.nombre ?? null,
       // La foto del modelo de la biblioteca manda; si no tiene, la imagen sacada de la OP. La ficha es la página de este ítem.
       imagenUrl: (mod?.imagenArchivoId && !avisoTipo ? urls.get(mod.imagenArchivoId) : undefined) ?? (it.imagenArchivoId ? urls.get(it.imagenArchivoId) : undefined) ?? null,

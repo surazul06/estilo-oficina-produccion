@@ -1,6 +1,6 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "../db/cliente";
-import { accesorioModelo, cambioEstadoItem, itemProyecto, material, optimizado, pieza, proyecto, stock } from "../db/schema";
+import { accesorioModelo, cambioEstadoItem, itemProyecto, material, modelo, optimizado, pieza, proyecto, stock, versionModelo } from "../db/schema";
 import { ErrorDominio } from "../domain/errores";
 import type { ItemCorte } from "../domain/listado-corte";
 import {
@@ -8,6 +8,7 @@ import {
   type ComponenteModelo, type ItemCalculo, type LineaRequerimiento, type ResultadoExplosion,
 } from "../domain/explosion";
 import type { ClaveColor } from "../domain/tipos";
+import { avisoDeTipo } from "../domain/tipo-mueble";
 import type { Config } from "./tipos";
 
 const aprobado = (estado: string) => estado === "aprobado_tecnico" || estado === "liberado";
@@ -18,21 +19,28 @@ export async function cargarCalculo(db: Db, proyectoId: string) {
   if (!p) throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
   const items = await db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, proyectoId));
   const versiones = [...new Set(items.filter((i) => aprobado(i.estado)).map((i) => i.versionCongeladaId).filter((v): v is string => !!v))];
-  const [piezas, accesorios, materiales, optimizados, stocks, cambios] = await Promise.all([
+  const [piezas, accesorios, materiales, optimizados, stocks, cambios, modelosDeVersion] = await Promise.all([
     versiones.length ? db.select().from(pieza).where(inArray(pieza.versionModeloId, versiones)) : [],
     versiones.length ? db.select().from(accesorioModelo).where(inArray(accesorioModelo.versionModeloId, versiones)) : [],
     db.select().from(material),
     db.select().from(optimizado).where(eq(optimizado.proyectoId, proyectoId)),
     db.select().from(stock),
     items.length ? db.select({ desde: cambioEstadoItem.desde, hacia: cambioEstadoItem.hacia, creadoEn: cambioEstadoItem.creadoEn }).from(cambioEstadoItem).where(inArray(cambioEstadoItem.itemId, items.map((i) => i.id))) : [],
+    versiones.length ? db.select({ versionId: versionModelo.id, categoria: modelo.categoria, nombre: modelo.nombre }).from(versionModelo).innerJoin(modelo, eq(modelo.id, versionModelo.modeloId)).where(inArray(versionModelo.id, versiones)) : [],
   ]);
+  // Un ítem con el modelo de otro tipo de mueble (un anaquel con el de una mesa) no aporta piezas ni material hasta que se corrija el modelo.
+  const modeloPorVersion = new Map(modelosDeVersion.map((m) => [m.versionId, m]));
+  const modeloEquivocado = new Set(items.filter((i) => {
+    const m = i.versionCongeladaId ? modeloPorVersion.get(i.versionCongeladaId) : undefined;
+    return aprobado(i.estado) && !!m && avisoDeTipo(i.descripcion, m) !== null;
+  }).map((i) => i.id));
   // Un optimizado queda viejo si, después de registrarlo, algún ítem entró o salió del conjunto de aprobados.
   // Pasar de aprobado a liberado (o al revés) no cambia las piezas, así que no cuenta.
   const ultimoCambioDeAprobados = Math.max(0, ...cambios.filter((c) => aprobado(c.desde) !== aprobado(c.hacia)).map((c) => c.creadoEn.getTime()));
   const nombre = new Map(materiales.map((m) => [m.id, m.nombre]));
 
   const itemsCalculo: ItemCalculo[] = items.map((i) => {
-    const componentes: ComponenteModelo[] = !aprobado(i.estado) ? [] : [
+    const componentes: ComponenteModelo[] = !aprobado(i.estado) || modeloEquivocado.has(i.id) ? [] : [
       ...piezas.filter((x) => x.versionModeloId === i.versionCongeladaId).map((x) => ({
         materialId: x.materialId, origen: x.area, consumoPorUnidad: x.consumoPorUnidad, claveColor: x.claveColor,
         descripcion: x.nombre, cantidadPorUnidad: x.cantidadPorUnidad, largoMm: x.largoMm, anchoMm: x.anchoMm,
@@ -48,7 +56,7 @@ export async function cargarCalculo(db: Db, proyectoId: string) {
   // Piezas cortables (con material y medidas) de los ítems aprobados, para el listado de corte.
   const itemsCorte: ItemCorte[] = items.map((i) => ({
     itemId: i.id, estado: i.estado, cantidad: i.cantidad, colores: i.colores as Partial<Record<ClaveColor, string>>, versionId: i.versionCongeladaId,
-    piezas: !aprobado(i.estado) ? [] : piezas
+    piezas: !aprobado(i.estado) || modeloEquivocado.has(i.id) ? [] : piezas
       .filter((x) => x.versionModeloId === i.versionCongeladaId && x.materialId && x.largoMm && x.anchoMm)
       .map((x) => ({
         descripcion: x.nombre, materialId: x.materialId!, claveColor: x.claveColor, largoMm: x.largoMm!, anchoMm: x.anchoMm!,
@@ -58,7 +66,7 @@ export async function cargarCalculo(db: Db, proyectoId: string) {
   }));
 
   return {
-    proyecto: p, items, itemsCalculo, itemsCorte, materiales, nombreDe: (id: string) => nombre.get(id) ?? id,
+    proyecto: p, items, modeloEquivocado, itemsCalculo, itemsCorte, materiales, nombreDe: (id: string) => nombre.get(id) ?? id,
     optimizados: optimizados.map((o) => ({ materialId: o.materialId, color: o.color, cantidad: o.cantidad, desactualizado: o.registradoEn.getTime() < ultimoCambioDeAprobados })),
     stocks: stocks.map((s) => ({ materialId: s.materialId, color: s.color, cantidad: s.cantidad, actualizadoEn: s.actualizadoEn })),
   };
