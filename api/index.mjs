@@ -1,4 +1,4 @@
-// huella: 9e96acdd7d519f6e
+// huella: 274e4faa235a1001
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -62910,7 +62910,7 @@ function validarRecepcion(comprada, yaRecibido, nueva) {
   if (!(nueva > 0))
     throw new ErrorDominio("La cantidad a recibir debe ser mayor que 0");
   if (yaRecibido + nueva > comprada + TOLERANCIA) {
-    throw new ErrorDominio(`Solo quedan ${Math.max(0, comprada - yaRecibido)} por recibir (pediste ${nueva})`, "conflicto");
+    throw new ErrorDominio(`Solo quedan ${Math.max(0, comprada - yaRecibido)} por recibir (intentas recibir ${nueva})`, "conflicto");
   }
 }
 
@@ -66415,6 +66415,7 @@ var NuevaCompra = object({
   fecha: exports_coerce.date().nullish()
 });
 var NuevaRecepcion = object({ cantidad: number2(), fecha: exports_coerce.date().nullish() });
+var mensajeEntera = (nombre, unidad) => `${nombre} se cuenta en ${unidad}s completas: la cantidad debe ser un número entero`;
 var ESTADOS = ["pedido", "en_compra", "recibido_parcial", "recibido"];
 var Filtros = object({ estado: _enum(ESTADOS).optional(), proyectoId: string2().min(1).optional() });
 function rutasPedidos({ db }) {
@@ -66441,9 +66442,14 @@ function rutasPedidos({ db }) {
         throw new ErrorDominio("El ítem no es de ese proyecto");
     }
     const ids = [...new Set(datos.lineas.map((l) => l.materialId))];
-    const existentes = await db.select({ id: material.id }).from(material).where(inArray(material.id, ids));
+    const existentes = await db.select({ id: material.id, nombre: material.nombre, unidadCompra: material.unidadCompra }).from(material).where(inArray(material.id, ids));
     if (existentes.length !== ids.length)
       throw new ErrorDominio("Alguno de los materiales no existe");
+    for (const l of datos.lineas) {
+      const m = existentes.find((e) => e.id === l.materialId);
+      if (esUnidadEntera(m.unidadCompra) && !Number.isInteger(l.cantidad))
+        throw new ErrorDominio(mensajeEntera(m.nombre, m.unidadCompra));
+    }
     const u = c.get("usuario");
     const id = crypto.randomUUID();
     await db.batch([
@@ -66530,9 +66536,11 @@ function rutasPedidos({ db }) {
   });
   r.post("/pedidos/lineas/:lineaId/compras", guardia("compra.registrar"), async (c) => {
     const datos = await leerCuerpo(c, NuevaCompra);
-    const [linea] = await db.select({ id: lineaPedido.id, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(eq(lineaPedido.id, c.req.param("lineaId")));
+    const [linea] = await db.select({ id: lineaPedido.id, cantidad: lineaPedido.cantidad, nombre: material.nombre, unidadCompra: material.unidadCompra }).from(lineaPedido).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(eq(lineaPedido.id, c.req.param("lineaId")));
     if (!linea)
       throw new ErrorDominio("Línea de pedido no encontrada", "no_encontrado");
+    if (esUnidadEntera(linea.unidadCompra) && !Number.isInteger(datos.cantidad))
+      throw new ErrorDominio(mensajeEntera(linea.nombre, linea.unidadCompra));
     const [{ total }] = await db.select({ total: sql`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).where(eq(compra.lineaId, linea.id));
     validarCompra(linea.cantidad, Number(total), datos.cantidad);
     const cabe = sql`(select coalesce(sum(cantidad), 0) from compra where linea_id = ${linea.id}) + ${datos.cantidad} <= ${linea.cantidad} + 1e-9`;
@@ -66567,7 +66575,7 @@ function rutasPedidos({ db }) {
     const compraId = c.req.param("compraId");
     const k = await contextoDeCompra(compraId);
     if (esUnidadEntera(k.unidadCompra) && !Number.isInteger(datos.cantidad)) {
-      throw new ErrorDominio(`${k.nombre} se cuenta en ${k.unidadCompra}s completas: la cantidad debe ser un número entero`);
+      throw new ErrorDominio(mensajeEntera(k.nombre, k.unidadCompra));
     }
     const [{ total }] = await db.select({ total: sql`coalesce(sum(${recepcion.cantidad}), 0)` }).from(recepcion).where(and(eq(recepcion.compraId, compraId), isNull(recepcion.anuladaEn)));
     validarRecepcion(k.cantidad, Number(total), datos.cantidad);
@@ -66580,10 +66588,10 @@ function rutasPedidos({ db }) {
     const color = k.color ?? "";
     const nuevaFilaId = crypto.randomUUID();
     const mismoColor = sql`lower(coalesce(color, '')) = lower(${color})`;
-    const sumarStock = k.fila ? [db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}`, actualizadoEn: new Date(ahora) }).where(and(eq(stock.id, k.fila.id), insertada))] : [
+    const sumarStock = k.fila ? [db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}` }).where(and(eq(stock.id, k.fila.id), insertada))] : [
       db.insert(stock).select(sql`select ${nuevaFilaId}, ${k.materialId}, ${k.color ?? null}, ${datos.cantidad}, ${ahora}
           where ${insertada} and not exists (select 1 from stock where material_id = ${k.materialId} and ${mismoColor})`),
-      db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}`, actualizadoEn: new Date(ahora) }).where(and(eq(stock.materialId, k.materialId), sql`lower(coalesce(${stock.color}, '')) = lower(${color})`, sql`${stock.id} <> ${nuevaFilaId}`, insertada))
+      db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}` }).where(and(eq(stock.materialId, k.materialId), sql`lower(coalesce(${stock.color}, '')) = lower(${color})`, sql`${stock.id} <> ${nuevaFilaId}`, insertada))
     ];
     const [creada] = await db.batch([insertarRecepcion, ...sumarStock]);
     if (creada.length === 0)
@@ -66602,7 +66610,7 @@ function rutasPedidos({ db }) {
     const ahora = new Date;
     const [anulada] = await db.batch([
       db.update(recepcion).set({ anuladaEn: ahora, anuladaPor: c.get("usuario").id }).where(and(eq(recepcion.id, rec.id), isNull(recepcion.anuladaEn), sql`(select cantidad from stock where id = ${fila.id}) >= ${rec.cantidad} - ${TOLERANCIA}`)).returning({ id: recepcion.id }),
-      db.update(stock).set({ cantidad: sql`max(0, ${stock.cantidad} - ${rec.cantidad})`, actualizadoEn: ahora }).where(and(eq(stock.id, fila.id), sql`changes() > 0`))
+      db.update(stock).set({ cantidad: sql`max(0, ${stock.cantidad} - ${rec.cantidad})` }).where(and(eq(stock.id, fila.id), sql`changes() > 0`))
     ]);
     if (anulada.length === 0)
       throw new ErrorDominio("La recepción o el stock cambiaron mientras anulabas. Recarga y revisa.", "conflicto");

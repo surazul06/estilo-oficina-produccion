@@ -34,6 +34,6 @@ export function validarCompra(pedido: number, yaComprado: number, nueva: number)
 export function validarRecepcion(comprada: number, yaRecibido: number, nueva: number): void {
   if (!(nueva > 0)) throw new ErrorDominio("La cantidad a recibir debe ser mayor que 0");
   if (yaRecibido + nueva > comprada + TOLERANCIA) {
-    throw new ErrorDominio(`Solo quedan ${Math.max(0, comprada - yaRecibido)} por recibir (pediste ${nueva})`, "conflicto");
+    throw new ErrorDominio(`Solo quedan ${Math.max(0, comprada - yaRecibido)} por recibir (intentas recibir ${nueva})`, "conflicto");
   }
 }

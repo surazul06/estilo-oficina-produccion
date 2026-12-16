@@ -32,6 +32,7 @@ test("no se puede comprar más de lo pedido", () => {
 
 test("no se puede recibir más de lo comprado", () => {
   expect(() => validarRecepcion(12, 12, 1)).toThrow(ErrorDominio);
+  expect(() => validarRecepcion(12, 4, 9)).toThrow(/Solo quedan 8 por recibir \(intentas recibir 9\)/);
   expect(() => validarRecepcion(12, 4, 8)).not.toThrow();
 });
 

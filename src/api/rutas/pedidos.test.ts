@@ -339,3 +339,52 @@ test("dos primeras recepciones simultáneas del mismo color sin fila de stock: u
   expect(res.map((r) => r.status)).toEqual([201, 201]);
   expect(await stockDe(deps, f.reg)).toMatchObject([{ color: "Ébano", cantidad: 10 }]);
 });
+
+// ---- Arreglos de la revisión final ----
+test("una unidad entera no admite cantidades con decimales al pedir ni al comprar; una unidad con medidas sí", async () => {
+  const { deps, app, f } = await entorno();
+  const [metros] = await deps.db.insert(material).values({ nombre: "Cinta de borde", tipo: "accesorio", unidadCompra: "metro", unidadConsumo: "metro", factorConversion: 1 }).returning();
+  // pedir 2.5 regatones (unidad) o 1.5 planchas se rechaza; 2.5 metros vale
+  expect((await llamar(app, "/api/pedidos", "almacen", { lineas: [{ materialId: f.reg, cantidad: 2.5 }] })).status).toBe(400);
+  expect((await llamar(app, "/api/pedidos", "almacen", { lineas: [{ materialId: f.reg, cantidad: 2 }, { materialId: f.mel, cantidad: 1.5 }] })).status).toBe(400);
+  expect(await deps.db.select().from(pedido)).toHaveLength(0);
+  expect((await llamar(app, "/api/pedidos", "almacen", { lineas: [{ materialId: metros!.id, cantidad: 2.5 }] })).status).toBe(201);
+  // la compra de una línea de unidad entera también debe ser entera
+  const { lineaId } = await pedidoDe20(app, f);
+  expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "Maderera Sur" }, cantidad: 2.5, precioUnitario: 1, incluyeIgv: true })).status).toBe(400);
+  expect(await deps.db.select().from(compra)).toHaveLength(0);
+  expect(await deps.db.select().from(proveedor)).toHaveLength(0);
+  expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "Maderera Sur" }, cantidad: 3, precioUnitario: 1, incluyeIgv: true })).status).toBe(201);
+});
+
+test("recibir y anular no tocan actualizadoEn de una fila de stock existente (es la confirmación de Almacén); una fila nueva sí lleva la fecha de la recepción", async () => {
+  const { deps, app, f } = await entorno();
+  const vieja = new Date("2025-01-01T00:00:00Z");
+  await deps.db.insert(stock).values({ materialId: f.reg, color: null, cantidad: 3, actualizadoEn: vieja });
+  const { compraId } = await compraDe(app, f);
+  const { id } = (await (await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 5 })).json()) as { id: string };
+  expect((await stockDe(deps, f.reg)).map((s) => [s.cantidad, s.actualizadoEn.getTime()])).toEqual([[8, vieja.getTime()]]);
+  expect((await llamar(app, `/api/recepciones/${id}`, "almacen", undefined, "DELETE")).status).toBe(200);
+  expect((await stockDe(deps, f.reg)).map((s) => [s.cantidad, s.actualizadoEn.getTime()])).toEqual([[3, vieja.getTime()]]);
+
+  // sin fila previa: la fila que crea la recepción lleva la fecha de ahora
+  const antes = Date.now();
+  const otra = await compraDe(app, { reg: f.reg }, 12, "Rojo");
+  expect((await llamar(app, `/api/compras/${otra.compraId}/recepciones`, "almacen", { cantidad: 4 })).status).toBe(201);
+  const nueva = (await stockDe(deps, f.reg)).find((s) => s.color === "Rojo")!;
+  expect(nueva.actualizadoEn.getTime()).toBeGreaterThanOrEqual(antes - 1000);
+});
+
+test("el proveedor nuevo y la compra guardan cada dato en su columna", async () => {
+  const { deps, app, f } = await entorno();
+  const { lineaId } = await pedidoDe20(app, f);
+  const res = await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", {
+    proveedor: { nombre: "Maderera Sur", contacto: "Rosa Pérez", telefono: "999111222", enlace: "https://maderera.example", nota: "Entrega en 2 días" },
+    cantidad: 7, precioUnitario: 12.5, incluyeIgv: true,
+  });
+  expect(res.status).toBe(201);
+  const [p] = await deps.db.select().from(proveedor);
+  expect(p).toMatchObject({ nombre: "Maderera Sur", nombreNormalizado: "maderera sur", contacto: "Rosa Pérez", telefono: "999111222", enlace: "https://maderera.example", nota: "Entrega en 2 días" });
+  const [k] = await deps.db.select().from(compra);
+  expect(k).toMatchObject({ lineaId, proveedorId: p!.id, cantidad: 7, precioUnitario: 12.5, incluyeIgv: true, registradoPor: "usuario-compras" });
+});

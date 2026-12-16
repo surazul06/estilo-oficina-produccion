@@ -35,6 +35,7 @@ const NuevaCompra = z.object({
   fecha: z.coerce.date().nullish(),
 });
 const NuevaRecepcion = z.object({ cantidad: z.number(), fecha: z.coerce.date().nullish() });
+const mensajeEntera = (nombre: string, unidad: string) => `${nombre} se cuenta en ${unidad}s completas: la cantidad debe ser un número entero`;
 const ESTADOS = ["pedido", "en_compra", "recibido_parcial", "recibido"] as const satisfies readonly EstadoPedido[];
 const Filtros = z.object({ estado: z.enum(ESTADOS).optional(), proyectoId: z.string().min(1).optional() });
 
@@ -66,8 +67,12 @@ export function rutasPedidos({ db }: Deps) {
       if (it.proyectoId !== datos.proyectoId) throw new ErrorDominio("El ítem no es de ese proyecto");
     }
     const ids = [...new Set(datos.lineas.map((l) => l.materialId))];
-    const existentes = await db.select({ id: material.id }).from(material).where(inArray(material.id, ids));
+    const existentes = await db.select({ id: material.id, nombre: material.nombre, unidadCompra: material.unidadCompra }).from(material).where(inArray(material.id, ids));
     if (existentes.length !== ids.length) throw new ErrorDominio("Alguno de los materiales no existe");
+    for (const l of datos.lineas) {
+      const m = existentes.find((e) => e.id === l.materialId)!;
+      if (esUnidadEntera(m.unidadCompra) && !Number.isInteger(l.cantidad)) throw new ErrorDominio(mensajeEntera(m.nombre, m.unidadCompra));
+    }
 
     const u = c.get("usuario")!;
     const id = crypto.randomUUID();
@@ -134,8 +139,10 @@ export function rutasPedidos({ db }: Deps) {
 
   r.post("/pedidos/lineas/:lineaId/compras", guardia("compra.registrar"), async (c) => {
     const datos = await leerCuerpo(c, NuevaCompra);
-    const [linea] = await db.select({ id: lineaPedido.id, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(eq(lineaPedido.id, c.req.param("lineaId")));
+    const [linea] = await db.select({ id: lineaPedido.id, cantidad: lineaPedido.cantidad, nombre: material.nombre, unidadCompra: material.unidadCompra })
+      .from(lineaPedido).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(eq(lineaPedido.id, c.req.param("lineaId")));
     if (!linea) throw new ErrorDominio("Línea de pedido no encontrada", "no_encontrado");
+    if (esUnidadEntera(linea.unidadCompra) && !Number.isInteger(datos.cantidad)) throw new ErrorDominio(mensajeEntera(linea.nombre, linea.unidadCompra));
     const [{ total }] = await db.select({ total: sql<number>`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).where(eq(compra.lineaId, linea.id)) as [{ total: number }];
     validarCompra(linea.cantidad, Number(total), datos.cantidad);
 
@@ -174,7 +181,7 @@ export function rutasPedidos({ db }: Deps) {
     const compraId = c.req.param("compraId");
     const k = await contextoDeCompra(compraId);
     if (esUnidadEntera(k.unidadCompra) && !Number.isInteger(datos.cantidad)) {
-      throw new ErrorDominio(`${k.nombre} se cuenta en ${k.unidadCompra}s completas: la cantidad debe ser un número entero`);
+      throw new ErrorDominio(mensajeEntera(k.nombre, k.unidadCompra));
     }
     const [{ total }] = await db.select({ total: sql<number>`coalesce(sum(${recepcion.cantidad}), 0)` }).from(recepcion)
       .where(and(eq(recepcion.compraId, compraId), isNull(recepcion.anuladaEn))) as [{ total: number }];
@@ -192,14 +199,14 @@ export function rutasPedidos({ db }: Deps) {
     const nuevaFilaId = crypto.randomUUID();
     const mismoColor = sql`lower(coalesce(color, '')) = lower(${color})`;
     const sumarStock = k.fila
-      ? [db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}`, actualizadoEn: new Date(ahora) }).where(and(eq(stock.id, k.fila.id), insertada))]
+      ? [db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}` }).where(and(eq(stock.id, k.fila.id), insertada))]
       : [
         // Sin fila: se crea con la cantidad recibida, solo si la recepción se insertó y no apareció otra del mismo color mientras tanto.
         // Ambos lados de la comparación usan lower() de SQL, así que colores con tilde coinciden consigo mismos.
         db.insert(stock).select(sql`select ${nuevaFilaId}, ${k.materialId}, ${k.color ?? null}, ${datos.cantidad}, ${ahora}
           where ${insertada} and not exists (select 1 from stock where material_id = ${k.materialId} and ${mismoColor})`),
         // Si la fila ya existía (otra apareció en medio), se suma sobre ella; la recién creada se excluye para no sumar dos veces.
-        db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}`, actualizadoEn: new Date(ahora) })
+        db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}` })
           .where(and(eq(stock.materialId, k.materialId), sql`lower(coalesce(${stock.color}, '')) = lower(${color})`, sql`${stock.id} <> ${nuevaFilaId}`, insertada)),
       ];
     const [creada] = await db.batch([insertarRecepcion, ...sumarStock]);
@@ -221,7 +228,7 @@ export function rutasPedidos({ db }: Deps) {
     const [anulada] = await db.batch([
       db.update(recepcion).set({ anuladaEn: ahora, anuladaPor: c.get("usuario")!.id })
         .where(and(eq(recepcion.id, rec.id), isNull(recepcion.anuladaEn), sql`(select cantidad from stock where id = ${fila.id}) >= ${rec.cantidad} - ${TOLERANCIA}`)).returning({ id: recepcion.id }),
-      db.update(stock).set({ cantidad: sql`max(0, ${stock.cantidad} - ${rec.cantidad})`, actualizadoEn: ahora }).where(and(eq(stock.id, fila.id), sql`changes() > 0`)),
+      db.update(stock).set({ cantidad: sql`max(0, ${stock.cantidad} - ${rec.cantidad})` }).where(and(eq(stock.id, fila.id), sql`changes() > 0`)),
     ]);
     if ((anulada as { id: string }[]).length === 0) throw new ErrorDominio("La recepción o el stock cambiaron mientras anulabas. Recarga y revisa.", "conflicto");
     return c.json({ id: rec.id, anulada: true });
