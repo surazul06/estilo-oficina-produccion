@@ -1,4 +1,4 @@
-// huella: 6ae93c7e407ddc57
+// huella: 61a8247cb94c0019
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -55814,14 +55814,19 @@ __export(exports_schema, {
   avanceItem: () => avanceItem,
   cambioEstadoItem: () => cambioEstadoItem,
   checklistNorma: () => checklistNorma,
+  compra: () => compra,
   despacho: () => despacho,
   itemProyecto: () => itemProyecto,
+  lineaPedido: () => lineaPedido,
   material: () => material,
   modelo: () => modelo,
   optimizado: () => optimizado,
+  pedido: () => pedido,
   pieza: () => pieza,
+  proveedor: () => proveedor,
   proyecto: () => proyecto,
   puntoChecklist: () => puntoChecklist,
+  recepcion: () => recepcion,
   revision: () => revision,
   session: () => session,
   stock: () => stock,
@@ -62599,7 +62604,8 @@ var usuario = sqliteTable("usuario", {
 var material = sqliteTable("material", {
   id: id(),
   nombre: text("nombre").notNull(),
-  tipo: text("tipo", { enum: ["tablero", "tubo", "accesorio", "pintura", "otro"] }).notNull(),
+  tipo: text("tipo", { enum: ["tablero", "tubo", "accesorio", "pintura", "herramienta", "insumo", "embalaje", "electrico", "otro"] }).notNull(),
+  ubicacion: text("ubicacion"),
   espesorMm: integer("espesor_mm"),
   unidadCompra: text("unidad_compra").notNull(),
   unidadConsumo: text("unidad_consumo").notNull(),
@@ -62817,6 +62823,57 @@ var despacho = sqliteTable("despacho", {
   anuladoPor: text("anulado_por").references(() => usuario.id),
   creadoEn: creadoEn()
 }, (t) => [check("despacho_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+var proveedor = sqliteTable("proveedor", {
+  id: id(),
+  nombre: text("nombre").notNull(),
+  nombreNormalizado: text("nombre_normalizado").notNull(),
+  contacto: text("contacto"),
+  telefono: text("telefono"),
+  enlace: text("enlace"),
+  nota: text("nota"),
+  creadoEn: creadoEn()
+}, (t) => [uniqueIndex("proveedor_nombre_unico").on(t.nombreNormalizado)]);
+var pedido = sqliteTable("pedido", {
+  id: id(),
+  solicitadoPor: text("solicitado_por").notNull().references(() => usuario.id),
+  rolSolicitante: text("rol_solicitante", { enum: ROLES }).notNull(),
+  proyectoId: text("proyecto_id").references(() => proyecto.id),
+  itemId: text("item_id").references(() => itemProyecto.id),
+  nota: text("nota"),
+  creadoEn: creadoEn()
+});
+var lineaPedido = sqliteTable("linea_pedido", {
+  id: id(),
+  pedidoId: text("pedido_id").notNull().references(() => pedido.id),
+  materialId: text("material_id").notNull().references(() => material.id),
+  color: text("color"),
+  cantidad: real("cantidad").notNull(),
+  nota: text("nota")
+}, (t) => [check("linea_pedido_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+var compra = sqliteTable("compra", {
+  id: id(),
+  lineaId: text("linea_id").notNull().references(() => lineaPedido.id),
+  proveedorId: text("proveedor_id").notNull().references(() => proveedor.id),
+  cantidad: real("cantidad").notNull(),
+  precioUnitario: real("precio_unitario").notNull(),
+  incluyeIgv: integer("incluye_igv", { mode: "boolean" }).notNull(),
+  fecha: fecha("fecha").notNull().$defaultFn(() => new Date),
+  registradoPor: text("registrado_por").notNull().references(() => usuario.id),
+  creadoEn: creadoEn()
+}, (t) => [
+  check("compra_cantidad_positiva", sql`${t.cantidad} > 0`),
+  check("compra_precio_no_negativo", sql`${t.precioUnitario} >= 0`)
+]);
+var recepcion = sqliteTable("recepcion", {
+  id: id(),
+  compraId: text("compra_id").notNull().references(() => compra.id),
+  cantidad: real("cantidad").notNull(),
+  fecha: fecha("fecha").notNull().$defaultFn(() => new Date),
+  registradoPor: text("registrado_por").notNull().references(() => usuario.id),
+  anuladaEn: fecha("anulada_en"),
+  anuladaPor: text("anulada_por").references(() => usuario.id),
+  creadoEn: creadoEn()
+}, (t) => [check("recepcion_cantidad_positiva", sql`${t.cantidad} > 0`)]);
 
 // src/domain/pendientes.ts
 var plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
