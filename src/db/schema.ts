@@ -298,6 +298,9 @@ export const pedido = sqliteTable("pedido", {
   proyectoId: text("proyecto_id").references(() => proyecto.id),
   itemId: text("item_id").references(() => itemProyecto.id),
   nota: text("nota"),
+  /** Un pedido equivocado se cancela, no se borra: deja de contar en estados y pendientes. */
+  anuladoEn: fecha("anulado_en"),
+  anuladoPor: text("anulado_por").references(() => usuario.id),
   creadoEn: creadoEn(),
 });
 
@@ -309,6 +312,8 @@ export const lineaPedido = sqliteTable("linea_pedido", {
   color: text("color"),
   cantidad: real("cantidad").notNull(),
   nota: text("nota"),
+  anuladoEn: fecha("anulado_en"),
+  anuladoPor: text("anulado_por").references(() => usuario.id),
 }, (t) => [check("linea_pedido_cantidad_positiva", sql`${t.cantidad} > 0`)]);
 
 /** Compra de (parte de) una línea a un proveedor. Precio en soles tal como lo da el proveedor. */
@@ -321,6 +326,8 @@ export const compra = sqliteTable("compra", {
   incluyeIgv: integer("incluye_igv", { mode: "boolean" }).notNull(),
   fecha: fecha("fecha").notNull().$defaultFn(() => new Date()),
   registradoPor: text("registrado_por").notNull().references(() => usuario.id),
+  anuladaEn: fecha("anulada_en"),
+  anuladaPor: text("anulada_por").references(() => usuario.id),
   creadoEn: creadoEn(),
 }, (t) => [
   check("compra_cantidad_positiva", sql`${t.cantidad} > 0`),

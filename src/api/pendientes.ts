@@ -1,4 +1,4 @@
-import { eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/cliente";
 import { compra, lineaPedido, pedido, proyecto, recepcion } from "../db/schema";
 import { pendientesDe, type HechosPedido, type HechosProyecto } from "../domain/pendientes";
@@ -11,11 +11,11 @@ import type { Config } from "./tipos";
 /** Los pedidos de materiales con el estado de cada línea: lo pedido, lo comprado y lo recibido (sin anuladas). `proyectoActivo` es false si su proyecto está archivado. */
 async function cargarPedidos(db: Db): Promise<HechosPedido[]> {
   const filas = await db.select({ id: pedido.id, rol: pedido.rolSolicitante, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, estadoProyecto: proyecto.estado })
-    .from(pedido).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)).orderBy(pedido.creadoEn, pedido.id);
-  const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido);
-  const compradas = new Map((await db.select({ lineaId: compra.lineaId, total: sql<number>`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).groupBy(compra.lineaId)).map((f) => [f.lineaId, Number(f.total)]));
+    .from(pedido).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)).where(isNull(pedido.anuladoEn)).orderBy(pedido.creadoEn, pedido.id);
+  const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(isNull(lineaPedido.anuladoEn));
+  const compradas = new Map((await db.select({ lineaId: compra.lineaId, total: sql<number>`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).where(isNull(compra.anuladaEn)).groupBy(compra.lineaId)).map((f) => [f.lineaId, Number(f.total)]));
   const recibidas = new Map((await db.select({ lineaId: compra.lineaId, total: sql<number>`coalesce(sum(${recepcion.cantidad}), 0)` })
-    .from(recepcion).innerJoin(compra, eq(recepcion.compraId, compra.id)).where(isNull(recepcion.anuladaEn)).groupBy(compra.lineaId)).map((f) => [f.lineaId, Number(f.total)]));
+    .from(recepcion).innerJoin(compra, eq(recepcion.compraId, compra.id)).where(and(isNull(recepcion.anuladaEn), isNull(compra.anuladaEn))).groupBy(compra.lineaId)).map((f) => [f.lineaId, Number(f.total)]));
   return filas.map((f) => ({
     id: f.id, proyectoId: f.proyectoId, proyecto: f.proyecto, proyectoActivo: f.proyectoId === null || f.estadoProyecto === "activo", rolSolicitante: f.rol,
     lineas: lineas.filter((l) => l.pedidoId === f.id).map((l) => ({ pedido: l.cantidad, comprado: compradas.get(l.id) ?? 0, recibido: recibidas.get(l.id) ?? 0 })),

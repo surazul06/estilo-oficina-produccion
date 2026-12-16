@@ -220,3 +220,38 @@ test("las cantidades por defecto no arrastran decimales de coma flotante, y una 
   fireEvent.click(screen.getByRole("button", { name: /^Confirmar recepción/ }));
   expect((screen.getByLabelText("Cantidad recibida") as HTMLInputElement).step).toBe("1");
 });
+
+test("quien pidió puede cancelar un pedido sin compras (con confirmación) y corregir la cantidad; con compras ya no ofrece cancelar", async () => {
+  const { deps, pedidoId, lineaId } = await conPedido("almacen");
+  const preguntas: string[] = [];
+  window.confirm = (m?: string) => { preguntas.push(String(m)); return true; };
+  montar(`/pedidos/${pedidoId}`);
+  fireEvent.click(await screen.findByRole("button", { name: /Corregir cantidad de Regatón/ }));
+  fireEvent.input(screen.getByLabelText("Nueva cantidad de Regatón de PVC"), { target: { value: "25" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar cantidad" }));
+  await waitFor(async () => expect((await deps.db.select().from(lineaPedido).where(eq(lineaPedido.id, lineaId)))[0]!.cantidad).toBe(25));
+  fireEvent.click(await screen.findByRole("button", { name: "Cancelar pedido" }));
+  expect(preguntas).toHaveLength(1);
+  await waitFor(async () => expect((await deps.db.select().from(pedido).where(eq(pedido.id, pedidoId)))[0]!.anuladoEn).not.toBeNull());
+  await screen.findByText(/Este pedido fue cancelado/);
+  expect(screen.queryByRole("button", { name: "Cancelar pedido" })).toBeNull();
+});
+
+test("con una compra vigente no se ofrece cancelar el pedido; Compras puede anular la compra", async () => {
+  const { deps, pedidoId, compraId } = await conPedido("compras", true);
+  window.confirm = () => true;
+  montar(`/pedidos/${pedidoId}`);
+  await screen.findByText(/Maderera Sur/);
+  expect(screen.queryByRole("button", { name: "Cancelar pedido" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Anular compra a Maderera Sur/ }));
+  await waitFor(async () => expect((await deps.db.select().from(compra).where(eq(compra.id, compraId!)))[0]!.anuladaEn).not.toBeNull());
+  await screen.findByText("Compra anulada");
+});
+
+test("ventas no ve ningún botón de corregir ni de cancelar", async () => {
+  const { pedidoId } = await conPedido("ventas");
+  montar(`/pedidos/${pedidoId}`);
+  await screen.findByRole("heading", { name: "Pedido" });
+  const texto = document.body.textContent ?? "";
+  expect(texto).not.toMatch(/Cancelar pedido|Corregir cantidad|Anular compra|Quitar línea/);
+});

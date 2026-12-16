@@ -34,6 +34,32 @@ export function rutasMateriales({ db, almacen }: Deps) {
     return c.json(m, 201);
   });
 
+  /** Materiales de la biblioteca con nombre parecido (con su stock en Almacén): se muestran antes de crear uno nuevo desde un pedido, para no duplicar. */
+  r.get("/parecidos", requiereSesion, async (c) => {
+    const clave = normalizarTexto(c.req.query("nombre") ?? "");
+    if (clave === "") return c.json([]);
+    const palabras = clave.split(/\s+/).filter((p) => p.length >= 3);
+    const todos = await db.select().from(material);
+    const parecidos = todos.filter((m) => {
+      const n = normalizarTexto(m.nombre);
+      return n.includes(clave) || clave.includes(n) || palabras.some((p) => n.includes(p));
+    }).slice(0, 8);
+    const stocks = parecidos.length ? await db.select().from(stock) : [];
+    return c.json(parecidos.map((m) => ({
+      id: m.id, nombre: m.nombre, tipo: m.tipo, unidad: m.unidadCompra,
+      stock: stocks.filter((s) => s.materialId === m.id).map(({ color, cantidad }) => ({ color, cantidad })),
+    })));
+  });
+
+  /** Quien hace pedidos puede dar de alta un material que no existe, sin pasar por la importación CSV. Una sola unidad (compra = consumo). El stock no se toca: lo cuenta Almacén. */
+  r.post("/desde-pedido", guardia("pedido.crear"), async (c) => {
+    const d = await leerCuerpo(c, z.object({ nombre: z.string().trim().min(1, "El material necesita nombre").max(120), tipo: MaterialNuevoSchema.shape.tipo, unidad: z.string().trim().min(1, "Indica la unidad").max(30) }));
+    const existente = (await db.select().from(material)).find((m) => normalizarTexto(m.nombre) === normalizarTexto(d.nombre));
+    if (existente) throw new ErrorDominio(`Ya existe «${existente.nombre}» en la biblioteca: úsalo en vez de crear otro`, "conflicto");
+    const [m] = await db.insert(material).values({ nombre: d.nombre, tipo: d.tipo, unidadCompra: d.unidad, unidadConsumo: d.unidad, factorConversion: 1, merma: 0 }).returning();
+    return c.json({ id: m!.id, nombre: m!.nombre, unidadCompra: m!.unidadCompra }, 201);
+  });
+
   r.post("/importar", guardia("stock.editar"), async (c) => {
     const { validos, errores } = parsearCsvMateriales(await c.req.text());
     if (validos.length > 0) await db.insert(material).values(validos);

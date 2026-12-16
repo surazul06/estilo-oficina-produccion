@@ -5,7 +5,7 @@ import { ROLES, type Rol, type RolSesion } from "./tipos";
 const PERMITIDOS_PARA_PRUEBA: Record<Accion, true> = {
   "proyecto.crear": true, "item.cargar": true, "biblioteca.editar": true, "checklist.editar": true, "item.revisar": true,
   "item.liberar": true, "stock.editar": true, "optimizado.registrar": true, "avance.registrar": true, "proyecto.fecha": true, "proyecto.archivar": true, "proyecto.eliminar": true, "despacho.registrar": true,
-  "pedido.crear": true, "compra.registrar": true, "recepcion.registrar": true,
+  "pedido.crear": true, "pedido.corregir": true, "compra.registrar": true, "recepcion.registrar": true,
 };
 
 test("matriz de permisos del spec", () => {
@@ -43,6 +43,7 @@ test("cada acción la pueden exactamente los roles del spec", () => {
     "proyecto.archivar": ["ventas", "coordinacion", "gerencia"],
     "despacho.registrar": ["almacen", "coordinacion", "gerencia"],
     "pedido.crear": ["almacen", "planta", "coordinacion", "gerencia"],
+    "pedido.corregir": ["almacen", "planta", "coordinacion", "gerencia", "compras"],
     "compra.registrar": ["compras"],
     "recepcion.registrar": ["almacen"],
   };
