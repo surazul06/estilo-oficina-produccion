@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
-import { fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { eq } from "drizzle-orm";
-import { compra, lineaPedido, pedido, proveedor, recepcion, stock } from "../../db/schema";
+import { compra, lineaPedido, material, pedido, proveedor, recepcion, stock } from "../../db/schema";
 import { proyectoConItems } from "../fixturas";
 import { entornoWeb, montar, screen, usarDom } from "../prueba";
 
@@ -101,6 +101,7 @@ test("almacén anula una recepción equivocada: el stock baja y queda marcada «
   await deps.db.insert(stock).values({ materialId: f.reg, color: "Negro", cantidad: 8 });
   const [viva] = await deps.db.insert(recepcion).values({ compraId: compraId!, cantidad: 8, registradoPor: "usuario-almacen" }).returning();
   await deps.db.insert(recepcion).values({ compraId: compraId!, cantidad: 1, registradoPor: "usuario-almacen", anuladaEn: new Date(), anuladaPor: "usuario-almacen" });
+  window.confirm = () => true;
   montar(`/pedidos/${pedidoId}`);
   await screen.findByText("Anulada");
   expect(screen.getAllByRole("button", { name: /^Anular recepción/ })).toHaveLength(1);
@@ -171,4 +172,51 @@ test("tras un error de la API la pantalla se recarga con los datos actuales", as
   fireEvent.click(screen.getByRole("button", { name: "Guardar compra" }));
   await screen.findByRole("alert");
   await screen.findByText(/Otro/);
+});
+
+test("«Anular» pregunta antes: si se cancela no se envía nada; si se acepta, se anula", async () => {
+  const { deps, pedidoId, compraId, f } = await conPedido("almacen", true);
+  await deps.db.insert(stock).values({ materialId: f.reg, color: "Negro", cantidad: 8 });
+  const [viva] = await deps.db.insert(recepcion).values({ compraId: compraId!, cantidad: 8, registradoPor: "usuario-almacen" }).returning();
+  const preguntas: string[] = [];
+  let respuestaDelUsuario = false;
+  window.confirm = (m?: string) => { preguntas.push(String(m)); return respuestaDelUsuario; };
+  montar(`/pedidos/${pedidoId}`);
+  fireEvent.click(await screen.findByRole("button", { name: /^Anular recepción/ }));
+  expect(preguntas).toHaveLength(1);
+  await new Promise((r) => setTimeout(r, 30));
+  expect((await deps.db.select().from(recepcion).where(eq(recepcion.id, viva!.id)))[0]!.anuladaEn).toBeNull();
+  respuestaDelUsuario = true;
+  fireEvent.click(screen.getByRole("button", { name: /^Anular recepción/ }));
+  await waitFor(async () => expect((await deps.db.select().from(recepcion).where(eq(recepcion.id, viva!.id)))[0]!.anuladaEn).not.toBeNull());
+});
+
+test("las cantidades por defecto no arrastran decimales de coma flotante, y una unidad entera pide números enteros", async () => {
+  const { deps, f } = await conPedido("admin");
+  const [cinta] = await deps.db.insert(material).values({ nombre: "Cinta de borde", tipo: "accesorio", unidadCompra: "metro", unidadConsumo: "metro", factorConversion: 1 }).returning();
+  const [p] = await deps.db.insert(pedido).values({ solicitadoPor: "usuario-almacen", rolSolicitante: "almacen" }).returning();
+  const [l] = await deps.db.insert(lineaPedido).values({ pedidoId: p!.id, materialId: cinta!.id, cantidad: 0.3 }).returning();
+  const [prov] = await deps.db.insert(proveedor).values({ nombre: "Cintas SAC", nombreNormalizado: "cintas sac" }).returning();
+  const [k] = await deps.db.insert(compra).values({ lineaId: l!.id, proveedorId: prov!.id, cantidad: 0.1, precioUnitario: 1, incluyeIgv: false, registradoPor: "usuario-compras" }).returning();
+  await deps.db.insert(recepcion).values({ compraId: k!.id, cantidad: 0.02, registradoPor: "usuario-almacen" });
+  montar(`/pedidos/${p!.id}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Registrar compra" }));
+  const cantidadComprada = screen.getByLabelText("Cantidad comprada") as HTMLInputElement;
+  expect(cantidadComprada.value).toBe("0.2"); // 0.3 - 0.1 = 0.19999999999999998
+  expect(cantidadComprada.step).toBe("any");
+  fireEvent.click(screen.getByRole("button", { name: /^Confirmar recepción/ }));
+  expect((screen.getByLabelText("Cantidad recibida") as HTMLInputElement).value).toBe("0.08"); // 0.1 - 0.02 = 0.08000000000000002
+  // el pedido de unidades enteras (regatones) pide enteros en compra y recepción
+  const { pedidoId } = await (async () => {
+    const [p2] = await deps.db.insert(pedido).values({ solicitadoPor: "usuario-almacen", rolSolicitante: "almacen" }).returning();
+    const [l2] = await deps.db.insert(lineaPedido).values({ pedidoId: p2!.id, materialId: f.reg, cantidad: 20 }).returning();
+    await deps.db.insert(compra).values({ lineaId: l2!.id, proveedorId: prov!.id, cantidad: 5, precioUnitario: 1, incluyeIgv: false, registradoPor: "usuario-compras" });
+    return { pedidoId: p2!.id };
+  })();
+  cleanup();
+  montar(`/pedidos/${pedidoId}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Registrar compra" }));
+  expect((screen.getByLabelText("Cantidad comprada") as HTMLInputElement).step).toBe("1");
+  fireEvent.click(screen.getByRole("button", { name: /^Confirmar recepción/ }));
+  expect((screen.getByLabelText("Cantidad recibida") as HTMLInputElement).step).toBe("1");
 });

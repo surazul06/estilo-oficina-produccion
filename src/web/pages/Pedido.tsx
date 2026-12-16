@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { puede, puedeVerPrecios } from "../../domain/permisos";
+import { esUnidadEntera } from "../../domain/unidades";
 import { api } from "../api";
 import { fechaCorta } from "../formato";
 import { useSesion } from "../sesion";
@@ -19,6 +20,8 @@ interface PedidoDetalle {
 }
 
 const numero = (n: number) => new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 }).format(n);
+// Evita que una resta como 0.3 - 0.1 se muestre como 0.19999999999999998.
+const redondear = (n: number) => Math.round(n * 1e6) / 1e6;
 const soles = (n: number) => `S/ ${n.toFixed(2)}`;
 type Abierto = { tipo: "compra" | "recepcion"; id: string } | null;
 
@@ -55,7 +58,7 @@ export function Pedido() {
   }
 
   const enviar = (ruta: string, cuerpo: unknown) => ejecutar(() => api(ruta, { method: "POST", body: JSON.stringify(cuerpo) }), () => { setAbierto(null); proveedores.recargar(); });
-  const anular = (recepcionId: string) => ejecutar(() => api(`/api/recepciones/${recepcionId}`, { method: "DELETE" }));
+  const anular = (recepcionId: string) => window.confirm("¿Anular esta recepción? El stock volverá a bajar.") && ejecutar(() => api(`/api/recepciones/${recepcionId}`, { method: "DELETE" }));
 
   function guardarCompra(e: FormEvent<HTMLFormElement>, lineaId: string) {
     e.preventDefault();
@@ -92,7 +95,8 @@ export function Pedido() {
       {error && <Mensaje>{error}</Mensaje>}
 
       {p.lineas.map((l) => {
-        const porComprar = l.cantidad - l.comprado;
+        const porComprar = redondear(l.cantidad - l.comprado);
+        const paso = esUnidadEntera(l.unidad) ? "1" : "any";
         return (
           <Tarjeta key={l.id} className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -122,7 +126,7 @@ export function Pedido() {
                 {puedeRecibir && k.recibido < k.cantidad && (abierto?.tipo === "recepcion" && abierto.id === k.id
                   ? (
                     <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => guardarRecepcion(e, k.id)}>
-                      <Campo etiqueta={`Cantidad recibida (${l.unidad})`} id={`recibida-${k.id}`} aria-label="Cantidad recibida" name="cantidad" type="number" min="0" step="any" defaultValue={k.cantidad - k.recibido} className="w-32" />
+                      <Campo etiqueta={`Cantidad recibida (${l.unidad})`} id={`recibida-${k.id}`} aria-label="Cantidad recibida" name="cantidad" type="number" min="0" step={paso} defaultValue={redondear(k.cantidad - k.recibido)} className="w-32" />
                       <Boton type="submit" variante="exito" disabled={enviando}>Guardar recepción</Boton>
                       <Boton type="button" variante="suave" onClick={() => setAbierto(null)}>Cancelar</Boton>
                     </form>
@@ -135,7 +139,7 @@ export function Pedido() {
               ? (
                 <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => guardarCompra(e, l.id)}>
                   <Campo etiqueta="Proveedor" id={`proveedor-${l.id}`} aria-label="Proveedor" name="proveedor" list="lista-proveedores" defaultValue="" autoComplete="off" />
-                  <Campo etiqueta={`Cantidad comprada (${l.unidad})`} id={`cantidad-${l.id}`} aria-label="Cantidad comprada" name="cantidad" type="number" min="0" step="any" defaultValue={porComprar} className="w-32" />
+                  <Campo etiqueta={`Cantidad comprada (${l.unidad})`} id={`cantidad-${l.id}`} aria-label="Cantidad comprada" name="cantidad" type="number" min="0" step={paso} defaultValue={porComprar} className="w-32" />
                   <Campo etiqueta="Precio por unidad (S/)" id={`precio-${l.id}`} aria-label="Precio por unidad (S/)" name="precio" type="number" min="0" step="any" defaultValue="" className="w-32" />
                   <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="igv" />El precio incluye IGV</label>
                   <Boton type="submit" disabled={enviando}>Guardar compra</Boton>

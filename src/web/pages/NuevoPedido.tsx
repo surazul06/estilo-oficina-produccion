@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { normalizarTexto } from "../../domain/texto";
+import { esUnidadEntera } from "../../domain/unidades";
 import { api } from "../api";
 import { useSesion } from "../sesion";
 import { Boton, Campo, Mensaje, Selector, Tarjeta, Ubicacion } from "../ui";
@@ -9,7 +10,7 @@ import { mensajeDe, useCarga } from "../useApi";
 import type { ProyectoFila } from "./Proyectos";
 
 interface MaterialLista { id: string; nombre: string; unidadCompra: string }
-interface Linea { materialId: string; nombre: string; unidad: string; color: string; cantidad: string }
+interface Linea { clave: number; materialId: string; nombre: string; unidad: string; color: string; cantidad: string }
 interface ProyectoConItems { items: { id: string; descripcion: string }[] }
 
 export function NuevoPedido() {
@@ -23,6 +24,8 @@ export function NuevoPedido() {
   const detalle = useCarga<ProyectoConItems>(motivo === "proyecto" && proyectoId ? `/api/proyectos/${proyectoId}` : null);
   const [busqueda, setBusqueda] = useState("");
   const [lineas, setLineas] = useState<Linea[]>([]);
+  // Cada línea lleva una clave propia: con el índice como key, quitar una del medio reutilizaría los campos de otra.
+  const siguienteClave = useRef(0);
   const [nota, setNota] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -83,7 +86,7 @@ export function NuevoPedido() {
           <ul className="flex flex-col gap-1">
             {encontrados.map((m) => (
               <li key={m.id}>
-                <Boton variante="suave" className="w-full text-left" onClick={() => setLineas((ls) => [...ls, { materialId: m.id, nombre: m.nombre, unidad: m.unidadCompra, color: "", cantidad: "" }])}>Agregar {m.nombre}</Boton>
+                <Boton variante="suave" className="w-full text-left" onClick={() => setLineas((ls) => [...ls, { clave: siguienteClave.current++, materialId: m.id, nombre: m.nombre, unidad: m.unidadCompra, color: "", cantidad: "" }])}>Agregar {m.nombre}</Boton>
               </li>
             ))}
           </ul>
@@ -91,10 +94,10 @@ export function NuevoPedido() {
         {lineas.length > 0 && (
           <ul className="flex flex-col gap-3 border-t border-gray-200 pt-3">
             {lineas.map((l, i) => (
-              <li key={i} className="flex flex-wrap items-end gap-3">
+              <li key={l.clave} className="flex flex-wrap items-end gap-3">
                 <span className="min-w-40 flex-1 font-medium">{l.nombre}</span>
-                <Campo etiqueta="Color (si tiene)" id={`color-${i}`} aria-label={`Color de ${l.nombre}`} defaultValue="" onInput={(e) => cambiar(i, { color: e.currentTarget.value })} className="w-36" />
-                <Campo etiqueta={`Cantidad (${l.unidad})`} id={`cantidad-${i}`} aria-label={`Cantidad de ${l.nombre}`} type="number" min="0" step="any" defaultValue="" onInput={(e) => cambiar(i, { cantidad: e.currentTarget.value })} className="w-28" />
+                <Campo etiqueta="Color (si tiene)" id={`color-${l.clave}`} aria-label={`Color de ${l.nombre}`} defaultValue="" onInput={(e) => cambiar(i, { color: e.currentTarget.value })} className="w-36" />
+                <Campo etiqueta={`Cantidad (${l.unidad})`} id={`cantidad-${l.clave}`} aria-label={`Cantidad de ${l.nombre}`} type="number" min="0" step={esUnidadEntera(l.unidad) ? "1" : "any"} defaultValue="" onInput={(e) => cambiar(i, { cantidad: e.currentTarget.value })} className="w-28" />
                 <Boton variante="suave" aria-label={`Quitar ${l.nombre}`} onClick={() => setLineas((ls) => ls.filter((_, k) => k !== i))}>Quitar</Boton>
               </li>
             ))}
