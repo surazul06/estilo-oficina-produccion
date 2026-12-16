@@ -1,4 +1,4 @@
-// huella: 259d23bec20bcbf5
+// huella: 9946723f1e071953
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -62969,18 +62969,18 @@ function pendientesDe(rol, proyectos, config, pedidos = []) {
   }
   for (const ped of pedidos) {
     const agregar = (tipo, texto, severidad) => salida.push({ clave: `pedido:${ped.id}:${tipo}`, proyectoId: ped.proyectoId, proyecto: ped.proyecto ?? "Stock", tipo, texto, severidad, pedidoId: ped.id });
-    const cuantas = (...estados) => ped.lineas.filter((l) => estados.includes(l)).length;
-    if (ve("compras")) {
-      const n = cuantas("pedida", "comprada_parcial");
+    const cuantas = (f) => ped.lineas.filter(f).length;
+    if (ve("compras") && ped.proyectoActivo) {
+      const n = cuantas((l) => l.pedido - l.comprado > TOLERANCIA);
       if (n > 0)
         agregar("comprar", `${plural(n, "línea", "líneas")} por comprar`, "aviso");
     }
     if (ve("almacen")) {
-      const n = cuantas("comprada", "recibida_parcial");
+      const n = cuantas((l) => l.comprado - l.recibido > TOLERANCIA);
       if (n > 0)
         agregar("recibir", `${plural(n, "línea", "líneas")} por recibir`, "aviso");
     }
-    if ((rol === "planta" || rol === "almacen") && ped.rolSolicitante === rol && cuantas("pedida") === ped.lineas.length) {
+    if ((rol === "planta" || rol === "almacen") && ped.rolSolicitante === rol && ped.proyectoActivo && ped.lineas.length > 0 && cuantas((l) => l.comprado <= TOLERANCIA) === ped.lineas.length) {
       agregar("pedido", "Tu pedido espera ser atendido por Compras", "info");
     }
   }
@@ -63514,16 +63514,17 @@ async function calcularAvance(db, almacen, config, proyectoId) {
 
 // src/api/pendientes.ts
 async function cargarPedidos(db) {
-  const filas = await db.select({ id: pedido.id, rol: pedido.rolSolicitante, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, estadoProyecto: proyecto.estado }).from(pedido).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id));
+  const filas = await db.select({ id: pedido.id, rol: pedido.rolSolicitante, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, estadoProyecto: proyecto.estado }).from(pedido).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)).orderBy(pedido.creadoEn, pedido.id);
   const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido);
   const compradas = new Map((await db.select({ lineaId: compra.lineaId, total: sql`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).groupBy(compra.lineaId)).map((f) => [f.lineaId, Number(f.total)]));
   const recibidas = new Map((await db.select({ lineaId: compra.lineaId, total: sql`coalesce(sum(${recepcion.cantidad}), 0)` }).from(recepcion).innerJoin(compra, eq(recepcion.compraId, compra.id)).where(isNull(recepcion.anuladaEn)).groupBy(compra.lineaId)).map((f) => [f.lineaId, Number(f.total)]));
-  return filas.filter((f) => f.proyectoId === null || f.estadoProyecto === "activo").map((f) => ({
+  return filas.map((f) => ({
     id: f.id,
     proyectoId: f.proyectoId,
     proyecto: f.proyecto,
+    proyectoActivo: f.proyectoId === null || f.estadoProyecto === "activo",
     rolSolicitante: f.rol,
-    lineas: lineas.filter((l) => l.pedidoId === f.id).map((l) => estadoLinea(l.cantidad, compradas.get(l.id) ?? 0, recibidas.get(l.id) ?? 0))
+    lineas: lineas.filter((l) => l.pedidoId === f.id).map((l) => ({ pedido: l.cantidad, comprado: compradas.get(l.id) ?? 0, recibido: recibidas.get(l.id) ?? 0 }))
   }));
 }
 async function cargarPendientes(db, almacen, config, rol) {

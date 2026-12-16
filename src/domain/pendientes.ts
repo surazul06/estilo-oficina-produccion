@@ -1,4 +1,4 @@
-import type { EstadoLinea } from "./pedidos";
+import { TOLERANCIA } from "./pedidos";
 import type { EstadoItem, RolSesion } from "./tipos";
 
 export interface HechosProyecto {
@@ -13,8 +13,14 @@ export interface HechosProyecto {
   materialesSinDatoStock: number;
   items: { id: string; estado: EstadoItem; porcentaje: number; cantidad: number; despachadas: number }[];
 }
-/** Un pedido de materiales con el estado de cada línea; sin proyecto es de reposición y va bajo «Stock». */
-export interface HechosPedido { id: string; proyectoId: string | null; proyecto: string | null; rolSolicitante: RolSesion; lineas: EstadoLinea[] }
+/**
+ * Un pedido de materiales con las cantidades de cada línea (unidad de compra; recibido sin anuladas); sin proyecto es de reposición y va bajo «Stock».
+ * `proyectoActivo` es false si su proyecto está archivado: lo ya comprado aún llega, pero ya no hay que comprar ni esperar la compra.
+ */
+export interface HechosPedido {
+  id: string; proyectoId: string | null; proyecto: string | null; proyectoActivo: boolean; rolSolicitante: RolSesion;
+  lineas: { pedido: number; comprado: number; recibido: number }[];
+}
 export type TipoPendiente = "revisar" | "corregir" | "liberar" | "entrega" | "producir" | "materiales" | "despachar" | "comprar" | "recibir" | "pedido";
 /** `proyectoId` es null en el grupo «Stock» (pedidos de reposición); `pedidoId` solo está en los pendientes de pedidos. */
 export interface Pendiente { clave: string; proyectoId: string | null; proyecto: string; tipo: TipoPendiente; texto: string; severidad: "error" | "aviso" | "info"; pedidoId?: string }
@@ -72,16 +78,16 @@ export function pendientesDe(rol: RolSesion, proyectos: HechosProyecto[], config
   for (const ped of pedidos) {
     const agregar = (tipo: TipoPendiente, texto: string, severidad: Pendiente["severidad"]) =>
       salida.push({ clave: `pedido:${ped.id}:${tipo}`, proyectoId: ped.proyectoId, proyecto: ped.proyecto ?? "Stock", tipo, texto, severidad, pedidoId: ped.id });
-    const cuantas = (...estados: EstadoLinea[]) => ped.lineas.filter((l) => estados.includes(l)).length;
-    if (ve("compras")) {
-      const n = cuantas("pedida", "comprada_parcial");
+    const cuantas = (f: (l: HechosPedido["lineas"][number]) => boolean) => ped.lineas.filter(f).length;
+    if (ve("compras") && ped.proyectoActivo) {
+      const n = cuantas((l) => l.pedido - l.comprado > TOLERANCIA);
       if (n > 0) agregar("comprar", `${plural(n, "línea", "líneas")} por comprar`, "aviso");
     }
     if (ve("almacen")) {
-      const n = cuantas("comprada", "recibida_parcial");
+      const n = cuantas((l) => l.comprado - l.recibido > TOLERANCIA);
       if (n > 0) agregar("recibir", `${plural(n, "línea", "líneas")} por recibir`, "aviso");
     }
-    if ((rol === "planta" || rol === "almacen") && ped.rolSolicitante === rol && cuantas("pedida") === ped.lineas.length) {
+    if ((rol === "planta" || rol === "almacen") && ped.rolSolicitante === rol && ped.proyectoActivo && ped.lineas.length > 0 && cuantas((l) => l.comprado <= TOLERANCIA) === ped.lineas.length) {
       agregar("pedido", "Tu pedido espera ser atendido por Compras", "info");
     }
   }
