@@ -50,10 +50,12 @@ Las del proyecto (`AGENTS.md`): `src/db/schema.ts` es la única fuente de datos 
 
 ### 5.1 Roles y permisos
 Dos roles nuevos:
-- **compras** (el encargado): cotiza, aprueba, compra, registra pagos. Es el único que registra pagos.
-- **contabilidad** (la encargada de facturas): ve las facturas y las marca como controladas. No aprueba compras ni registra pagos.
+- **compras** (el encargado): cotiza, compra, registra pagos. Es el único que registra pagos. No hay monto límite ni segunda aprobación: la compra no pasa por otra persona (confirmado por el dueño).
+- **contabilidad** (la encargada de facturas): ve los comprobantes y los marca como controlados. No compra ni registra pagos.
 
-Acciones nuevas (se suman a `src/domain/permisos.ts`): crear pedido (almacén, planta, coordinación, gerencia), gestionar compras y cotizaciones (compras), registrar recepción (almacén), subir factura (almacén, planta, compras), controlar factura (contabilidad), registrar pago (compras). El administrador puede todo; el visor, nada. Gerencia puede ver todo.
+**Quién ve qué** (confirmado por el dueño): precios, proveedores, cotizaciones, compras, comprobantes y pagos los ven **compras, contabilidad, gerencia, almacén y planta** (almacén y planta porque son quienes hacen los pedidos). **Ventas, diseño y coordinación ven solo el estado del pedido** (por ejemplo "pedido, comprado, recibido"), sin precios ni proveedores. El administrador ve todo. Hoy `puede` solo cubre acciones de escritura; esto exige agregar permisos de lectura, y los precios no deben salir en las respuestas de la API a los roles que no los ven, no solo ocultarse en pantalla.
+
+Acciones nuevas (se suman a `src/domain/permisos.ts`): crear pedido (almacén, planta, coordinación, gerencia), gestionar compras y cotizaciones (compras), registrar recepción (almacén), subir comprobante (almacén, planta, compras), controlar comprobante (contabilidad), ver precios y proveedores (compras, contabilidad, gerencia, almacén, planta), registrar pago (compras). El administrador puede todo; el visor, nada. Ventas, diseño y coordinación ven solo el estado del pedido.
 
 ### 5.2 Datos nuevos (todo en `schema.ts` con su migración)
 - **proveedor:** nombre, contacto, teléfono, enlace o dirección, notas. Se crea al vuelo al cotizar o comprar; sin lista previa.
@@ -62,7 +64,7 @@ Acciones nuevas (se suman a `src/domain/permisos.ts`): crear pedido (almacén, p
 - **cotización:** de una línea, con proveedor, precio unitario, cantidad disponible, plazo, enlace o contacto, fecha. Sirve para comparar sin comprar.
 - **compra:** de una línea, con proveedor, cantidad, precio unitario, fecha. Una línea puede tener varias compras (reparto entre proveedores).
 - **recepción:** quién y cuándo, cantidad recibida de una compra. Confirmada por Almacén; al confirmarla sube el stock del material y color.
-- **factura:** archivo, número, proveedor, monto, fecha, quién la subió; estado pendiente o controlada, y quién y cuándo la controló. Se asocia a una o varias compras.
+- **comprobante** (factura o boleta de venta): tipo, archivo, número, proveedor, monto, fecha, quién lo subió; estado pendiente, controlado o en revisión, y quién y cuándo lo controló. Se asocia a una o varias compras. Una compra en efectivo también puede tener factura; si no la hay, se pide boleta de venta. Si el monto del comprobante no coincide con el de la compra, pasa a "en revisión" sin bloquear la compra, la recepción ni el pago.
 - **pago:** de una compra o factura, monto, fecha, medio, registrado por Compras. Estado de pago visible en el pedido (sin pagar, pagado en parte, pagado).
 
 ### 5.3 Catálogo de artículos
@@ -71,7 +73,7 @@ Para no duplicar, se reutiliza la tabla `material` (ya tiene unidades de compra 
 ### 5.4 Pantallas
 - **Compras (bandeja):** pedidos por atender, filtrables por proyecto, solicitante, estado y urgencia; abrir un pedido para cotizar, comprar, repartir entre proveedores y adjuntar factura.
 - **Pedido:** detalle de líneas con cotizaciones, compras, recepciones, facturas y pagos, y su historial.
-- **Mis pedidos (Almacén, Planta):** crear pedido y seguir su estado; confirmar recepciones; subir factura.
+- **Mis pedidos (Almacén, Planta):** crear pedido y seguir su estado; confirmar recepciones; subir factura o boleta de venta.
 - **Proveedores:** lista que crece con el uso, con qué se les compró y cuándo.
 - **Historial de precios por artículo:** dónde se consiguió, a cuánto, con qué contacto o enlace.
 - **Almacén (solo lectura para Compras):** stock actual y ubicación.
@@ -98,7 +100,7 @@ Se comunican por datos compartidos, no por mensajes: cada cambio de estado de un
 - **Lo recibido va al stock general**, sin reservarlo para un proyecto en esta fase; la prioridad entre proyectos sigue como hoy.
 - **Unidades:** las líneas de pedido y de compra se expresan en la unidad de compra del material; al recibir, el stock sube aplicando el factor de conversión. Un material sin color usa la misma clave "sin color" que ya usa el stock.
 - **Una recepción equivocada se anula, no se borra**, igual que un despacho.
-- **Facturas y pagos:** una factura puede cubrir varias compras. El pago se registra contra la compra, y "pagado" se calcula contra el total de esa compra. Una compra puede quedar "sin factura" (compra en tienda), y si el monto de la factura no coincide con el de la compra se marca para revisión, sin bloquear nada.
+- **Comprobantes y pagos:** un comprobante (factura o boleta de venta) puede cubrir varias compras. El pago se registra contra la compra, y "pagado" se calcula contra el total de esa compra. Una compra puede estar temporalmente sin comprobante, y si el monto del comprobante no coincide con el de la compra pasa a "en revisión" sin bloquear nada (confirmado por el dueño).
 - **Pendientes:** los pedidos para reponer stock aparecen en un grupo "Stock", aparte de los proyectos.
 - **Los tipos nuevos de `material` (herramienta, insumo, embalaje, eléctrico) no aparecen en las pantallas de requerimiento de proyectos**, solo en Compras, Almacén y la biblioteca de materiales.
 - **Cada usuario tiene un solo rol.** Los usuarios de los roles nuevos se crean con el mismo script que ya crea el resto (`bun run usuarios`).
