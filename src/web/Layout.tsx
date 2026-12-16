@@ -8,7 +8,7 @@ import { useSesion } from "./sesion";
 import { useCarga } from "./useApi";
 
 export const ETIQUETA_ROL: Record<Rol | "visor", string> = {
-  ventas: "Ventas", diseno: "Diseño", coordinacion: "Coordinación", planta: "Planta", almacen: "Almacén", gerencia: "Gerencia", admin: "Administrador", visor: "Solo lectura",
+  ventas: "Ventas", diseno: "Diseño", coordinacion: "Coordinación", planta: "Planta", almacen: "Almacén", compras: "Compras", contabilidad: "Contabilidad", gerencia: "Gerencia", admin: "Administrador", visor: "Solo lectura",
 };
 
 const Icono = ({ children }: { children: ReactNode }) => (

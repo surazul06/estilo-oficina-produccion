@@ -1,4 +1,4 @@
-// huella: e7e1caf239f8f805
+// huella: ad5826abbe1aae1a
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -58706,7 +58706,10 @@ var PERMITIDOS = {
   "proyecto.fecha": ["ventas", "coordinacion", "gerencia"],
   "proyecto.archivar": ["ventas", "coordinacion", "gerencia"],
   "proyecto.eliminar": ["coordinacion", "gerencia"],
-  "despacho.registrar": ["almacen", "coordinacion", "gerencia"]
+  "despacho.registrar": ["almacen", "coordinacion", "gerencia"],
+  "pedido.crear": ["almacen", "planta", "coordinacion", "gerencia"],
+  "compra.registrar": ["compras"],
+  "recepcion.registrar": ["almacen"]
 };
 var puede = (rol, accion) => rol === "admin" || rol !== "visor" && PERMITIDOS[accion].includes(rol);
 
@@ -62573,7 +62576,7 @@ function tiempoRestante(a) {
 }
 
 // src/domain/tipos.ts
-var ROLES = ["ventas", "diseno", "coordinacion", "planta", "almacen", "gerencia", "admin"];
+var ROLES = ["ventas", "diseno", "coordinacion", "planta", "almacen", "compras", "contabilidad", "gerencia", "admin"];
 var ESTADOS_ITEM = ["por_revisar", "observado", "aprobado_tecnico", "liberado"];
 var AREAS = ["melamina", "metal", "tercero"];
 var CANTOS = ["delgado", "grueso"];
