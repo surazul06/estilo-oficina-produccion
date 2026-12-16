@@ -4,7 +4,7 @@ import { z } from "zod";
 import { compra, itemProyecto, lineaPedido, material, pedido, proveedor, proyecto, recepcion, stock, usuario } from "../../db/schema";
 import { ErrorDominio } from "../../domain/errores";
 import { puedeVerPrecios } from "../../domain/permisos";
-import { estadoLinea, estadoPedido, TOLERANCIA, validarCompra, validarRecepcion, type EstadoPedido } from "../../domain/pedidos";
+import { estadoLinea, estadoPedido, TOLERANCIA, validarCompra, validarRecepcion } from "../../domain/pedidos";
 import { normalizarTexto } from "../../domain/texto";
 import { esUnidadEntera } from "../../domain/unidades";
 import { guardia, requiereSesion } from "../auth-middleware";
@@ -36,7 +36,7 @@ const NuevaCompra = z.object({
 });
 const NuevaRecepcion = z.object({ cantidad: z.number(), fecha: z.coerce.date().nullish() });
 const mensajeEntera = (nombre: string, unidad: string) => `${nombre} se cuenta en ${unidad}s completas: la cantidad debe ser un número entero`;
-const ESTADOS = ["pedido", "en_compra", "recibido_parcial", "recibido"] as const satisfies readonly EstadoPedido[];
+const ESTADOS = ["pedido", "en_compra", "recibido_parcial", "recibido", "anulado"] as const;
 const Filtros = z.object({ estado: z.enum(ESTADOS).optional(), proyectoId: z.string().min(1).optional() });
 
 /** Pedidos de materiales: Almacén y Planta los crean; el estado se calcula siempre de compras y recepciones. */
@@ -47,10 +47,10 @@ export function rutasPedidos({ db }: Deps) {
   const totales = async (pedidoIds: string[]) => {
     const compradas = await db.select({ lineaId: compra.lineaId, total: sql<number>`coalesce(sum(${compra.cantidad}), 0)` })
       .from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
-      .where(inArray(lineaPedido.pedidoId, pedidoIds)).groupBy(compra.lineaId);
+      .where(and(inArray(lineaPedido.pedidoId, pedidoIds), isNull(compra.anuladaEn))).groupBy(compra.lineaId);
     const recibidas = await db.select({ compraId: recepcion.compraId, total: sql<number>`coalesce(sum(${recepcion.cantidad}), 0)` })
       .from(recepcion).innerJoin(compra, eq(recepcion.compraId, compra.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
-      .where(and(inArray(lineaPedido.pedidoId, pedidoIds), isNull(recepcion.anuladaEn))).groupBy(recepcion.compraId);
+      .where(and(inArray(lineaPedido.pedidoId, pedidoIds), isNull(recepcion.anuladaEn), isNull(compra.anuladaEn))).groupBy(recepcion.compraId);
     return { compradas: new Map(compradas.map((f) => [f.lineaId, Number(f.total)])), recibidas: new Map(recibidas.map((f) => [f.compraId, Number(f.total)])) };
   };
 
@@ -88,34 +88,34 @@ export function rutasPedidos({ db }: Deps) {
     const f = Filtros.safeParse(c.req.query());
     if (!f.success) throw new ErrorDominio("Filtro no válido");
     const filas = await db.select({
-      id: pedido.id, solicitante: usuario.nombre, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, creadoEn: pedido.creadoEn,
+      id: pedido.id, solicitante: usuario.nombre, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, creadoEn: pedido.creadoEn, anuladoEn: pedido.anuladoEn,
     }).from(pedido).innerJoin(usuario, eq(pedido.solicitadoPor, usuario.id)).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id))
       .where(f.data.proyectoId ? eq(pedido.proyectoId, f.data.proyectoId) : undefined)
       .orderBy(desc(pedido.creadoEn), desc(sql`pedido.rowid`));
     if (filas.length === 0) return c.json([]);
     const ids = filas.map((p) => p.id);
-    const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(inArray(lineaPedido.pedidoId, ids));
-    const compras = await db.select({ id: compra.id, lineaId: compra.lineaId }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(inArray(lineaPedido.pedidoId, ids));
+    const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(and(inArray(lineaPedido.pedidoId, ids), isNull(lineaPedido.anuladoEn)));
+    const compras = await db.select({ id: compra.id, lineaId: compra.lineaId }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(and(inArray(lineaPedido.pedidoId, ids), isNull(compra.anuladaEn)));
     const { compradas, recibidas } = await totales(ids);
     const recibidoDeLinea = new Map<string, number>();
     for (const k of compras) recibidoDeLinea.set(k.lineaId, (recibidoDeLinea.get(k.lineaId) ?? 0) + (recibidas.get(k.id) ?? 0));
     const estados = new Map<string, ReturnType<typeof estadoLinea>[]>();
     for (const l of lineas) estados.set(l.pedidoId, [...(estados.get(l.pedidoId) ?? []), estadoLinea(l.cantidad, compradas.get(l.id) ?? 0, recibidoDeLinea.get(l.id) ?? 0)]);
-    const lista = filas.map((p) => ({ id: p.id, solicitante: p.solicitante, proyectoId: p.proyectoId, proyecto: p.proyecto, motivo: p.proyectoId ? "proyecto" as const : "stock" as const, creadoEn: p.creadoEn, estado: estadoPedido(estados.get(p.id) ?? []) }));
+    const lista = filas.map((p) => ({ id: p.id, solicitante: p.solicitante, proyectoId: p.proyectoId, proyecto: p.proyecto, motivo: p.proyectoId ? "proyecto" as const : "stock" as const, creadoEn: p.creadoEn, estado: p.anuladoEn ? "anulado" as const : estadoPedido(estados.get(p.id) ?? []) }));
     return c.json(f.data.estado ? lista.filter((p) => p.estado === f.data.estado) : lista);
   });
 
   r.get("/pedidos/:id", requiereSesion, async (c) => {
     const verPrecios = puedeVerPrecios(c.get("usuario")!.rol);
     const [p] = await db.select({
-      id: pedido.id, solicitante: usuario.nombre, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, itemId: pedido.itemId, nota: pedido.nota, creadoEn: pedido.creadoEn,
+      id: pedido.id, solicitante: usuario.nombre, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, itemId: pedido.itemId, nota: pedido.nota, creadoEn: pedido.creadoEn, anuladoEn: pedido.anuladoEn,
     }).from(pedido).innerJoin(usuario, eq(pedido.solicitadoPor, usuario.id)).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)).where(eq(pedido.id, c.req.param("id")));
     if (!p) throw new ErrorDominio("Pedido no encontrado", "no_encontrado");
     const lineas = await db.select({
       id: lineaPedido.id, material: material.nombre, unidad: material.unidadCompra, color: lineaPedido.color, cantidad: lineaPedido.cantidad, nota: lineaPedido.nota,
-    }).from(lineaPedido).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(eq(lineaPedido.pedidoId, p.id)).orderBy(sql`linea_pedido.rowid`);
+    }).from(lineaPedido).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(and(eq(lineaPedido.pedidoId, p.id), isNull(lineaPedido.anuladoEn))).orderBy(sql`linea_pedido.rowid`);
     const compras = await db.select({
-      id: compra.id, lineaId: compra.lineaId, proveedor: proveedor.nombre, cantidad: compra.cantidad, precioUnitario: compra.precioUnitario, incluyeIgv: compra.incluyeIgv, fecha: compra.fecha,
+      id: compra.id, lineaId: compra.lineaId, proveedor: proveedor.nombre, cantidad: compra.cantidad, precioUnitario: compra.precioUnitario, incluyeIgv: compra.incluyeIgv, fecha: compra.fecha, anuladaEn: compra.anuladaEn,
     }).from(compra).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
       .where(eq(lineaPedido.pedidoId, p.id)).orderBy(sql`compra.rowid`);
     const { recibidas } = await totales([p.id]);
@@ -125,30 +125,33 @@ export function rutasPedidos({ db }: Deps) {
 
     const salida = lineas.map((l) => {
       const suyas = compras.filter((k) => k.lineaId === l.id);
-      const comprado = suyas.reduce((s, k) => s + k.cantidad, 0);
-      const recibido = suyas.reduce((s, k) => s + (recibidas.get(k.id) ?? 0), 0);
+      const vigentes = suyas.filter((k) => k.anuladaEn === null);
+      const comprado = vigentes.reduce((s, k) => s + k.cantidad, 0);
+      const recibido = vigentes.reduce((s, k) => s + (recibidas.get(k.id) ?? 0), 0);
       const base = { ...l, estado: estadoLinea(l.cantidad, comprado, recibido), comprado, recibido };
       // Quien no ve precios no recibe ni la clave `compras`: ni proveedor, ni precio, ni monto.
       return verPrecios
-        ? { ...base, compras: suyas.map((k) => ({ id: k.id, proveedor: k.proveedor, cantidad: k.cantidad, precioUnitario: k.precioUnitario, incluyeIgv: k.incluyeIgv, fecha: k.fecha, recibido: recibidas.get(k.id) ?? 0,
+        ? { ...base, compras: suyas.map((k) => ({ id: k.id, anulada: k.anuladaEn !== null, proveedor: k.proveedor, cantidad: k.cantidad, precioUnitario: k.precioUnitario, incluyeIgv: k.incluyeIgv, fecha: k.fecha, recibido: recibidas.get(k.id) ?? 0,
           recepciones: recepciones.filter((x) => x.compraId === k.id).map((x) => ({ id: x.id, cantidad: x.cantidad, fecha: x.fecha, anulada: x.anuladaEn !== null })) })) }
         : base;
     });
-    return c.json({ ...p, motivo: p.proyectoId ? "proyecto" : "stock", estado: estadoPedido(salida.map((l) => l.estado)), lineas: salida });
+    const { anuladoEn, ...cabecera } = p;
+    return c.json({ ...cabecera, motivo: p.proyectoId ? "proyecto" : "stock", estado: anuladoEn ? "anulado" : estadoPedido(salida.map((l) => l.estado)), lineas: salida });
   });
 
   r.post("/pedidos/lineas/:lineaId/compras", guardia("compra.registrar"), async (c) => {
     const datos = await leerCuerpo(c, NuevaCompra);
     const [linea] = await db.select({ id: lineaPedido.id, cantidad: lineaPedido.cantidad, nombre: material.nombre, unidadCompra: material.unidadCompra })
-      .from(lineaPedido).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(eq(lineaPedido.id, c.req.param("lineaId")));
+      .from(lineaPedido).innerJoin(pedido, eq(lineaPedido.pedidoId, pedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id))
+      .where(and(eq(lineaPedido.id, c.req.param("lineaId")), isNull(lineaPedido.anuladoEn), isNull(pedido.anuladoEn)));
     if (!linea) throw new ErrorDominio("Línea de pedido no encontrada", "no_encontrado");
     if (esUnidadEntera(linea.unidadCompra) && !Number.isInteger(datos.cantidad)) throw new ErrorDominio(mensajeEntera(linea.nombre, linea.unidadCompra));
-    const [{ total }] = await db.select({ total: sql<number>`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).where(eq(compra.lineaId, linea.id)) as [{ total: number }];
+    const [{ total }] = await db.select({ total: sql<number>`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).where(and(eq(compra.lineaId, linea.id), isNull(compra.anuladaEn))) as [{ total: number }];
     validarCompra(linea.cantidad, Number(total), datos.cantidad);
 
     // La suma se vuelve a comprobar dentro de los propios INSERT: dos compras a la vez no pueden pasar de lo pedido. El proveedor nuevo y la compra
     // van en un solo lote, ambos con la misma condición: si la compra se rechaza, tampoco queda el proveedor.
-    const cabe = sql`(select coalesce(sum(cantidad), 0) from compra where linea_id = ${linea.id}) + ${datos.cantidad} <= ${linea.cantidad} + 1e-9`;
+    const cabe = sql`(select coalesce(sum(cantidad), 0) from compra where linea_id = ${linea.id} and anulada_en is null) + ${datos.cantidad} <= ${linea.cantidad} + 1e-9`;
     const nuevoProveedor = "nombre" in datos.proveedor ? datos.proveedor : null;
     const clave = nuevoProveedor ? normalizarTexto(nuevoProveedor.nombre) : null;
     if (!nuevoProveedor) {
@@ -159,7 +162,7 @@ export function rutasPedidos({ db }: Deps) {
     const crearProveedor = nuevoProveedor && db.insert(proveedor).select(sql`select ${crypto.randomUUID()}, ${nuevoProveedor.nombre}, ${clave}, ${nuevoProveedor.contacto ?? null}, ${nuevoProveedor.telefono ?? null}, ${nuevoProveedor.enlace ?? null}, ${nuevoProveedor.nota ?? null}, ${Date.now()}
       where ${cabe} and not exists (select 1 from proveedor where nombre_normalizado = ${clave})`);
     const id = crypto.randomUUID();
-    const insertarCompra = db.insert(compra).select(sql`select ${id}, ${linea.id}, ${proveedorId}, ${datos.cantidad}, ${datos.precioUnitario}, ${datos.incluyeIgv ? 1 : 0}, ${(datos.fecha ?? new Date()).getTime()}, ${c.get("usuario")!.id}, ${Date.now()}
+    const insertarCompra = db.insert(compra).select(sql`select ${id}, ${linea.id}, ${proveedorId}, ${datos.cantidad}, ${datos.precioUnitario}, ${datos.incluyeIgv ? 1 : 0}, ${(datos.fecha ?? new Date()).getTime()}, ${c.get("usuario")!.id}, null, null, ${Date.now()}
       where ${cabe}`).returning({ id: compra.id });
     const resultados = await db.batch(crearProveedor ? [crearProveedor, insertarCompra] : [insertarCompra]);
     const creada = resultados[resultados.length - 1] as { id: string }[];
@@ -170,7 +173,7 @@ export function rutasPedidos({ db }: Deps) {
   /** Compra con su línea y material, y la fila de stock que le corresponde (color comparado sin mayúsculas ni tildes), si ya existe. */
   const contextoDeCompra = async (compraId: string) => {
     const [k] = await db.select({ cantidad: compra.cantidad, color: lineaPedido.color, materialId: material.id, nombre: material.nombre, unidadCompra: material.unidadCompra })
-      .from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(eq(compra.id, compraId));
+      .from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(and(eq(compra.id, compraId), isNull(compra.anuladaEn)));
     if (!k) throw new ErrorDominio("Compra no encontrada", "no_encontrado");
     const filas = await db.select().from(stock).where(eq(stock.materialId, k.materialId));
     return { ...k, fila: filas.find((s) => normalizarTexto(s.color ?? "") === normalizarTexto(k.color ?? "")) };
@@ -232,6 +235,89 @@ export function rutasPedidos({ db }: Deps) {
     ]);
     if ((anulada as { id: string }[]).length === 0) throw new ErrorDominio("La recepción o el stock cambiaron mientras anulabas. Recarga y revisa.", "conflicto");
     return c.json({ id: rec.id, anulada: true });
+  });
+
+  /** Lo pedido que todavía no se recibió de este material y color (pedidos vigentes), más el stock de Almacén: para avisar antes de pedir otra vez lo mismo. No lleva precios ni proveedores. */
+  r.get("/pedidos-pendientes-de-material", requiereSesion, async (c) => {
+    const f = z.object({ materialId: z.string().min(1), color: z.string().trim().optional() }).safeParse(c.req.query());
+    if (!f.success) throw new ErrorDominio("Falta el material");
+    const color = normalizarTexto(f.data.color ?? "");
+    const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, color: lineaPedido.color, cantidad: lineaPedido.cantidad, solicitante: usuario.nombre, proyecto: proyecto.nombre, creadoEn: pedido.creadoEn })
+      .from(lineaPedido).innerJoin(pedido, eq(lineaPedido.pedidoId, pedido.id)).innerJoin(usuario, eq(pedido.solicitadoPor, usuario.id)).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id))
+      .where(and(eq(lineaPedido.materialId, f.data.materialId), isNull(lineaPedido.anuladoEn), isNull(pedido.anuladoEn))).orderBy(desc(pedido.creadoEn));
+    const delColor = lineas.filter((l) => normalizarTexto(l.color ?? "") === color);
+    const ids = [...new Set(delColor.map((l) => l.pedidoId))];
+    const { compradas, recibidas } = ids.length ? await totales(ids) : { compradas: new Map<string, number>(), recibidas: new Map<string, number>() };
+    const compras = ids.length ? await db.select({ id: compra.id, lineaId: compra.lineaId }).from(compra).where(and(inArray(compra.lineaId, delColor.map((l) => l.id)), isNull(compra.anuladaEn))) : [];
+    const recibidoDe = (lineaId: string) => compras.filter((k) => k.lineaId === lineaId).reduce((t, k) => t + (recibidas.get(k.id) ?? 0), 0);
+    const pendientes = delColor.map((l) => {
+      const comprado = compradas.get(l.id) ?? 0;
+      const recibido = recibidoDe(l.id);
+      return { pedidoId: l.pedidoId, solicitante: l.solicitante, proyecto: l.proyecto, creadoEn: l.creadoEn, pedido: l.cantidad, comprado, recibido, porRecibir: Math.max(0, l.cantidad - recibido) };
+    }).filter((l) => l.porRecibir > TOLERANCIA);
+    const filas = await db.select({ color: stock.color, cantidad: stock.cantidad }).from(stock).where(eq(stock.materialId, f.data.materialId));
+    const enStock = filas.find((s) => normalizarTexto(s.color ?? "") === color)?.cantidad ?? null;
+    return c.json({ pendientes, enStock });
+  });
+
+  /** Cuánto se compró (compras vigentes) de cada línea del pedido. */
+  const compradoPorLinea = async (lineaIds: string[]) => {
+    if (lineaIds.length === 0) return new Map<string, number>();
+    const f = await db.select({ lineaId: compra.lineaId, total: sql<number>`coalesce(sum(${compra.cantidad}), 0)` }).from(compra)
+      .where(and(inArray(compra.lineaId, lineaIds), isNull(compra.anuladaEn))).groupBy(compra.lineaId);
+    return new Map(f.map((x) => [x.lineaId, Number(x.total)]));
+  };
+
+  // Cancelar un pedido equivocado: se marca, no se borra. Solo si nada se compró (quien compró anula primero sus compras).
+  r.delete("/pedidos/:id", guardia("pedido.corregir"), async (c) => {
+    const [p] = await db.select({ id: pedido.id, anuladoEn: pedido.anuladoEn }).from(pedido).where(eq(pedido.id, c.req.param("id")));
+    if (!p) throw new ErrorDominio("Pedido no encontrado", "no_encontrado");
+    if (p.anuladoEn) throw new ErrorDominio("Este pedido ya estaba cancelado", "conflicto");
+    // La condición se vuelve a comprobar dentro del UPDATE: una compra que entre a la vez impide la cancelación.
+    const [hecha] = await db.batch([db.update(pedido).set({ anuladoEn: new Date(), anuladoPor: c.get("usuario")!.id })
+      .where(and(eq(pedido.id, p.id), isNull(pedido.anuladoEn), sql`not exists (select 1 from compra k join linea_pedido l on l.id = k.linea_id where l.pedido_id = ${p.id} and k.anulada_en is null)`)).returning({ id: pedido.id })]);
+    if ((hecha as { id: string }[]).length === 0) throw new ErrorDominio("El pedido ya tiene compras. Pídele a Compras que las anule primero.", "conflicto");
+    return c.json({ id: p.id, anulado: true });
+  });
+
+  // Quitar una línea equivocada. Si era la última, se cancela el pedido entero.
+  r.delete("/pedidos/lineas/:lineaId", guardia("pedido.corregir"), async (c) => {
+    const [l] = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, anuladoEn: lineaPedido.anuladoEn, pedidoAnulado: pedido.anuladoEn })
+      .from(lineaPedido).innerJoin(pedido, eq(lineaPedido.pedidoId, pedido.id)).where(eq(lineaPedido.id, c.req.param("lineaId")));
+    if (!l || l.pedidoAnulado) throw new ErrorDominio("Línea de pedido no encontrada", "no_encontrado");
+    if (l.anuladoEn) throw new ErrorDominio("Esta línea ya estaba quitada", "conflicto");
+    const [{ otras }] = await db.select({ otras: sql<number>`count(*)` }).from(lineaPedido).where(and(eq(lineaPedido.pedidoId, l.pedidoId), isNull(lineaPedido.anuladoEn), sql`${lineaPedido.id} <> ${l.id}`)) as [{ otras: number }];
+    if (Number(otras) === 0) throw new ErrorDominio("Es la única línea del pedido: cancela el pedido entero.", "conflicto");
+    const [hecha] = await db.batch([db.update(lineaPedido).set({ anuladoEn: new Date(), anuladoPor: c.get("usuario")!.id })
+      .where(and(eq(lineaPedido.id, l.id), isNull(lineaPedido.anuladoEn), sql`not exists (select 1 from compra where linea_id = ${l.id} and anulada_en is null)`)).returning({ id: lineaPedido.id })]);
+    if ((hecha as { id: string }[]).length === 0) throw new ErrorDominio("La línea ya tiene compras. Pídele a Compras que las anule primero.", "conflicto");
+    return c.json({ id: l.id, anulada: true });
+  });
+
+  // Corregir la cantidad de una línea: no puede bajar de lo ya comprado.
+  r.patch("/pedidos/lineas/:lineaId", guardia("pedido.corregir"), async (c) => {
+    const { cantidad } = await leerCuerpo(c, z.object({ cantidad: z.number().positive("La cantidad debe ser mayor que 0") }));
+    const [l] = await db.select({ id: lineaPedido.id, anuladoEn: lineaPedido.anuladoEn, pedidoAnulado: pedido.anuladoEn, nombre: material.nombre, unidadCompra: material.unidadCompra })
+      .from(lineaPedido).innerJoin(pedido, eq(lineaPedido.pedidoId, pedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(eq(lineaPedido.id, c.req.param("lineaId")));
+    if (!l || l.pedidoAnulado || l.anuladoEn) throw new ErrorDominio("Línea de pedido no encontrada", "no_encontrado");
+    if (esUnidadEntera(l.unidadCompra) && !Number.isInteger(cantidad)) throw new ErrorDominio(mensajeEntera(l.nombre, l.unidadCompra));
+    const comprado = (await compradoPorLinea([l.id])).get(l.id) ?? 0;
+    if (cantidad < comprado - TOLERANCIA) throw new ErrorDominio(`Ya se compraron ${comprado}: la cantidad no puede ser menor. Pídele a Compras que anule una compra.`, "conflicto");
+    const [hecha] = await db.batch([db.update(lineaPedido).set({ cantidad })
+      .where(and(eq(lineaPedido.id, l.id), isNull(lineaPedido.anuladoEn), sql`(select coalesce(sum(cantidad), 0) from compra where linea_id = ${l.id} and anulada_en is null) <= ${cantidad} + ${TOLERANCIA}`)).returning({ id: lineaPedido.id })]);
+    if ((hecha as { id: string }[]).length === 0) throw new ErrorDominio("La línea cambió mientras corregías. Recarga y revisa.", "conflicto");
+    return c.json({ id: l.id, cantidad });
+  });
+
+  // Anular una compra equivocada (proveedor, precio o cantidad mal puestos): deja de contar. Solo si no tiene recepciones vigentes.
+  r.delete("/compras/:id", guardia("compra.registrar"), async (c) => {
+    const [k] = await db.select({ id: compra.id, anuladaEn: compra.anuladaEn }).from(compra).where(eq(compra.id, c.req.param("id")));
+    if (!k) throw new ErrorDominio("Compra no encontrada", "no_encontrado");
+    if (k.anuladaEn) throw new ErrorDominio("Esta compra ya estaba anulada", "conflicto");
+    const [hecha] = await db.batch([db.update(compra).set({ anuladaEn: new Date(), anuladaPor: c.get("usuario")!.id })
+      .where(and(eq(compra.id, k.id), isNull(compra.anuladaEn), sql`not exists (select 1 from recepcion where compra_id = ${k.id} and anulada_en is null)`)).returning({ id: compra.id })]);
+    if ((hecha as { id: string }[]).length === 0) throw new ErrorDominio("La compra ya tiene mercadería recibida. Almacén debe anular primero la recepción.", "conflicto");
+    return c.json({ id: k.id, anulada: true });
   });
 
   r.get("/proveedores", requiereSesion, async (c) => {

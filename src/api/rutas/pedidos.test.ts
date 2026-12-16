@@ -388,3 +388,111 @@ test("el proveedor nuevo y la compra guardan cada dato en su columna", async () 
   const [k] = await deps.db.select().from(compra);
   expect(k).toMatchObject({ lineaId, proveedorId: p!.id, cantidad: 7, precioUnitario: 12.5, incluyeIgv: true, registradoPor: "usuario-compras" });
 });
+
+// ───── Corregir y cancelar, duplicados y material nuevo desde el pedido ─────
+
+async function pedidoConCompra() {
+  const { deps, app, f } = await entorno();
+  const idPedido = ((await (await llamar(app, "/api/pedidos", "almacen", { lineas: [{ materialId: f.reg, cantidad: 10 }, { materialId: f.mel, color: "Haya", cantidad: 3 }] })).json()) as { id: string }).id;
+  const det = await leer<{ lineas: { id: string }[] }>(app, `/api/pedidos/${idPedido}`);
+  return { deps, app, f, idPedido, linea1: det.lineas[0]!.id, linea2: det.lineas[1]!.id };
+}
+const comprar = (app: App, lineaId: string, cantidad: number) => llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "Ferretería X" }, cantidad, precioUnitario: 2, incluyeIgv: true });
+
+test("cancelar un pedido sin compras lo marca, no lo borra, y deja de contar en el listado y en pendientes", async () => {
+  const { deps, app, idPedido } = await pedidoConCompra();
+  expect((await llamar(app, `/api/pedidos/${idPedido}`, "ventas", undefined, "DELETE")).status).toBe(403);
+  expect((await llamar(app, `/api/pedidos/${idPedido}`, "almacen", undefined, "DELETE")).status).toBe(200);
+  expect((await llamar(app, `/api/pedidos/${idPedido}`, "almacen", undefined, "DELETE")).status).toBe(409);
+  expect(await deps.db.select().from(pedido)).toHaveLength(1);
+  expect((await leer<{ id: string; estado: string }[]>(app, "/api/pedidos"))[0]!.estado).toBe("anulado");
+  expect((await leer<{ estado: string }>(app, `/api/pedidos/${idPedido}`)).estado).toBe("anulado");
+  expect((await leer<{ pedidoId?: string }[]>(app, "/api/pendientes", "compras")).filter((p) => p.pedidoId === idPedido)).toHaveLength(0);
+  // un pedido cancelado ya no admite compras
+  const det = await deps.db.select().from(lineaPedido);
+  expect((await comprar(app, det[0]!.id, 1)).status).toBe(404);
+});
+
+test("un pedido con compras vigentes no se cancela hasta que Compras las anule; la compra anulada libera lo pedido", async () => {
+  const { app, idPedido, linea1 } = await pedidoConCompra();
+  const k = ((await (await comprar(app, linea1, 6)).json()) as { id: string }).id;
+  expect((await llamar(app, `/api/pedidos/${idPedido}`, "almacen", undefined, "DELETE")).status).toBe(409);
+  expect((await llamar(app, `/api/pedidos/lineas/${linea1}`, "almacen", undefined, "DELETE")).status).toBe(409);
+  expect((await llamar(app, `/api/compras/${k}`, "almacen", undefined, "DELETE")).status).toBe(403);
+  expect((await llamar(app, `/api/compras/${k}`, "compras", undefined, "DELETE")).status).toBe(200);
+  expect((await llamar(app, `/api/compras/${k}`, "compras", undefined, "DELETE")).status).toBe(409);
+  const det = await leer<{ lineas: { comprado: number; estado: string; compras: { anulada: boolean }[] }[] }>(app, `/api/pedidos/${idPedido}`, "compras");
+  expect(det.lineas[0]).toMatchObject({ comprado: 0, estado: "pedida" });
+  expect(det.lineas[0]!.compras[0]!.anulada).toBe(true);
+  // ahora se puede comprar la cantidad completa y cancelar otra vez es posible solo sin compras vigentes
+  expect((await comprar(app, linea1, 10)).status).toBe(201);
+  expect((await llamar(app, `/api/pedidos/${idPedido}`, "almacen", undefined, "DELETE")).status).toBe(409);
+});
+
+test("no se anula una compra con mercadería recibida hasta anular la recepción", async () => {
+  const { app, idPedido, linea1 } = await pedidoConCompra();
+  const k = ((await (await comprar(app, linea1, 10)).json()) as { id: string }).id;
+  const rec = ((await (await llamar(app, `/api/compras/${k}/recepciones`, "almacen", { cantidad: 4 })).json()) as { id: string }).id;
+  expect((await llamar(app, `/api/compras/${k}`, "compras", undefined, "DELETE")).status).toBe(409);
+  expect((await llamar(app, `/api/recepciones/${rec}`, "almacen", undefined, "DELETE")).status).toBe(200);
+  expect((await llamar(app, `/api/compras/${k}`, "compras", undefined, "DELETE")).status).toBe(200);
+  expect((await llamar(app, `/api/compras/${k}/recepciones`, "almacen", { cantidad: 1 })).status).toBe(404);
+  expect((await leer<{ estado: string }>(app, `/api/pedidos/${idPedido}`)).estado).toBe("pedido");
+});
+
+test("quitar una línea: la última no se quita (se cancela el pedido) y las demás sí, sin contar en el estado", async () => {
+  const { app, idPedido, linea1, linea2 } = await pedidoConCompra();
+  expect((await llamar(app, `/api/pedidos/lineas/${linea2}`, "planta", undefined, "DELETE")).status).toBe(200);
+  const det = await leer<{ lineas: { id: string }[] }>(app, `/api/pedidos/${idPedido}`);
+  expect(det.lineas.map((l) => l.id)).toEqual([linea1]);
+  expect((await llamar(app, `/api/pedidos/lineas/${linea1}`, "planta", undefined, "DELETE")).status).toBe(409);
+  expect((await llamar(app, `/api/pedidos/lineas/${linea2}`, "planta", undefined, "DELETE")).status).toBe(409);
+});
+
+test("corregir la cantidad de una línea no puede bajar de lo ya comprado y respeta las unidades enteras", async () => {
+  const { app, idPedido, linea1 } = await pedidoConCompra();
+  await comprar(app, linea1, 6);
+  expect((await llamar(app, `/api/pedidos/lineas/${linea1}`, "almacen", { cantidad: 5 }, "PATCH")).status).toBe(409);
+  expect((await llamar(app, `/api/pedidos/lineas/${linea1}`, "almacen", { cantidad: 6.5 }, "PATCH")).status).toBe(400);
+  expect((await llamar(app, `/api/pedidos/lineas/${linea1}`, "almacen", { cantidad: 0 }, "PATCH")).status).toBe(400);
+  expect((await llamar(app, `/api/pedidos/lineas/${linea1}`, "ventas", { cantidad: 8 }, "PATCH")).status).toBe(403);
+  expect((await llamar(app, `/api/pedidos/lineas/${linea1}`, "almacen", { cantidad: 8 }, "PATCH")).status).toBe(200);
+  const det = await leer<{ lineas: { cantidad: number; estado: string }[] }>(app, `/api/pedidos/${idPedido}`);
+  expect(det.lineas[0]).toMatchObject({ cantidad: 8, estado: "comprada_parcial" });
+});
+
+test("el aviso de duplicado lista lo pedido sin recibir de ese material y color, con el stock, y no lleva precios", async () => {
+  const { deps, app, f, linea1 } = await pedidoConCompra();
+  await comprar(app, linea1, 10);
+  const antes = await leer<{ pendientes: { pedido: number; comprado: number; recibido: number; porRecibir: number }[]; enStock: number | null }>(app, `/api/pedidos-pendientes-de-material?materialId=${f.reg}`, "planta");
+  expect(antes.pendientes).toHaveLength(1);
+  expect(antes.pendientes[0]).toMatchObject({ pedido: 10, comprado: 10, recibido: 0, porRecibir: 10 });
+  expect(JSON.stringify(antes)).not.toMatch(/precio|proveedor/i);
+  // otro color del mismo material no cuenta
+  const otro = await leer<{ pendientes: unknown[] }>(app, `/api/pedidos-pendientes-de-material?materialId=${f.mel}&color=Gris`);
+  expect(otro.pendientes).toHaveLength(0);
+  const haya = await leer<{ pendientes: unknown[] }>(app, `/api/pedidos-pendientes-de-material?materialId=${f.mel}&color=${encodeURIComponent("haya")}`);
+  expect(haya.pendientes).toHaveLength(1);
+  // al recibirse todo deja de avisarse
+  const k = (await deps.db.select().from(compra))[0]!;
+  await llamar(app, `/api/compras/${k.id}/recepciones`, "almacen", { cantidad: 10 });
+  expect((await leer<{ pendientes: unknown[] }>(app, `/api/pedidos-pendientes-de-material?materialId=${f.reg}`)).pendientes).toHaveLength(0);
+});
+
+test("crear un material desde el pedido: sin duplicar nombres, con parecidos y su stock a la vista", async () => {
+  const { app, f } = await entorno();
+  expect((await llamar(app, "/api/materiales/desde-pedido", "ventas", { nombre: "Foco LED", tipo: "electrico", unidad: "unidad" })).status).toBe(403);
+  const r = await llamar(app, "/api/materiales/desde-pedido", "planta", { nombre: "Foco LED 9W", tipo: "electrico", unidad: "unidad" });
+  expect(r.status).toBe(201);
+  const nuevo = (await r.json()) as { id: string };
+  expect((await llamar(app, "/api/materiales/desde-pedido", "almacen", { nombre: "  foco led 9w ", tipo: "electrico", unidad: "unidad" })).status).toBe(409);
+  expect((await llamar(app, "/api/materiales/desde-pedido", "almacen", { nombre: "", tipo: "electrico", unidad: "unidad" })).status).toBe(400);
+  // ya se puede pedir, y el stock no se inventó
+  expect((await llamar(app, "/api/pedidos", "planta", { lineas: [{ materialId: nuevo.id, cantidad: 5 }] })).status).toBe(201);
+  const par = await leer<{ id: string; nombre: string; stock: unknown[] }[]>(app, `/api/materiales/parecidos?nombre=${encodeURIComponent("foco led")}`, "planta");
+  expect(par.map((m) => m.nombre)).toContain("Foco LED 9W");
+  expect(par.find((m) => m.id === nuevo.id)!.stock).toHaveLength(0);
+  const reg = await leer<{ nombre: string; stock: { cantidad: number }[] }[]>(app, `/api/materiales/parecidos?nombre=regat`, "planta");
+  expect(reg.some((m) => m.nombre.includes("Regat"))).toBe(true);
+  void f;
+});

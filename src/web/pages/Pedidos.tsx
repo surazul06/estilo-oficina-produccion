@@ -6,12 +6,12 @@ import { useSesion } from "../sesion";
 import { Celda, Etiqueta, Fila, Mensaje, Selector, Tabla, type Tono } from "../ui";
 import { useCarga } from "../useApi";
 
-export type EstadoPedido = "pedido" | "en_compra" | "recibido_parcial" | "recibido";
+export type EstadoPedido = "pedido" | "en_compra" | "recibido_parcial" | "recibido" | "anulado";
 export type EstadoLinea = "pedida" | "comprada_parcial" | "comprada" | "recibida_parcial" | "recibida";
 export interface PedidoFila { id: string; solicitante: string; proyectoId: string | null; proyecto: string | null; motivo: "stock" | "proyecto"; creadoEn: string; estado: EstadoPedido }
 
-export const ETIQUETA_ESTADO_PEDIDO: Record<EstadoPedido, string> = { pedido: "Pedido", en_compra: "En compra", recibido_parcial: "Recibido parcial", recibido: "Recibido" };
-export const TONO_ESTADO_PEDIDO: Record<EstadoPedido, Tono> = { pedido: "neutro", en_compra: "info", recibido_parcial: "aviso", recibido: "ok" };
+export const ETIQUETA_ESTADO_PEDIDO: Record<EstadoPedido, string> = { pedido: "Pedido", en_compra: "En compra", recibido_parcial: "Recibido parcial", recibido: "Recibido", anulado: "Cancelado" };
+export const TONO_ESTADO_PEDIDO: Record<EstadoPedido, Tono> = { pedido: "neutro", en_compra: "info", recibido_parcial: "aviso", recibido: "ok", anulado: "error" };
 export const ETIQUETA_ESTADO_LINEA: Record<EstadoLinea, string> = { pedida: "Pedida", comprada_parcial: "Comprada parcial", comprada: "Comprada", recibida_parcial: "Recibida parcial", recibida: "Recibida" };
 export const TONO_ESTADO_LINEA: Record<EstadoLinea, Tono> = { pedida: "neutro", comprada_parcial: "aviso", comprada: "info", recibida_parcial: "aviso", recibida: "ok" };
 

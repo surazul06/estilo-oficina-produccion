@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
 import { fireEvent, waitFor } from "@testing-library/react";
+import { eq } from "drizzle-orm";
 import { lineaPedido, material, pedido } from "../../db/schema";
 import { proyectoConItems } from "../fixturas";
 import { entornoWeb, montar, screen, usarDom } from "../prueba";
@@ -42,7 +43,7 @@ test("un pedido para un proyecto lleva el proyecto y el ítem elegidos", async (
   expect(p).toMatchObject({ proyectoId: f.proyectoId, itemId: f.aprobado });
 });
 
-test("sin líneas no se envía, y si el material no existe hay enlace a Materiales", async () => {
+test("sin líneas no se envía, y si el material no existe se ofrece crearlo desde el pedido", async () => {
   const { deps } = await entornoWeb("almacen");
   await proyectoConItems(deps);
   montar("/pedidos/nuevo");
@@ -52,10 +53,44 @@ test("sin líneas no se envía, y si el material no existe hay enlace a Material
   expect(await deps.db.select().from(pedido)).toHaveLength(0);
   fireEvent.input(screen.getByLabelText("Buscar material"), { target: { value: "zzzz" } });
   await screen.findByText(/No hay ningún material con ese nombre/);
-  // Además del enlace del menú, el aviso trae el suyo, dentro del párrafo.
-  const dentro = screen.getAllByRole("link", { name: "Materiales" }).filter((a: HTMLElement) => a.closest("p"));
-  expect(dentro).toHaveLength(1);
-  expect(dentro[0]!.getAttribute("href")).toBe("/materiales");
+  expect(screen.getByRole("button", { name: /Crear material nuevo/ })).toBeTruthy();
+});
+
+test("crear un material nuevo desde el pedido: muestra los parecidos con su stock, exige revisarlos y lo agrega a la línea", async () => {
+  const { deps } = await entornoWeb("planta");
+  await proyectoConItems(deps);
+  montar("/pedidos/nuevo");
+  await screen.findByRole("heading", { name: "Nuevo pedido" });
+  fireEvent.input(screen.getByLabelText("Buscar material"), { target: { value: "tubo" } });
+  fireEvent.click(screen.getByRole("button", { name: /Crear material nuevo/ }));
+  // «tubo» se parece a un material que ya existe: se ve antes de crear otro
+  await screen.findByText(/Ya hay materiales parecidos/);
+  expect(screen.getAllByText(/Tubo 1 pulgada/).length).toBeGreaterThan(0);
+  fireEvent.input(screen.getByLabelText("Nombre del material"), { target: { value: "Tubo cuadrado 2 pulgadas" } });
+  fireEvent.click(screen.getByRole("button", { name: "Crear material y agregarlo" }));
+  await screen.findByText(/Marca que revisaste/);
+  expect(await deps.db.select().from(material).where(eq(material.nombre, "Tubo cuadrado 2 pulgadas"))).toHaveLength(0);
+  fireEvent.click(screen.getByLabelText(/Revisé la lista/));
+  fireEvent.click(screen.getByRole("button", { name: "Crear material y agregarlo" }));
+  await screen.findByLabelText("Cantidad de Tubo cuadrado 2 pulgadas");
+  expect(await deps.db.select().from(material).where(eq(material.nombre, "Tubo cuadrado 2 pulgadas"))).toHaveLength(1);
+});
+
+test("al agregar un material que ya se pidió y no se recibió, avisa sin bloquear y muestra el stock", async () => {
+  const { deps } = await entornoWeb("almacen");
+  const f = await proyectoConItems(deps);
+  const [p] = await deps.db.insert(pedido).values({ solicitadoPor: "usuario-planta", rolSolicitante: "planta" }).returning();
+  await deps.db.insert(lineaPedido).values({ pedidoId: p!.id, materialId: f.reg, cantidad: 30 });
+  montar("/pedidos/nuevo");
+  await screen.findByRole("heading", { name: "Nuevo pedido" });
+  fireEvent.input(screen.getByLabelText("Buscar material"), { target: { value: "regat" } });
+  fireEvent.click(await screen.findByRole("button", { name: /Agregar Regatón de PVC/ }));
+  await screen.findByText(/Ya hay pedido sin recibir de esto/);
+  expect(screen.getByText(/faltan por recibir 30 unidad/)).toBeTruthy();
+  // no bloquea: el pedido se puede crear igual
+  fireEvent.input(screen.getByLabelText("Cantidad de Regatón de PVC"), { target: { value: "5" } });
+  fireEvent.click(screen.getByRole("button", { name: "Crear pedido" }));
+  await waitFor(async () => expect(await deps.db.select().from(pedido)).toHaveLength(2));
 });
 
 test("al quitar una línea del medio, las demás conservan su cantidad y color, a la vista y en lo que se envía", async () => {

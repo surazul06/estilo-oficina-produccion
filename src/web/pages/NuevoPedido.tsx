@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { normalizarTexto } from "../../domain/texto";
@@ -12,6 +12,97 @@ import type { ProyectoFila } from "./Proyectos";
 interface MaterialLista { id: string; nombre: string; unidadCompra: string }
 interface Linea { clave: number; materialId: string; nombre: string; unidad: string; color: string; cantidad: string }
 interface ProyectoConItems { items: { id: string; descripcion: string }[] }
+interface Parecido { id: string; nombre: string; tipo: string; unidad: string; stock: { color: string | null; cantidad: number }[] }
+interface Pendiente { pedidoId: string; solicitante: string; proyecto: string | null; pedido: number; comprado: number; recibido: number; porRecibir: number }
+const TIPOS = [
+  { valor: "accesorio", texto: "Accesorio" }, { valor: "tablero", texto: "Tablero" }, { valor: "tubo", texto: "Tubo" }, { valor: "pintura", texto: "Pintura" },
+  { valor: "herramienta", texto: "Herramienta" }, { valor: "insumo", texto: "Insumo" }, { valor: "embalaje", texto: "Embalaje" }, { valor: "electrico", texto: "Material eléctrico" }, { valor: "otro", texto: "Otro" },
+];
+const numero = (n: number) => new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 }).format(n);
+
+/** Aviso (no bloquea) cuando ya hay pedido o comprado sin recibir lo mismo, con el stock que hay en Almacén. */
+function AvisoDuplicado({ materialId, color, unidad }: { materialId: string; color: string; unidad: string }) {
+  // El color se consulta cuando se deja de escribir, no en cada tecla.
+  const [consulta, setConsulta] = useState(color);
+  useEffect(() => { const t = setTimeout(() => setConsulta(color), 400); return () => clearTimeout(t); }, [color]);
+  const { datos } = useCarga<{ pendientes: Pendiente[]; enStock: number | null }>(`/api/pedidos-pendientes-de-material?materialId=${encodeURIComponent(materialId)}&color=${encodeURIComponent(consulta.trim())}`);
+  if (!datos || (datos.pendientes.length === 0 && (datos.enStock ?? 0) <= 0)) return null;
+  return (
+    <div role="status" className="basis-full rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+      {datos.pendientes.length > 0 && (
+        <>
+          <p className="font-semibold">Ya hay pedido sin recibir de esto. Revisa que no lo estés pidiendo dos veces:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {datos.pendientes.map((x) => (
+              <li key={x.pedidoId}>
+                <Link className="underline" to={`/pedidos/${x.pedidoId}`}>{x.proyecto ?? "Stock del almacén"} · {x.solicitante}</Link>: faltan por recibir {numero(x.porRecibir)} {unidad} (pedidos {numero(x.pedido)}, comprados {numero(x.comprado)}, recibidos {numero(x.recibido)})
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {(datos.enStock ?? 0) > 0 && <p className="mt-1">En el almacén hay {numero(datos.enStock!)} {unidad} en stock.</p>}
+    </div>
+  );
+}
+
+/** Crear un material que no está en la biblioteca, viendo antes los parecidos y su stock real. */
+function MaterialNuevo({ nombreInicial, alCrear, alCerrar }: { nombreInicial: string; alCrear: (m: { id: string; nombre: string; unidadCompra: string }) => void; alCerrar: () => void }) {
+  const [nombre, setNombre] = useState(nombreInicial);
+  const [tipo, setTipo] = useState("accesorio");
+  const [unidad, setUnidad] = useState("unidad");
+  const [revise, setRevise] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [consulta, setConsulta] = useState(nombreInicial);
+  useEffect(() => { const t = setTimeout(() => setConsulta(nombre), 300); return () => clearTimeout(t); }, [nombre]);
+  const parecidos = useCarga<Parecido[]>(consulta.trim() ? `/api/materiales/parecidos?nombre=${encodeURIComponent(consulta.trim())}` : null);
+  const lista = parecidos.datos ?? [];
+
+  async function crear() {
+    setError(null);
+    if (!nombre.trim()) { setError("Escribe el nombre del material"); return; }
+    if (lista.length > 0 && !revise) { setError("Marca que revisaste los materiales parecidos de la lista"); return; }
+    setEnviando(true);
+    try {
+      const m = await api<{ id: string; nombre: string; unidadCompra: string }>("/api/materiales/desde-pedido", { method: "POST", body: JSON.stringify({ nombre: nombre.trim(), tipo, unidad: unidad.trim() }) });
+      alCrear(m);
+    } catch (e) {
+      setError(mensajeDe(e));
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-gray-200 bg-gray-50 p-3">
+      <h3 className="font-semibold">Material nuevo</h3>
+      <div className="flex flex-wrap items-end gap-3">
+        <Campo etiqueta="Nombre del material" id="nuevo-nombre" defaultValue={nombreInicial} onInput={(e) => { setNombre(e.currentTarget.value); setRevise(false); }} autoComplete="off" />
+        <Selector etiqueta="Tipo" id="nuevo-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)} opciones={TIPOS} />
+        <Campo etiqueta="Unidad de compra" id="nuevo-unidad" defaultValue="unidad" onInput={(e) => setUnidad(e.currentTarget.value)} className="w-32" />
+      </div>
+      {lista.length > 0 && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="font-semibold">Ya hay materiales parecidos en la biblioteca. Mira su stock antes de crear otro:</p>
+          <ul className="mt-1 flex flex-col gap-1">
+            {lista.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center gap-2">
+                <span>{m.nombre} · {m.stock.length === 0 ? "sin stock registrado" : m.stock.map((s) => `${s.color ? `${s.color}: ` : ""}${numero(s.cantidad)} ${m.unidad}`).join(", ")}</span>
+                <Boton variante="suave" onClick={() => alCrear({ id: m.id, nombre: m.nombre, unidadCompra: m.unidad })}>Usar {m.nombre}</Boton>
+              </li>
+            ))}
+          </ul>
+          <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={revise} onChange={(e) => setRevise(e.target.checked)} />Revisé la lista: ninguno es el material que necesito</label>
+        </div>
+      )}
+      {error && <Mensaje>{error}</Mensaje>}
+      <div className="flex gap-2">
+        <Boton disabled={enviando} onClick={crear}>Crear material y agregarlo</Boton>
+        <Boton variante="suave" onClick={alCerrar}>Cancelar</Boton>
+      </div>
+    </div>
+  );
+}
 
 export function NuevoPedido() {
   const { usuario } = useSesion();
@@ -26,6 +117,7 @@ export function NuevoPedido() {
   const [lineas, setLineas] = useState<Linea[]>([]);
   // Cada línea lleva una clave propia: con el índice como key, quitar una del medio reutilizaría los campos de otra.
   const siguienteClave = useRef(0);
+  const [creandoMaterial, setCreandoMaterial] = useState(false);
   const [nota, setNota] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -79,8 +171,13 @@ export function NuevoPedido() {
       <Tarjeta className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Materiales</h2>
         <Campo etiqueta="Buscar material" id="buscar" defaultValue="" onInput={(e) => setBusqueda(e.currentTarget.value)} autoComplete="off" placeholder="Escribe parte del nombre" />
-        {clave !== "" && encontrados.length === 0 && materiales.datos && (
-          <p className="text-sm text-gray-700">No hay ningún material con ese nombre. Primero créalo en <Link className="font-semibold text-blue-700 underline" to="/materiales">Materiales</Link>.</p>
+        {clave !== "" && encontrados.length === 0 && materiales.datos && !creandoMaterial && (
+          <p className="text-sm text-gray-700">No hay ningún material con ese nombre.</p>
+        )}
+        {!creandoMaterial && <div><Boton variante="suave" onClick={() => setCreandoMaterial(true)}>¿No está en la lista? Crear material nuevo</Boton></div>}
+        {creandoMaterial && (
+          <MaterialNuevo nombreInicial={busqueda.trim()} alCerrar={() => setCreandoMaterial(false)}
+            alCrear={(m) => { setLineas((ls) => [...ls, { clave: siguienteClave.current++, materialId: m.id, nombre: m.nombre, unidad: m.unidadCompra, color: "", cantidad: "" }]); setCreandoMaterial(false); materiales.recargar(); }} />
         )}
         {encontrados.length > 0 && (
           <ul className="flex flex-col gap-1">
@@ -99,6 +196,7 @@ export function NuevoPedido() {
                 <Campo etiqueta="Color (si tiene)" id={`color-${l.clave}`} aria-label={`Color de ${l.nombre}`} defaultValue="" onInput={(e) => cambiar(i, { color: e.currentTarget.value })} className="w-36" />
                 <Campo etiqueta={`Cantidad (${l.unidad})`} id={`cantidad-${l.clave}`} aria-label={`Cantidad de ${l.nombre}`} type="number" min="0" step={esUnidadEntera(l.unidad) ? "1" : "any"} defaultValue="" onInput={(e) => cambiar(i, { cantidad: e.currentTarget.value })} className="w-28" />
                 <Boton variante="suave" aria-label={`Quitar ${l.nombre}`} onClick={() => setLineas((ls) => ls.filter((_, k) => k !== i))}>Quitar</Boton>
+                <AvisoDuplicado materialId={l.materialId} color={l.color} unidad={l.unidad} />
               </li>
             ))}
           </ul>
