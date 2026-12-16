@@ -1,4 +1,4 @@
-// huella: b6fe92f31d881b6d
+// huella: 745f08418b585ac1
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -65418,14 +65418,15 @@ function almacenSinConfigurar() {
 init_zod();
 var Base = object({
   nombre: string2().trim().min(1),
-  tipo: _enum(["tablero", "tubo", "accesorio", "pintura", "otro"]),
+  tipo: _enum(["tablero", "tubo", "accesorio", "pintura", "herramienta", "insumo", "embalaje", "electrico", "otro"]),
   espesorMm: number2().int().positive().optional(),
   unidadCompra: string2().trim().min(1),
   unidadConsumo: string2().trim().min(1),
   factorConversion: number2().positive(),
   merma: number2().min(0).max(1).optional(),
   planchaLargoMm: number2().int().positive().optional(),
-  planchaAnchoMm: number2().int().positive().optional()
+  planchaAnchoMm: number2().int().positive().optional(),
+  ubicacion: string2().trim().max(120).nullable().transform((u) => u === "" ? null : u).optional()
 });
 var MaterialNuevoSchema = Base.extend({ merma: number2().min(0).max(1).default(0) });
 var MaterialCambioSchema = Base.partial();

@@ -15,7 +15,7 @@ const DIA_MS = 24 * 60 * 60 * 1000;
 interface StockFila { color: string | null; cantidad: number; actualizadoEn: string }
 interface MaterialLista {
   id: string; nombre: string; tipo: string; espesorMm: number | null; unidadCompra: string; unidadConsumo: string;
-  factorConversion: number; merma: number; stock: StockFila[]; imagenUrl: string | null;
+  factorConversion: number; merma: number; stock: StockFila[]; imagenUrl: string | null; ubicacion: string | null;
 }
 interface ResultadoImportacion { importados: number; errores: { fila: number; mensaje: string }[] }
 
@@ -26,12 +26,28 @@ export function Materiales() {
   const { usuario } = useSesion();
   const { datos, error, cargando, recargar } = useCarga<MaterialLista[]>("/api/materiales");
   const [registrando, setRegistrando] = useState<string | null>(null);
+  const [ubicando, setUbicando] = useState<string | null>(null);
   const [errorForm, setErrorForm] = useState<string | null>(null);
   const [importacion, setImportacion] = useState<ResultadoImportacion | null>(null);
   const [errorImport, setErrorImport] = useState<string | null>(null);
   const editor = usuario ? puede(usuario.rol, "stock.editar") : false;
   const materiales = [...(datos ?? [])].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
   const elegido = materiales.find((m) => m.id === registrando) ?? null;
+  const conUbicacion = materiales.find((m) => m.id === ubicando) ?? null;
+
+  async function guardarUbicacion(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!conUbicacion) return;
+    const ubicacion = (e.currentTarget.elements.namedItem("ubicacion") as HTMLInputElement).value.trim();
+    setErrorForm(null);
+    try {
+      await api(`/api/materiales/${conUbicacion.id}`, { method: "PATCH", body: JSON.stringify({ ubicacion: ubicacion === "" ? null : ubicacion }) });
+      setUbicando(null);
+      recargar();
+    } catch (err) {
+      setErrorForm(mensajeDe(err));
+    }
+  }
 
   async function guardarStock(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -92,7 +108,7 @@ export function Materiales() {
       {cargando && !datos && <p className="text-gray-600">Cargando…</p>}
       {datos && materiales.length === 0 && <p className="text-gray-600">Todavía no hay materiales.{editor ? " Importa un CSV para empezar." : ""}</p>}
       {materiales.length > 0 && (
-        <Tabla columnas={["Foto", "Material", "Se compra en", "Stock por color", ""]}>
+        <Tabla columnas={["Foto", "Material", "Se compra en", "Ubicación", "Stock por color", ""]}>
           {materiales.map((m) => (
             <Fila key={m.id}>
               <Celda etiqueta="Foto">
@@ -108,6 +124,12 @@ export function Materiales() {
               </Celda>
               <Celda etiqueta="Material">{m.nombre}</Celda>
               <Celda etiqueta="Se compra en">{m.unidadCompra}</Celda>
+              <Celda etiqueta="Ubicación">
+                <span className="flex flex-col gap-1">
+                  <span>{m.ubicacion ?? "—"}</span>
+                  {editor && <Boton variante="suave" onClick={() => { setUbicando(m.id); setRegistrando(null); setErrorForm(null); }}>Editar ubicación</Boton>}
+                </span>
+              </Celda>
               <Celda etiqueta="Stock por color">
                 {m.stock.length === 0
                   ? <Etiqueta>Sin dato</Etiqueta>
@@ -122,10 +144,24 @@ export function Materiales() {
                     </span>
                   )}
               </Celda>
-              <Celda etiqueta="">{editor && <Boton variante="suave" onClick={() => { setRegistrando(m.id); setErrorForm(null); }}>Registrar stock</Boton>}</Celda>
+              <Celda etiqueta="">{editor && <Boton variante="suave" onClick={() => { setRegistrando(m.id); setUbicando(null); setErrorForm(null); }}>Registrar stock</Boton>}</Celda>
             </Fila>
           ))}
         </Tabla>
+      )}
+
+      {conUbicacion && (
+        <Tarjeta>
+          <form key={conUbicacion.id} onSubmit={guardarUbicacion} className="flex flex-col gap-3">
+            <h2 className="text-lg font-semibold">{`Ubicación de ${conUbicacion.nombre}`}</h2>
+            <Campo etiqueta="Ubicación en almacén" id="ubicacion" name="ubicacion" maxLength={120} defaultValue={conUbicacion.ubicacion ?? ""} placeholder="Estante 3, rack B… (vacío si no aplica)" />
+            {errorForm && <Mensaje>{errorForm}</Mensaje>}
+            <div className="flex gap-2">
+              <Boton type="submit">Guardar ubicación</Boton>
+              <Boton type="button" variante="suave" onClick={() => setUbicando(null)}>Cancelar</Boton>
+            </div>
+          </form>
+        </Tarjeta>
       )}
 
       {elegido && (

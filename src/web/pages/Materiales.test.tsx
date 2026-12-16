@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
 import { fireEvent, waitFor } from "@testing-library/react";
+import { eq } from "drizzle-orm";
 import { material, stock } from "../../db/schema";
 import { entornoWeb, montar, screen, usarDom } from "../prueba";
 
@@ -98,4 +99,25 @@ test("Planta ve 'Sin foto' pero no puede subirla", async () => {
   await screen.findByText("Melamina 18 mm");
   expect(screen.getAllByText("Sin foto").length).toBe(2);
   expect(screen.queryByLabelText("Foto de Melamina 18 mm")).toBeNull();
+});
+
+test("la lista muestra la ubicación y Almacén la edita", async () => {
+  const { deps, mel } = await conMateriales("almacen");
+  await deps.db.update(material).set({ ubicacion: "estante 3" }).where(eq(material.id, mel));
+  montar("/materiales");
+  await screen.findByText("estante 3");
+  fireEvent.click(screen.getAllByRole("button", { name: "Editar ubicación" })[0]!);
+  fireEvent.input(screen.getByLabelText("Ubicación en almacén"), { target: { value: "estante 7" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar ubicación" }));
+  await screen.findByText("estante 7");
+  const lista = (await (await fetch("/api/materiales")).json()) as { id: string; ubicacion: string | null }[];
+  expect(lista.find((m) => m.id === mel)!.ubicacion).toBe("estante 7");
+});
+
+test("Planta ve la ubicación pero no puede editarla", async () => {
+  const { deps, mel } = await conMateriales("planta");
+  await deps.db.update(material).set({ ubicacion: "estante 3" }).where(eq(material.id, mel));
+  montar("/materiales");
+  await screen.findByText("estante 3");
+  expect(screen.queryByRole("button", { name: "Editar ubicación" })).toBeNull();
 });
