@@ -1,4 +1,4 @@
-// huella: 61a8247cb94c0019
+// huella: 1c863d1489c58535
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -58717,6 +58717,8 @@ var PERMITIDOS = {
   "recepcion.registrar": ["almacen"]
 };
 var puede = (rol, accion) => rol === "admin" || rol !== "visor" && PERMITIDOS[accion].includes(rol);
+var VEN_PRECIOS = ["compras", "contabilidad", "gerencia", "almacen", "planta", "admin"];
+var puedeVerPrecios = (rol) => VEN_PRECIOS.includes(rol);
 
 // src/api/auth-middleware.ts
 var LECTURA = ["GET", "HEAD", "OPTIONS"];
@@ -66318,6 +66320,151 @@ function rutasVersiones({ db, almacen }) {
   return r;
 }
 
+// src/api/rutas/pedidos.ts
+init_zod();
+
+// src/domain/pedidos.ts
+var TOLERANCIA = 0.000000001;
+function estadoLinea(pedido, comprado, recibido) {
+  if (recibido >= pedido - TOLERANCIA)
+    return "recibida";
+  if (recibido > TOLERANCIA)
+    return "recibida_parcial";
+  if (comprado >= pedido - TOLERANCIA)
+    return "comprada";
+  if (comprado > TOLERANCIA)
+    return "comprada_parcial";
+  return "pedida";
+}
+function estadoPedido(lineas) {
+  if (lineas.length > 0 && lineas.every((l) => l === "recibida"))
+    return "recibido";
+  if (lineas.some((l) => l === "recibida" || l === "recibida_parcial"))
+    return "recibido_parcial";
+  if (lineas.some((l) => l === "comprada" || l === "comprada_parcial"))
+    return "en_compra";
+  return "pedido";
+}
+
+// src/api/rutas/pedidos.ts
+var Linea = object({
+  materialId: string2().min(1),
+  color: string2().trim().min(1).max(60).nullish(),
+  cantidad: number2().positive("La cantidad debe ser mayor que 0"),
+  nota: string2().trim().min(1).max(300).nullish()
+});
+var Nuevo2 = object({
+  proyectoId: string2().min(1).nullish(),
+  itemId: string2().min(1).nullish(),
+  nota: string2().trim().min(1).max(300).nullish(),
+  lineas: array(Linea).min(1, "El pedido necesita al menos una línea")
+});
+var ESTADOS = ["pedido", "en_compra", "recibido_parcial", "recibido"];
+var Filtros = object({ estado: _enum(ESTADOS).optional(), proyectoId: string2().min(1).optional() });
+function rutasPedidos({ db }) {
+  const r = new Hono2;
+  const totales = async (pedidoIds) => {
+    const compradas = await db.select({ lineaId: compra.lineaId, total: sql`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(inArray(lineaPedido.pedidoId, pedidoIds)).groupBy(compra.lineaId);
+    const recibidas = await db.select({ compraId: recepcion.compraId, total: sql`coalesce(sum(${recepcion.cantidad}), 0)` }).from(recepcion).innerJoin(compra, eq(recepcion.compraId, compra.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(and(inArray(lineaPedido.pedidoId, pedidoIds), isNull(recepcion.anuladaEn))).groupBy(recepcion.compraId);
+    return { compradas: new Map(compradas.map((f) => [f.lineaId, Number(f.total)])), recibidas: new Map(recibidas.map((f) => [f.compraId, Number(f.total)])) };
+  };
+  r.post("/pedidos", guardia("pedido.crear"), async (c) => {
+    const datos = await leerCuerpo(c, Nuevo2);
+    if (datos.itemId && !datos.proyectoId)
+      throw new ErrorDominio("Un pedido para un ítem necesita su proyecto");
+    if (datos.proyectoId) {
+      const [p] = await db.select({ id: proyecto.id }).from(proyecto).where(eq(proyecto.id, datos.proyectoId));
+      if (!p)
+        throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
+    }
+    if (datos.itemId) {
+      const [it] = await db.select({ proyectoId: itemProyecto.proyectoId }).from(itemProyecto).where(eq(itemProyecto.id, datos.itemId));
+      if (!it)
+        throw new ErrorDominio("Ítem no encontrado", "no_encontrado");
+      if (it.proyectoId !== datos.proyectoId)
+        throw new ErrorDominio("El ítem no es de ese proyecto");
+    }
+    const ids = [...new Set(datos.lineas.map((l) => l.materialId))];
+    const existentes = await db.select({ id: material.id }).from(material).where(inArray(material.id, ids));
+    if (existentes.length !== ids.length)
+      throw new ErrorDominio("Alguno de los materiales no existe");
+    const u = c.get("usuario");
+    const id = crypto.randomUUID();
+    await db.batch([
+      db.insert(pedido).values({ id, solicitadoPor: u.id, rolSolicitante: u.rol, proyectoId: datos.proyectoId ?? null, itemId: datos.itemId ?? null, nota: datos.nota ?? null }),
+      db.insert(lineaPedido).values(datos.lineas.map((l) => ({ pedidoId: id, materialId: l.materialId, color: l.color ?? null, cantidad: l.cantidad, nota: l.nota ?? null })))
+    ]);
+    return c.json({ id }, 201);
+  });
+  r.get("/pedidos", requiereSesion, async (c) => {
+    const f = Filtros.safeParse(c.req.query());
+    if (!f.success)
+      throw new ErrorDominio("Filtro no válido");
+    const filas = await db.select({
+      id: pedido.id,
+      solicitante: usuario.nombre,
+      proyectoId: pedido.proyectoId,
+      proyecto: proyecto.nombre,
+      creadoEn: pedido.creadoEn
+    }).from(pedido).innerJoin(usuario, eq(pedido.solicitadoPor, usuario.id)).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)).where(f.data.proyectoId ? eq(pedido.proyectoId, f.data.proyectoId) : undefined).orderBy(desc(pedido.creadoEn), desc(sql`pedido.rowid`));
+    if (filas.length === 0)
+      return c.json([]);
+    const ids = filas.map((p) => p.id);
+    const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(inArray(lineaPedido.pedidoId, ids));
+    const compras = await db.select({ id: compra.id, lineaId: compra.lineaId }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(inArray(lineaPedido.pedidoId, ids));
+    const { compradas, recibidas } = await totales(ids);
+    const recibidoDeLinea = new Map;
+    for (const k of compras)
+      recibidoDeLinea.set(k.lineaId, (recibidoDeLinea.get(k.lineaId) ?? 0) + (recibidas.get(k.id) ?? 0));
+    const estados = new Map;
+    for (const l of lineas)
+      estados.set(l.pedidoId, [...estados.get(l.pedidoId) ?? [], estadoLinea(l.cantidad, compradas.get(l.id) ?? 0, recibidoDeLinea.get(l.id) ?? 0)]);
+    const lista = filas.map((p) => ({ id: p.id, solicitante: p.solicitante, proyectoId: p.proyectoId, proyecto: p.proyecto, motivo: p.proyectoId ? "proyecto" : "stock", creadoEn: p.creadoEn, estado: estadoPedido(estados.get(p.id) ?? []) }));
+    return c.json(f.data.estado ? lista.filter((p) => p.estado === f.data.estado) : lista);
+  });
+  r.get("/pedidos/:id", requiereSesion, async (c) => {
+    const verPrecios = puedeVerPrecios(c.get("usuario").rol);
+    const [p] = await db.select({
+      id: pedido.id,
+      solicitante: usuario.nombre,
+      proyectoId: pedido.proyectoId,
+      proyecto: proyecto.nombre,
+      itemId: pedido.itemId,
+      nota: pedido.nota,
+      creadoEn: pedido.creadoEn
+    }).from(pedido).innerJoin(usuario, eq(pedido.solicitadoPor, usuario.id)).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)).where(eq(pedido.id, c.req.param("id")));
+    if (!p)
+      throw new ErrorDominio("Pedido no encontrado", "no_encontrado");
+    const lineas = await db.select({
+      id: lineaPedido.id,
+      material: material.nombre,
+      unidad: material.unidadCompra,
+      color: lineaPedido.color,
+      cantidad: lineaPedido.cantidad,
+      nota: lineaPedido.nota
+    }).from(lineaPedido).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(eq(lineaPedido.pedidoId, p.id)).orderBy(sql`linea_pedido.rowid`);
+    const compras = await db.select({
+      id: compra.id,
+      lineaId: compra.lineaId,
+      proveedor: proveedor.nombre,
+      cantidad: compra.cantidad,
+      precioUnitario: compra.precioUnitario,
+      incluyeIgv: compra.incluyeIgv,
+      fecha: compra.fecha
+    }).from(compra).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(eq(lineaPedido.pedidoId, p.id)).orderBy(sql`compra.rowid`);
+    const { recibidas } = await totales([p.id]);
+    const salida = lineas.map((l) => {
+      const suyas = compras.filter((k) => k.lineaId === l.id);
+      const comprado = suyas.reduce((s, k) => s + k.cantidad, 0);
+      const recibido = suyas.reduce((s, k) => s + (recibidas.get(k.id) ?? 0), 0);
+      const base = { ...l, estado: estadoLinea(l.cantidad, comprado, recibido), comprado, recibido };
+      return verPrecios ? { ...base, compras: suyas.map((k) => ({ id: k.id, proveedor: k.proveedor, cantidad: k.cantidad, precioUnitario: k.precioUnitario, incluyeIgv: k.incluyeIgv, fecha: k.fecha, recibido: recibidas.get(k.id) ?? 0 })) } : base;
+    });
+    return c.json({ ...p, motivo: p.proyectoId ? "proyecto" : "stock", estado: estadoPedido(salida.map((l) => l.estado)), lineas: salida });
+  });
+  return r;
+}
+
 // src/api/rutas/requerimiento.ts
 init_zod();
 
@@ -66620,6 +66767,7 @@ function crearApp(deps) {
   app.route("/api/proyectos", rutasRequerimiento(deps));
   app.route("/api/items", rutasItems(deps));
   app.route("/api", rutasDespachos(deps));
+  app.route("/api", rutasPedidos(deps));
   return app;
 }
 // node_modules/@better-auth/core/dist/db/index.mjs

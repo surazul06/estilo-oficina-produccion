@@ -1,0 +1,118 @@
+import { Hono } from "hono";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { z } from "zod";
+import { compra, itemProyecto, lineaPedido, material, pedido, proveedor, proyecto, recepcion, usuario } from "../../db/schema";
+import { ErrorDominio } from "../../domain/errores";
+import { puedeVerPrecios } from "../../domain/permisos";
+import { estadoLinea, estadoPedido, type EstadoPedido } from "../../domain/pedidos";
+import { guardia, requiereSesion } from "../auth-middleware";
+import type { Deps, VariablesApp } from "../tipos";
+import { leerCuerpo } from "../validar";
+
+const Linea = z.object({
+  materialId: z.string().min(1),
+  color: z.string().trim().min(1).max(60).nullish(),
+  cantidad: z.number().positive("La cantidad debe ser mayor que 0"),
+  nota: z.string().trim().min(1).max(300).nullish(),
+});
+const Nuevo = z.object({
+  proyectoId: z.string().min(1).nullish(),
+  itemId: z.string().min(1).nullish(),
+  nota: z.string().trim().min(1).max(300).nullish(),
+  lineas: z.array(Linea).min(1, "El pedido necesita al menos una línea"),
+});
+const ESTADOS = ["pedido", "en_compra", "recibido_parcial", "recibido"] as const satisfies readonly EstadoPedido[];
+const Filtros = z.object({ estado: z.enum(ESTADOS).optional(), proyectoId: z.string().min(1).optional() });
+
+/** Pedidos de materiales: Almacén y Planta los crean; el estado se calcula siempre de compras y recepciones. */
+export function rutasPedidos({ db }: Deps) {
+  const r = new Hono<{ Variables: VariablesApp }>();
+
+  /** Lo pedido, lo comprado y lo recibido (sin recepciones anuladas) de las líneas de los pedidos dados, en dos consultas agrupadas. */
+  const totales = async (pedidoIds: string[]) => {
+    const compradas = await db.select({ lineaId: compra.lineaId, total: sql<number>`coalesce(sum(${compra.cantidad}), 0)` })
+      .from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
+      .where(inArray(lineaPedido.pedidoId, pedidoIds)).groupBy(compra.lineaId);
+    const recibidas = await db.select({ compraId: recepcion.compraId, total: sql<number>`coalesce(sum(${recepcion.cantidad}), 0)` })
+      .from(recepcion).innerJoin(compra, eq(recepcion.compraId, compra.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
+      .where(and(inArray(lineaPedido.pedidoId, pedidoIds), isNull(recepcion.anuladaEn))).groupBy(recepcion.compraId);
+    return { compradas: new Map(compradas.map((f) => [f.lineaId, Number(f.total)])), recibidas: new Map(recibidas.map((f) => [f.compraId, Number(f.total)])) };
+  };
+
+  r.post("/pedidos", guardia("pedido.crear"), async (c) => {
+    const datos = await leerCuerpo(c, Nuevo);
+    if (datos.itemId && !datos.proyectoId) throw new ErrorDominio("Un pedido para un ítem necesita su proyecto");
+    if (datos.proyectoId) {
+      const [p] = await db.select({ id: proyecto.id }).from(proyecto).where(eq(proyecto.id, datos.proyectoId));
+      if (!p) throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
+    }
+    if (datos.itemId) {
+      const [it] = await db.select({ proyectoId: itemProyecto.proyectoId }).from(itemProyecto).where(eq(itemProyecto.id, datos.itemId));
+      if (!it) throw new ErrorDominio("Ítem no encontrado", "no_encontrado");
+      if (it.proyectoId !== datos.proyectoId) throw new ErrorDominio("El ítem no es de ese proyecto");
+    }
+    const ids = [...new Set(datos.lineas.map((l) => l.materialId))];
+    const existentes = await db.select({ id: material.id }).from(material).where(inArray(material.id, ids));
+    if (existentes.length !== ids.length) throw new ErrorDominio("Alguno de los materiales no existe");
+
+    const u = c.get("usuario")!;
+    const id = crypto.randomUUID();
+    // Pedido y líneas se guardan juntos: si algo falla no queda un pedido a medias.
+    await db.batch([
+      db.insert(pedido).values({ id, solicitadoPor: u.id, rolSolicitante: u.rol as typeof pedido.$inferInsert.rolSolicitante, proyectoId: datos.proyectoId ?? null, itemId: datos.itemId ?? null, nota: datos.nota ?? null }),
+      db.insert(lineaPedido).values(datos.lineas.map((l) => ({ pedidoId: id, materialId: l.materialId, color: l.color ?? null, cantidad: l.cantidad, nota: l.nota ?? null }))),
+    ]);
+    return c.json({ id }, 201);
+  });
+
+  r.get("/pedidos", requiereSesion, async (c) => {
+    const f = Filtros.safeParse(c.req.query());
+    if (!f.success) throw new ErrorDominio("Filtro no válido");
+    const filas = await db.select({
+      id: pedido.id, solicitante: usuario.nombre, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, creadoEn: pedido.creadoEn,
+    }).from(pedido).innerJoin(usuario, eq(pedido.solicitadoPor, usuario.id)).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id))
+      .where(f.data.proyectoId ? eq(pedido.proyectoId, f.data.proyectoId) : undefined)
+      .orderBy(desc(pedido.creadoEn), desc(sql`pedido.rowid`));
+    if (filas.length === 0) return c.json([]);
+    const ids = filas.map((p) => p.id);
+    const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(inArray(lineaPedido.pedidoId, ids));
+    const compras = await db.select({ id: compra.id, lineaId: compra.lineaId }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(inArray(lineaPedido.pedidoId, ids));
+    const { compradas, recibidas } = await totales(ids);
+    const recibidoDeLinea = new Map<string, number>();
+    for (const k of compras) recibidoDeLinea.set(k.lineaId, (recibidoDeLinea.get(k.lineaId) ?? 0) + (recibidas.get(k.id) ?? 0));
+    const estados = new Map<string, ReturnType<typeof estadoLinea>[]>();
+    for (const l of lineas) estados.set(l.pedidoId, [...(estados.get(l.pedidoId) ?? []), estadoLinea(l.cantidad, compradas.get(l.id) ?? 0, recibidoDeLinea.get(l.id) ?? 0)]);
+    const lista = filas.map((p) => ({ id: p.id, solicitante: p.solicitante, proyectoId: p.proyectoId, proyecto: p.proyecto, motivo: p.proyectoId ? "proyecto" as const : "stock" as const, creadoEn: p.creadoEn, estado: estadoPedido(estados.get(p.id) ?? []) }));
+    return c.json(f.data.estado ? lista.filter((p) => p.estado === f.data.estado) : lista);
+  });
+
+  r.get("/pedidos/:id", requiereSesion, async (c) => {
+    const verPrecios = puedeVerPrecios(c.get("usuario")!.rol);
+    const [p] = await db.select({
+      id: pedido.id, solicitante: usuario.nombre, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, itemId: pedido.itemId, nota: pedido.nota, creadoEn: pedido.creadoEn,
+    }).from(pedido).innerJoin(usuario, eq(pedido.solicitadoPor, usuario.id)).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)).where(eq(pedido.id, c.req.param("id")));
+    if (!p) throw new ErrorDominio("Pedido no encontrado", "no_encontrado");
+    const lineas = await db.select({
+      id: lineaPedido.id, material: material.nombre, unidad: material.unidadCompra, color: lineaPedido.color, cantidad: lineaPedido.cantidad, nota: lineaPedido.nota,
+    }).from(lineaPedido).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(eq(lineaPedido.pedidoId, p.id)).orderBy(sql`linea_pedido.rowid`);
+    const compras = await db.select({
+      id: compra.id, lineaId: compra.lineaId, proveedor: proveedor.nombre, cantidad: compra.cantidad, precioUnitario: compra.precioUnitario, incluyeIgv: compra.incluyeIgv, fecha: compra.fecha,
+    }).from(compra).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
+      .where(eq(lineaPedido.pedidoId, p.id)).orderBy(sql`compra.rowid`);
+    const { recibidas } = await totales([p.id]);
+
+    const salida = lineas.map((l) => {
+      const suyas = compras.filter((k) => k.lineaId === l.id);
+      const comprado = suyas.reduce((s, k) => s + k.cantidad, 0);
+      const recibido = suyas.reduce((s, k) => s + (recibidas.get(k.id) ?? 0), 0);
+      const base = { ...l, estado: estadoLinea(l.cantidad, comprado, recibido), comprado, recibido };
+      // Quien no ve precios no recibe ni la clave `compras`: ni proveedor, ni precio, ni monto.
+      return verPrecios
+        ? { ...base, compras: suyas.map((k) => ({ id: k.id, proveedor: k.proveedor, cantidad: k.cantidad, precioUnitario: k.precioUnitario, incluyeIgv: k.incluyeIgv, fecha: k.fecha, recibido: recibidas.get(k.id) ?? 0 })) }
+        : base;
+    });
+    return c.json({ ...p, motivo: p.proyectoId ? "proyecto" : "stock", estado: estadoPedido(salida.map((l) => l.estado)), lineas: salida });
+  });
+
+  return r;
+}
