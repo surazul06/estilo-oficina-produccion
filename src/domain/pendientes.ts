@@ -1,3 +1,4 @@
+import type { EstadoLinea } from "./pedidos";
 import type { EstadoItem, RolSesion } from "./tipos";
 
 export interface HechosProyecto {
@@ -12,8 +13,11 @@ export interface HechosProyecto {
   materialesSinDatoStock: number;
   items: { id: string; estado: EstadoItem; porcentaje: number; cantidad: number; despachadas: number }[];
 }
-export type TipoPendiente = "revisar" | "corregir" | "liberar" | "entrega" | "producir" | "materiales" | "despachar";
-export interface Pendiente { clave: string; proyectoId: string; proyecto: string; tipo: TipoPendiente; texto: string; severidad: "error" | "aviso" | "info" }
+/** Un pedido de materiales con el estado de cada línea; sin proyecto es de reposición y va bajo «Stock». */
+export interface HechosPedido { id: string; proyectoId: string | null; proyecto: string | null; rolSolicitante: RolSesion; lineas: EstadoLinea[] }
+export type TipoPendiente = "revisar" | "corregir" | "liberar" | "entrega" | "producir" | "materiales" | "despachar" | "comprar" | "recibir" | "pedido";
+/** `proyectoId` es null en el grupo «Stock» (pedidos de reposición); `pedidoId` solo está en los pendientes de pedidos. */
+export interface Pendiente { clave: string; proyectoId: string | null; proyecto: string; tipo: TipoPendiente; texto: string; severidad: "error" | "aviso" | "info"; pedidoId?: string }
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 const DIAS_AVISO = 3;
@@ -23,7 +27,7 @@ const ORDEN = { error: 0, aviso: 1, info: 2 } as const;
  * Qué tiene pendiente cada rol: lo que le toca hacer ahora, por proyecto. Gerencia, administrador y visor ven todo.
  * No hay notificaciones por correo ni push: es una lista que se mira, ordenada de lo más urgente a lo menos.
  */
-export function pendientesDe(rol: RolSesion, proyectos: HechosProyecto[], config: { liberacionActiva: boolean }): Pendiente[] {
+export function pendientesDe(rol: RolSesion, proyectos: HechosProyecto[], config: { liberacionActiva: boolean }, pedidos: HechosPedido[] = []): Pendiente[] {
   const todo = rol === "gerencia" || rol === "admin" || rol === "visor";
   const ve = (...roles: RolSesion[]) => todo || roles.includes(rol);
   const salida: Pendiente[] = [];
@@ -63,6 +67,22 @@ export function pendientesDe(rol: RolSesion, proyectos: HechosProyecto[], config
       if (p.materialesSinDatoStock > 0) agregar("materiales", `Confirmar el stock de ${plural(p.materialesSinDatoStock, "material", "materiales")}`, "aviso");
       const porDespachar = cuantos((i) => i.porcentaje >= 100 && i.despachadas < i.cantidad);
       if (porDespachar > 0) agregar("despachar", `${plural(porDespachar, "ítem terminado", "ítems terminados")} por despachar`, "aviso");
+    }
+  }
+  for (const ped of pedidos) {
+    const agregar = (tipo: TipoPendiente, texto: string, severidad: Pendiente["severidad"]) =>
+      salida.push({ clave: `pedido:${ped.id}:${tipo}`, proyectoId: ped.proyectoId, proyecto: ped.proyecto ?? "Stock", tipo, texto, severidad, pedidoId: ped.id });
+    const cuantas = (...estados: EstadoLinea[]) => ped.lineas.filter((l) => estados.includes(l)).length;
+    if (ve("compras")) {
+      const n = cuantas("pedida", "comprada_parcial");
+      if (n > 0) agregar("comprar", `${plural(n, "línea", "líneas")} por comprar`, "aviso");
+    }
+    if (ve("almacen")) {
+      const n = cuantas("comprada", "recibida_parcial");
+      if (n > 0) agregar("recibir", `${plural(n, "línea", "líneas")} por recibir`, "aviso");
+    }
+    if ((rol === "planta" || rol === "almacen") && ped.rolSolicitante === rol && cuantas("pedida") === ped.lineas.length) {
+      agregar("pedido", "Tu pedido espera ser atendido por Compras", "info");
     }
   }
   // Un mismo tipo de aviso repetido (por ejemplo las dos líneas de «producir») conserva su orden de aparición.

@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { pendientesDe, type HechosProyecto } from "./pendientes";
+import { pendientesDe, type HechosPedido, type HechosProyecto } from "./pendientes";
 
 const item = (o: Partial<HechosProyecto["items"][number]> = {}) => ({ id: "i1", estado: "aprobado_tecnico" as const, porcentaje: 0, cantidad: 10, despachadas: 0, ...o });
 const proyecto = (o: Partial<HechosProyecto> = {}): HechosProyecto => ({
@@ -74,4 +74,52 @@ test("lo más urgente va primero y cada pendiente trae el proyecto al que perten
 
 test("un proyecto sin nada pendiente no aparece", () => {
   expect(pendientesDe("diseno", [proyecto()], conf)).toEqual([]);
+});
+
+// ---- Pedidos de Compras: grupo «Stock» (reposición, sin proyecto) y pedidos de proyecto ----
+const pedido = (o: Partial<HechosPedido> = {}): HechosPedido => ({ id: "ped1", proyectoId: null, proyecto: null, rolSolicitante: "almacen", lineas: ["pedida"], ...o });
+
+test("Compras ve las líneas por comprar: de reposición bajo Stock y de proyecto bajo su proyecto", () => {
+  const r = pendientesDe("compras", [], conf, [
+    pedido({ lineas: ["pedida", "comprada_parcial", "comprada"] }),
+    pedido({ id: "ped2", proyectoId: "p1", proyecto: "CETPRO", rolSolicitante: "planta", lineas: ["pedida"] }),
+  ]);
+  expect(r.map((x) => [x.proyectoId, x.proyecto, x.texto, x.pedidoId])).toEqual([
+    [null, "Stock", "2 líneas por comprar", "ped1"],
+    ["p1", "CETPRO", "1 línea por comprar", "ped2"],
+  ]);
+  expect(r[0]).toMatchObject({ tipo: "comprar" });
+});
+
+test("Almacén ve las líneas compradas por recibir y sus propios pedidos sin atender", () => {
+  const r = pendientesDe("almacen", [], conf, [
+    pedido({ lineas: ["comprada", "recibida_parcial", "recibida"] }),
+    pedido({ id: "ped2", lineas: ["pedida", "pedida"] }),
+    pedido({ id: "ped3", rolSolicitante: "planta", lineas: ["pedida"] }),
+  ]);
+  expect(r.map((x) => [x.pedidoId, x.tipo, x.texto])).toEqual([
+    ["ped1", "recibir", "2 líneas por recibir"],
+    ["ped2", "pedido", "Tu pedido espera ser atendido por Compras"],
+  ]);
+  expect(r.every((x) => x.proyectoId === null && x.proyecto === "Stock")).toBe(true);
+});
+
+test("Planta ve sus propios pedidos sin atender, no los de otros ni los ya atendidos", () => {
+  const r = pendientesDe("planta", [], conf, [
+    pedido({ id: "a", rolSolicitante: "planta", lineas: ["pedida"] }),
+    pedido({ id: "b", rolSolicitante: "planta", lineas: ["comprada_parcial"] }),
+    pedido({ id: "c", rolSolicitante: "almacen", lineas: ["pedida"] }),
+  ]);
+  expect(r.map((x) => x.pedidoId)).toEqual(["a"]);
+});
+
+test("Ventas, Diseño, Coordinación y el visor no ven nada de Compras; Gerencia sí", () => {
+  const p = [pedido({ lineas: ["pedida", "comprada"] })];
+  for (const rol of ["ventas", "diseno", "coordinacion"] as const) expect(pendientesDe(rol, [], conf, p)).toEqual([]);
+  expect(pendientesDe("gerencia", [], conf, p).map((x) => x.tipo)).toEqual(["comprar", "recibir"]);
+});
+
+test("un pedido completamente recibido no deja pendientes", () => {
+  expect(pendientesDe("compras", [], conf, [pedido({ lineas: ["recibida"] })])).toEqual([]);
+  expect(pendientesDe("almacen", [], conf, [pedido({ lineas: ["recibida"] })])).toEqual([]);
 });

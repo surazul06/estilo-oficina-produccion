@@ -1,4 +1,4 @@
-// huella: 745f08418b585ac1
+// huella: 259d23bec20bcbf5
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -62877,11 +62877,48 @@ var recepcion = sqliteTable("recepcion", {
   creadoEn: creadoEn()
 }, (t) => [check("recepcion_cantidad_positiva", sql`${t.cantidad} > 0`)]);
 
+// src/domain/pedidos.ts
+var TOLERANCIA = 0.000000001;
+function estadoLinea(pedido, comprado, recibido) {
+  if (recibido >= pedido - TOLERANCIA)
+    return "recibida";
+  if (recibido > TOLERANCIA)
+    return "recibida_parcial";
+  if (comprado >= pedido - TOLERANCIA)
+    return "comprada";
+  if (comprado > TOLERANCIA)
+    return "comprada_parcial";
+  return "pedida";
+}
+function estadoPedido(lineas) {
+  if (lineas.length > 0 && lineas.every((l) => l === "recibida"))
+    return "recibido";
+  if (lineas.some((l) => l === "recibida" || l === "recibida_parcial"))
+    return "recibido_parcial";
+  if (lineas.some((l) => l === "comprada" || l === "comprada_parcial"))
+    return "en_compra";
+  return "pedido";
+}
+function validarCompra(pedido, yaComprado, nueva) {
+  if (!(nueva > 0))
+    throw new ErrorDominio("La cantidad a comprar debe ser mayor que 0");
+  if (yaComprado + nueva > pedido + TOLERANCIA) {
+    throw new ErrorDominio(`Solo quedan ${Math.max(0, pedido - yaComprado)} por comprar (pediste ${nueva})`, "conflicto");
+  }
+}
+function validarRecepcion(comprada, yaRecibido, nueva) {
+  if (!(nueva > 0))
+    throw new ErrorDominio("La cantidad a recibir debe ser mayor que 0");
+  if (yaRecibido + nueva > comprada + TOLERANCIA) {
+    throw new ErrorDominio(`Solo quedan ${Math.max(0, comprada - yaRecibido)} por recibir (pediste ${nueva})`, "conflicto");
+  }
+}
+
 // src/domain/pendientes.ts
 var plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 var DIAS_AVISO = 3;
 var ORDEN = { error: 0, aviso: 1, info: 2 };
-function pendientesDe(rol, proyectos, config) {
+function pendientesDe(rol, proyectos, config, pedidos = []) {
   const todo = rol === "gerencia" || rol === "admin" || rol === "visor";
   const ve = (...roles) => todo || roles.includes(rol);
   const salida = [];
@@ -62928,6 +62965,23 @@ function pendientesDe(rol, proyectos, config) {
       const porDespachar = cuantos((i) => i.porcentaje >= 100 && i.despachadas < i.cantidad);
       if (porDespachar > 0)
         agregar("despachar", `${plural(porDespachar, "ítem terminado", "ítems terminados")} por despachar`, "aviso");
+    }
+  }
+  for (const ped of pedidos) {
+    const agregar = (tipo, texto, severidad) => salida.push({ clave: `pedido:${ped.id}:${tipo}`, proyectoId: ped.proyectoId, proyecto: ped.proyecto ?? "Stock", tipo, texto, severidad, pedidoId: ped.id });
+    const cuantas = (...estados) => ped.lineas.filter((l) => estados.includes(l)).length;
+    if (ve("compras")) {
+      const n = cuantas("pedida", "comprada_parcial");
+      if (n > 0)
+        agregar("comprar", `${plural(n, "línea", "líneas")} por comprar`, "aviso");
+    }
+    if (ve("almacen")) {
+      const n = cuantas("comprada", "recibida_parcial");
+      if (n > 0)
+        agregar("recibir", `${plural(n, "línea", "líneas")} por recibir`, "aviso");
+    }
+    if ((rol === "planta" || rol === "almacen") && ped.rolSolicitante === rol && cuantas("pedida") === ped.lineas.length) {
+      agregar("pedido", "Tu pedido espera ser atendido por Compras", "info");
     }
   }
   return salida.map((p, i) => ({ p, i })).sort((a, b) => ORDEN[a.p.severidad] - ORDEN[b.p.severidad] || a.i - b.i).map((x) => x.p);
@@ -63459,6 +63513,19 @@ async function calcularAvance(db, almacen, config, proyectoId) {
 }
 
 // src/api/pendientes.ts
+async function cargarPedidos(db) {
+  const filas = await db.select({ id: pedido.id, rol: pedido.rolSolicitante, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, estadoProyecto: proyecto.estado }).from(pedido).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id));
+  const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido);
+  const compradas = new Map((await db.select({ lineaId: compra.lineaId, total: sql`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).groupBy(compra.lineaId)).map((f) => [f.lineaId, Number(f.total)]));
+  const recibidas = new Map((await db.select({ lineaId: compra.lineaId, total: sql`coalesce(sum(${recepcion.cantidad}), 0)` }).from(recepcion).innerJoin(compra, eq(recepcion.compraId, compra.id)).where(isNull(recepcion.anuladaEn)).groupBy(compra.lineaId)).map((f) => [f.lineaId, Number(f.total)]));
+  return filas.filter((f) => f.proyectoId === null || f.estadoProyecto === "activo").map((f) => ({
+    id: f.id,
+    proyectoId: f.proyectoId,
+    proyecto: f.proyecto,
+    rolSolicitante: f.rol,
+    lineas: lineas.filter((l) => l.pedidoId === f.id).map((l) => estadoLinea(l.cantidad, compradas.get(l.id) ?? 0, recibidas.get(l.id) ?? 0))
+  }));
+}
 async function cargarPendientes(db, almacen, config, rol) {
   const activos = await db.select().from(proyecto).where(eq(proyecto.estado, "activo"));
   const hechos = [];
@@ -63476,7 +63543,7 @@ async function cargarPendientes(db, almacen, config, rol) {
       items: avance.items.map((i) => ({ id: i.itemId, estado: i.estado, porcentaje: i.porcentaje, cantidad: i.cantidad, despachadas: i.despachadas }))
     });
   }
-  return pendientesDe(rol, hechos, config);
+  return pendientesDe(rol, hechos, config, await cargarPedidos(db));
 }
 
 // src/api/rutas/archivos.ts
@@ -66323,45 +66390,6 @@ function rutasVersiones({ db, almacen }) {
 
 // src/api/rutas/pedidos.ts
 init_zod();
-
-// src/domain/pedidos.ts
-var TOLERANCIA = 0.000000001;
-function estadoLinea(pedido, comprado, recibido) {
-  if (recibido >= pedido - TOLERANCIA)
-    return "recibida";
-  if (recibido > TOLERANCIA)
-    return "recibida_parcial";
-  if (comprado >= pedido - TOLERANCIA)
-    return "comprada";
-  if (comprado > TOLERANCIA)
-    return "comprada_parcial";
-  return "pedida";
-}
-function estadoPedido(lineas) {
-  if (lineas.length > 0 && lineas.every((l) => l === "recibida"))
-    return "recibido";
-  if (lineas.some((l) => l === "recibida" || l === "recibida_parcial"))
-    return "recibido_parcial";
-  if (lineas.some((l) => l === "comprada" || l === "comprada_parcial"))
-    return "en_compra";
-  return "pedido";
-}
-function validarCompra(pedido, yaComprado, nueva) {
-  if (!(nueva > 0))
-    throw new ErrorDominio("La cantidad a comprar debe ser mayor que 0");
-  if (yaComprado + nueva > pedido + TOLERANCIA) {
-    throw new ErrorDominio(`Solo quedan ${Math.max(0, pedido - yaComprado)} por comprar (pediste ${nueva})`, "conflicto");
-  }
-}
-function validarRecepcion(comprada, yaRecibido, nueva) {
-  if (!(nueva > 0))
-    throw new ErrorDominio("La cantidad a recibir debe ser mayor que 0");
-  if (yaRecibido + nueva > comprada + TOLERANCIA) {
-    throw new ErrorDominio(`Solo quedan ${Math.max(0, comprada - yaRecibido)} por recibir (pediste ${nueva})`, "conflicto");
-  }
-}
-
-// src/api/rutas/pedidos.ts
 var Linea = object({
   materialId: string2().min(1),
   color: string2().trim().min(1).max(60).nullish(),

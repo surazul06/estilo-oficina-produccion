@@ -8,11 +8,12 @@ const ETIQUETA: Record<Pendiente["severidad"], string> = { error: "Urgente", avi
 
 /** A dónde lleva cada pendiente: la pantalla donde se resuelve. */
 export const enlaceDe = (p: Pendiente): string =>
-  p.tipo === "producir" ? `/proyectos/${p.proyectoId}/trabajo` : p.tipo === "materiales" ? `/proyectos/${p.proyectoId}/requerimiento` : `/proyectos/${p.proyectoId}`;
+  p.pedidoId ? `/pedidos/${p.pedidoId}` : p.tipo === "producir" ? `/proyectos/${p.proyectoId}/trabajo` : p.tipo === "materiales" ? `/proyectos/${p.proyectoId}/requerimiento` : `/proyectos/${p.proyectoId}`;
 
 export function Pendientes() {
   const { datos, error, cargando } = useCarga<Pendiente[]>("/api/pendientes");
-  const porProyecto = new Map<string, { nombre: string; filas: Pendiente[] }>();
+  // Los pedidos de reposición no tienen proyecto: van juntos bajo «Stock».
+  const porProyecto = new Map<string | null, { nombre: string; filas: Pendiente[] }>();
   for (const p of datos ?? []) {
     const g = porProyecto.get(p.proyectoId) ?? { nombre: p.proyecto, filas: [] };
     g.filas.push(p);
@@ -26,8 +27,8 @@ export function Pendientes() {
       {cargando && !datos && <p className="text-gray-600">Cargando…</p>}
       {datos && datos.length === 0 && <p className="text-gray-700">No tienes nada pendiente. Todo al día.</p>}
       {[...porProyecto.entries()].map(([id, g]) => (
-        <Tarjeta key={id}>
-          <h2 className="mb-2 text-lg font-semibold"><Link className="text-blue-700 hover:underline" to={`/proyectos/${id}`}>{g.nombre}</Link></h2>
+        <Tarjeta key={id ?? "stock"}>
+          <h2 className="mb-2 text-lg font-semibold">{id === null ? g.nombre : <Link className="text-blue-700 hover:underline" to={`/proyectos/${id}`}>{g.nombre}</Link>}</h2>
           <ul className="flex flex-col divide-y divide-gray-100">
             {g.filas.map((p) => (
               <li key={p.clave} className="flex flex-wrap items-center gap-3 py-2">

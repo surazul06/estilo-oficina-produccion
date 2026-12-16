@@ -1,12 +1,27 @@
-import { eq } from "drizzle-orm";
+import { eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/cliente";
-import { proyecto } from "../db/schema";
-import { pendientesDe, type HechosProyecto } from "../domain/pendientes";
+import { compra, lineaPedido, pedido, proyecto, recepcion } from "../db/schema";
+import { estadoLinea } from "../domain/pedidos";
+import { pendientesDe, type HechosPedido, type HechosProyecto } from "../domain/pendientes";
 import type { RolSesion } from "../domain/tipos";
 import type { AlmacenArchivos } from "./archivos";
 import { calcularAvance } from "./avance";
 import { calcularRequerimiento, cargarCalculo, comprometidoDeOtros } from "./calculo";
 import type { Config } from "./tipos";
+
+/** Los pedidos de materiales con el estado de cada línea: lo pedido, lo comprado y lo recibido (sin anuladas). Los de proyectos no activos se omiten. */
+async function cargarPedidos(db: Db): Promise<HechosPedido[]> {
+  const filas = await db.select({ id: pedido.id, rol: pedido.rolSolicitante, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, estadoProyecto: proyecto.estado })
+    .from(pedido).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id));
+  const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido);
+  const compradas = new Map((await db.select({ lineaId: compra.lineaId, total: sql<number>`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).groupBy(compra.lineaId)).map((f) => [f.lineaId, Number(f.total)]));
+  const recibidas = new Map((await db.select({ lineaId: compra.lineaId, total: sql<number>`coalesce(sum(${recepcion.cantidad}), 0)` })
+    .from(recepcion).innerJoin(compra, eq(recepcion.compraId, compra.id)).where(isNull(recepcion.anuladaEn)).groupBy(compra.lineaId)).map((f) => [f.lineaId, Number(f.total)]));
+  return filas.filter((f) => f.proyectoId === null || f.estadoProyecto === "activo").map((f) => ({
+    id: f.id, proyectoId: f.proyectoId, proyecto: f.proyecto, rolSolicitante: f.rol,
+    lineas: lineas.filter((l) => l.pedidoId === f.id).map((l) => estadoLinea(l.cantidad, compradas.get(l.id) ?? 0, recibidas.get(l.id) ?? 0)),
+  }));
+}
 
 /** Lo que hay pendiente para un rol en todos los proyectos activos. */
 export async function cargarPendientes(db: Db, almacen: AlmacenArchivos, config: Config, rol: RolSesion) {
@@ -22,5 +37,5 @@ export async function cargarPendientes(db: Db, almacen: AlmacenArchivos, config:
       items: avance.items.map((i) => ({ id: i.itemId, estado: i.estado, porcentaje: i.porcentaje, cantidad: i.cantidad, despachadas: i.despachadas })),
     });
   }
-  return pendientesDe(rol, hechos, config);
+  return pendientesDe(rol, hechos, config, await cargarPedidos(db));
 }
