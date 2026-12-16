@@ -1,4 +1,4 @@
-// huella: 1c863d1489c58535
+// huella: 874dccb697f06d50
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -66345,6 +66345,13 @@ function estadoPedido(lineas) {
     return "en_compra";
   return "pedido";
 }
+function validarCompra(pedido, yaComprado, nueva) {
+  if (!(nueva > 0))
+    throw new ErrorDominio("La cantidad a comprar debe ser mayor que 0");
+  if (yaComprado + nueva > pedido + TOLERANCIA) {
+    throw new ErrorDominio(`Solo quedan ${Math.max(0, pedido - yaComprado)} por comprar (pediste ${nueva})`, "conflicto");
+  }
+}
 
 // src/api/rutas/pedidos.ts
 var Linea = object({
@@ -66358,6 +66365,17 @@ var Nuevo2 = object({
   itemId: string2().min(1).nullish(),
   nota: string2().trim().min(1).max(300).nullish(),
   lineas: array(Linea).min(1, "El pedido necesita al menos una línea")
+});
+var texto = (max) => string2().trim().min(1).max(max).nullish();
+var NuevaCompra = object({
+  proveedor: union2([
+    object({ id: string2().min(1) }),
+    object({ nombre: string2().trim().min(1, "El proveedor necesita nombre").max(120), contacto: texto(120), telefono: texto(40), enlace: texto(300), nota: texto(300) })
+  ]),
+  cantidad: number2(),
+  precioUnitario: number2().min(0, "El precio no puede ser negativo"),
+  incluyeIgv: boolean2(),
+  fecha: exports_coerce.date().nullish()
 });
 var ESTADOS = ["pedido", "en_compra", "recibido_parcial", "recibido"];
 var Filtros = object({ estado: _enum(ESTADOS).optional(), proyectoId: string2().min(1).optional() });
@@ -66461,6 +66479,38 @@ function rutasPedidos({ db }) {
       return verPrecios ? { ...base, compras: suyas.map((k) => ({ id: k.id, proveedor: k.proveedor, cantidad: k.cantidad, precioUnitario: k.precioUnitario, incluyeIgv: k.incluyeIgv, fecha: k.fecha, recibido: recibidas.get(k.id) ?? 0 })) } : base;
     });
     return c.json({ ...p, motivo: p.proyectoId ? "proyecto" : "stock", estado: estadoPedido(salida.map((l) => l.estado)), lineas: salida });
+  });
+  r.post("/pedidos/lineas/:lineaId/compras", guardia("compra.registrar"), async (c) => {
+    const datos = await leerCuerpo(c, NuevaCompra);
+    const [linea] = await db.select({ id: lineaPedido.id, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(eq(lineaPedido.id, c.req.param("lineaId")));
+    if (!linea)
+      throw new ErrorDominio("Línea de pedido no encontrada", "no_encontrado");
+    const [{ total }] = await db.select({ total: sql`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).where(eq(compra.lineaId, linea.id));
+    validarCompra(linea.cantidad, Number(total), datos.cantidad);
+    const cabe = sql`(select coalesce(sum(cantidad), 0) from compra where linea_id = ${linea.id}) + ${datos.cantidad} <= ${linea.cantidad} + 1e-9`;
+    const nuevoProveedor = "nombre" in datos.proveedor ? datos.proveedor : null;
+    const clave = nuevoProveedor ? normalizarTexto(nuevoProveedor.nombre) : null;
+    if (!nuevoProveedor) {
+      const [p] = await db.select({ id: proveedor.id }).from(proveedor).where(eq(proveedor.id, datos.proveedor.id));
+      if (!p)
+        throw new ErrorDominio("Proveedor no encontrado", "no_encontrado");
+    }
+    const proveedorId = nuevoProveedor ? sql`(select id from proveedor where nombre_normalizado = ${clave})` : sql`${datos.proveedor.id}`;
+    const crearProveedor = nuevoProveedor && db.insert(proveedor).select(sql`select ${crypto.randomUUID()}, ${nuevoProveedor.nombre}, ${clave}, ${nuevoProveedor.contacto ?? null}, ${nuevoProveedor.telefono ?? null}, ${nuevoProveedor.enlace ?? null}, ${nuevoProveedor.nota ?? null}, ${Date.now()}
+      where ${cabe} and not exists (select 1 from proveedor where nombre_normalizado = ${clave})`);
+    const id = crypto.randomUUID();
+    const insertarCompra = db.insert(compra).select(sql`select ${id}, ${linea.id}, ${proveedorId}, ${datos.cantidad}, ${datos.precioUnitario}, ${datos.incluyeIgv ? 1 : 0}, ${(datos.fecha ?? new Date).getTime()}, ${c.get("usuario").id}, ${Date.now()}
+      where ${cabe}`).returning({ id: compra.id });
+    const resultados = await db.batch(crearProveedor ? [crearProveedor, insertarCompra] : [insertarCompra]);
+    const creada = resultados[resultados.length - 1];
+    if (creada.length === 0)
+      throw new ErrorDominio("La línea cambió mientras registrabas. Recarga y revisa cuánto falta por comprar.", "conflicto");
+    return c.json({ id }, 201);
+  });
+  r.get("/proveedores", requiereSesion, async (c) => {
+    if (!puedeVerPrecios(c.get("usuario").rol))
+      throw new ErrorDominio("No tienes permiso para ver proveedores", "prohibido");
+    return c.json(await db.select().from(proveedor).orderBy(proveedor.nombreNormalizado));
   });
   return r;
 }

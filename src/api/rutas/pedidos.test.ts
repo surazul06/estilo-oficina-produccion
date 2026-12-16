@@ -137,3 +137,81 @@ test("ventas, diseño, coordinación y el visor no reciben precios ni proveedore
   }
   expect((await app.request(`/api/pedidos/no-existe`)).status).toBe(404);
 });
+
+async function pedidoDe20(app: App, f: { reg: string }) {
+  const id = ((await (await llamar(app, "/api/pedidos", "almacen", { lineas: [{ materialId: f.reg, cantidad: 20 }] })).json()) as { id: string }).id;
+  const det = await leer<{ lineas: { id: string }[] }>(app, `/api/pedidos/${id}`);
+  return { id, lineaId: det.lineas[0]!.id };
+}
+const estadoDeLinea = async (app: App, id: string) => (await leer<{ lineas: { estado: string }[] }>(app, `/api/pedidos/${id}`)).lineas[0]!.estado;
+
+test("20 planchas se reparten entre dos proveedores: pedida, comprada_parcial, comprada; una tercera compra se rechaza", async () => {
+  const { deps, app, f } = await entorno();
+  const { id, lineaId } = await pedidoDe20(app, f);
+  expect(await estadoDeLinea(app, id)).toBe("pedida");
+  const c1 = await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "Maderera Sur", telefono: "999" }, cantidad: 12, precioUnitario: 150, incluyeIgv: false });
+  expect(c1.status).toBe(201);
+  expect(typeof ((await c1.json()) as { id: string }).id).toBe("string");
+  expect(await estadoDeLinea(app, id)).toBe("comprada_parcial");
+  expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "Tableros Lima" }, cantidad: 8, precioUnitario: 160, incluyeIgv: true })).status).toBe(201);
+  expect(await estadoDeLinea(app, id)).toBe("comprada");
+  const tercera = await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "Otro Nuevo SAC" }, cantidad: 1, precioUnitario: 1, incluyeIgv: true });
+  expect(tercera.status).toBe(409);
+  expect(await deps.db.select().from(compra)).toHaveLength(2);
+  // la compra rechazada no deja un proveedor nuevo
+  expect((await deps.db.select().from(proveedor)).map((p) => p.nombre).sort()).toEqual(["Maderera Sur", "Tableros Lima"]);
+  const det = await leer<{ lineas: { compras: { proveedor: string; cantidad: number }[] }[] }>(app, `/api/pedidos/${id}`, "compras");
+  expect(det.lineas[0]!.compras.map((k) => [k.proveedor, k.cantidad])).toEqual([["Maderera Sur", 12], ["Tableros Lima", 8]]);
+});
+
+test("«MADERERA SUR» reutiliza el proveedor existente y un proveedor se puede indicar por id", async () => {
+  const { deps, app, f } = await entorno();
+  const { lineaId } = await pedidoDe20(app, f);
+  await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "Maderera Sur" }, cantidad: 5, precioUnitario: 10, incluyeIgv: true });
+  await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "  MADERERA SUR " }, cantidad: 5, precioUnitario: 10, incluyeIgv: true });
+  const provs = await deps.db.select().from(proveedor);
+  expect(provs).toHaveLength(1);
+  expect(await deps.db.select().from(compra)).toHaveLength(2);
+  expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { id: provs[0]!.id }, cantidad: 5, precioUnitario: 10, incluyeIgv: true })).status).toBe(201);
+  expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { id: "no-existe" }, cantidad: 1, precioUnitario: 10, incluyeIgv: true })).status).toBe(404);
+});
+
+test("almacén no puede comprar; cantidad, precio y línea se validan", async () => {
+  const { deps, app, f } = await entorno();
+  const { lineaId } = await pedidoDe20(app, f);
+  const ok = { proveedor: { nombre: "Maderera Sur" }, cantidad: 5, precioUnitario: 10, incluyeIgv: true };
+  expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "almacen", ok)).status).toBe(403);
+  expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, null, ok)).status).toBe(401);
+  expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "admin", ok)).status).toBe(201);
+  for (const malo of [{ ...ok, cantidad: 0 }, { ...ok, precioUnitario: -1 }, { ...ok, proveedor: { nombre: " " } }, { ...ok, incluyeIgv: undefined }]) {
+    expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", malo)).status).toBe(400);
+  }
+  expect((await llamar(app, "/api/pedidos/lineas/no-existe/compras", "compras", ok)).status).toBe(404);
+  expect(await deps.db.select().from(compra)).toHaveLength(1);
+});
+
+test("dos compras simultáneas que juntas pasan de lo pedido: solo una entra", async () => {
+  const { deps, app, f } = await entorno();
+  const { lineaId } = await pedidoDe20(app, f);
+  const cuerpo = (nombre: string) => ({ proveedor: { nombre }, cantidad: 15, precioUnitario: 10, incluyeIgv: true });
+  const res = await Promise.all([
+    llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", cuerpo("Proveedor A")),
+    llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", cuerpo("Proveedor B")),
+  ]);
+  expect(res.map((r) => r.status).sort()).toEqual([201, 409]);
+  expect(await deps.db.select().from(compra)).toHaveLength(1);
+  expect(await deps.db.select().from(proveedor)).toHaveLength(1);
+});
+
+test("GET /proveedores lo ven quienes ven precios, ordenado por nombre; ventas recibe 403", async () => {
+  const { deps, app } = await entorno();
+  await deps.db.insert(proveedor).values([
+    { nombre: "Zeta", nombreNormalizado: "zeta" }, { nombre: "Alfa", nombreNormalizado: "alfa", telefono: "1" },
+  ]);
+  for (const rol of ["compras", "almacen", "gerencia"]) {
+    const lista = await leer<{ nombre: string }[]>(app, "/api/proveedores", rol);
+    expect(lista.map((p) => p.nombre)).toEqual(["Alfa", "Zeta"]);
+  }
+  for (const rol of ["ventas", "diseno", "coordinacion"]) expect((await app.request("/api/proveedores", { headers: { "x-rol": rol } })).status).toBe(403);
+  expect((await app.request("/api/proveedores")).status).toBe(401);
+});

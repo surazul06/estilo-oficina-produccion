@@ -4,7 +4,8 @@ import { z } from "zod";
 import { compra, itemProyecto, lineaPedido, material, pedido, proveedor, proyecto, recepcion, usuario } from "../../db/schema";
 import { ErrorDominio } from "../../domain/errores";
 import { puedeVerPrecios } from "../../domain/permisos";
-import { estadoLinea, estadoPedido, type EstadoPedido } from "../../domain/pedidos";
+import { estadoLinea, estadoPedido, validarCompra, type EstadoPedido } from "../../domain/pedidos";
+import { normalizarTexto } from "../../domain/texto";
 import { guardia, requiereSesion } from "../auth-middleware";
 import type { Deps, VariablesApp } from "../tipos";
 import { leerCuerpo } from "../validar";
@@ -20,6 +21,17 @@ const Nuevo = z.object({
   itemId: z.string().min(1).nullish(),
   nota: z.string().trim().min(1).max(300).nullish(),
   lineas: z.array(Linea).min(1, "El pedido necesita al menos una línea"),
+});
+const texto = (max: number) => z.string().trim().min(1).max(max).nullish();
+const NuevaCompra = z.object({
+  proveedor: z.union([
+    z.object({ id: z.string().min(1) }),
+    z.object({ nombre: z.string().trim().min(1, "El proveedor necesita nombre").max(120), contacto: texto(120), telefono: texto(40), enlace: texto(300), nota: texto(300) }),
+  ]),
+  cantidad: z.number(),
+  precioUnitario: z.number().min(0, "El precio no puede ser negativo"),
+  incluyeIgv: z.boolean(),
+  fecha: z.coerce.date().nullish(),
 });
 const ESTADOS = ["pedido", "en_compra", "recibido_parcial", "recibido"] as const satisfies readonly EstadoPedido[];
 const Filtros = z.object({ estado: z.enum(ESTADOS).optional(), proyectoId: z.string().min(1).optional() });
@@ -112,6 +124,39 @@ export function rutasPedidos({ db }: Deps) {
         : base;
     });
     return c.json({ ...p, motivo: p.proyectoId ? "proyecto" : "stock", estado: estadoPedido(salida.map((l) => l.estado)), lineas: salida });
+  });
+
+  r.post("/pedidos/lineas/:lineaId/compras", guardia("compra.registrar"), async (c) => {
+    const datos = await leerCuerpo(c, NuevaCompra);
+    const [linea] = await db.select({ id: lineaPedido.id, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(eq(lineaPedido.id, c.req.param("lineaId")));
+    if (!linea) throw new ErrorDominio("Línea de pedido no encontrada", "no_encontrado");
+    const [{ total }] = await db.select({ total: sql<number>`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).where(eq(compra.lineaId, linea.id)) as [{ total: number }];
+    validarCompra(linea.cantidad, Number(total), datos.cantidad);
+
+    // La suma se vuelve a comprobar dentro de los propios INSERT: dos compras a la vez no pueden pasar de lo pedido. El proveedor nuevo y la compra
+    // van en un solo lote, ambos con la misma condición: si la compra se rechaza, tampoco queda el proveedor.
+    const cabe = sql`(select coalesce(sum(cantidad), 0) from compra where linea_id = ${linea.id}) + ${datos.cantidad} <= ${linea.cantidad} + 1e-9`;
+    const nuevoProveedor = "nombre" in datos.proveedor ? datos.proveedor : null;
+    const clave = nuevoProveedor ? normalizarTexto(nuevoProveedor.nombre) : null;
+    if (!nuevoProveedor) {
+      const [p] = await db.select({ id: proveedor.id }).from(proveedor).where(eq(proveedor.id, (datos.proveedor as { id: string }).id));
+      if (!p) throw new ErrorDominio("Proveedor no encontrado", "no_encontrado");
+    }
+    const proveedorId = nuevoProveedor ? sql`(select id from proveedor where nombre_normalizado = ${clave})` : sql`${(datos.proveedor as { id: string }).id}`;
+    const crearProveedor = nuevoProveedor && db.insert(proveedor).select(sql`select ${crypto.randomUUID()}, ${nuevoProveedor.nombre}, ${clave}, ${nuevoProveedor.contacto ?? null}, ${nuevoProveedor.telefono ?? null}, ${nuevoProveedor.enlace ?? null}, ${nuevoProveedor.nota ?? null}, ${Date.now()}
+      where ${cabe} and not exists (select 1 from proveedor where nombre_normalizado = ${clave})`);
+    const id = crypto.randomUUID();
+    const insertarCompra = db.insert(compra).select(sql`select ${id}, ${linea.id}, ${proveedorId}, ${datos.cantidad}, ${datos.precioUnitario}, ${datos.incluyeIgv ? 1 : 0}, ${(datos.fecha ?? new Date()).getTime()}, ${c.get("usuario")!.id}, ${Date.now()}
+      where ${cabe}`).returning({ id: compra.id });
+    const resultados = await db.batch(crearProveedor ? [crearProveedor, insertarCompra] : [insertarCompra]);
+    const creada = resultados[resultados.length - 1] as { id: string }[];
+    if (creada.length === 0) throw new ErrorDominio("La línea cambió mientras registrabas. Recarga y revisa cuánto falta por comprar.", "conflicto");
+    return c.json({ id }, 201);
+  });
+
+  r.get("/proveedores", requiereSesion, async (c) => {
+    if (!puedeVerPrecios(c.get("usuario")!.rol)) throw new ErrorDominio("No tienes permiso para ver proveedores", "prohibido");
+    return c.json(await db.select().from(proveedor).orderBy(proveedor.nombreNormalizado));
   });
 
   return r;
