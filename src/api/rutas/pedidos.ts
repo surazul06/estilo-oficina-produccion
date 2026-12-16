@@ -167,11 +167,11 @@ export function rutasPedidos({ db }: Deps) {
 
   r.post("/compras/:compraId/recepciones", guardia("recepcion.registrar"), async (c) => {
     const datos = await leerCuerpo(c, NuevaRecepcion);
-    const k = await contextoDeCompra(c.req.param("compraId"));
+    const compraId = c.req.param("compraId");
+    const k = await contextoDeCompra(compraId);
     if (esUnidadEntera(k.unidadCompra) && !Number.isInteger(datos.cantidad)) {
       throw new ErrorDominio(`${k.nombre} se cuenta en ${k.unidadCompra}s completas: la cantidad debe ser un número entero`);
     }
-    const compraId = c.req.param("compraId");
     const [{ total }] = await db.select({ total: sql<number>`coalesce(sum(${recepcion.cantidad}), 0)` }).from(recepcion)
       .where(and(eq(recepcion.compraId, compraId), isNull(recepcion.anuladaEn))) as [{ total: number }];
     validarRecepcion(k.cantidad, Number(total), datos.cantidad);
@@ -184,15 +184,19 @@ export function rutasPedidos({ db }: Deps) {
     const ahora = Date.now();
     const insertarRecepcion = db.insert(recepcion).select(sql`select ${id}, ${compraId}, ${datos.cantidad}, ${(datos.fecha ?? new Date()).getTime()}, ${c.get("usuario")!.id}, null, null, ${ahora}
       where ${cabe}`).returning({ id: recepcion.id });
-    const colorMinuscula = (k.color ?? "").toLowerCase();
+    const color = k.color ?? "";
+    const nuevaFilaId = crypto.randomUUID();
+    const mismoColor = sql`lower(coalesce(color, '')) = lower(${color})`;
     const sumarStock = k.fila
       ? [db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}`, actualizadoEn: new Date(ahora) }).where(and(eq(stock.id, k.fila.id), insertada))]
       : [
-        // Fila nueva (en cero) solo si no apareció otra del mismo color mientras tanto; después se suma sobre la fila que haya.
-        db.insert(stock).select(sql`select ${crypto.randomUUID()}, ${k.materialId}, ${k.color ?? null}, 0, ${ahora}
-          where ${insertada} and not exists (select 1 from stock where material_id = ${k.materialId} and lower(coalesce(color, '')) = ${colorMinuscula})`),
+        // Sin fila: se crea con la cantidad recibida, solo si la recepción se insertó y no apareció otra del mismo color mientras tanto.
+        // Ambos lados de la comparación usan lower() de SQL, así que colores con tilde coinciden consigo mismos.
+        db.insert(stock).select(sql`select ${nuevaFilaId}, ${k.materialId}, ${k.color ?? null}, ${datos.cantidad}, ${ahora}
+          where ${insertada} and not exists (select 1 from stock where material_id = ${k.materialId} and ${mismoColor})`),
+        // Si la fila ya existía (otra apareció en medio), se suma sobre ella; la recién creada se excluye para no sumar dos veces.
         db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}`, actualizadoEn: new Date(ahora) })
-          .where(and(eq(stock.materialId, k.materialId), sql`lower(coalesce(${stock.color}, '')) = ${colorMinuscula}`, insertada)),
+          .where(and(eq(stock.materialId, k.materialId), sql`lower(coalesce(${stock.color}, '')) = lower(${color})`, sql`${stock.id} <> ${nuevaFilaId}`, insertada)),
       ];
     const [creada] = await db.batch([insertarRecepcion, ...sumarStock]);
     if ((creada as { id: string }[]).length === 0) throw new ErrorDominio("La compra cambió mientras registrabas. Recarga y revisa cuánto falta por recibir.", "conflicto");

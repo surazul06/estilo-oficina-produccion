@@ -1,4 +1,4 @@
-// huella: a2470c081e6c8576
+// huella: b6fe92f31d881b6d
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -66524,11 +66524,11 @@ function rutasPedidos({ db }) {
   };
   r.post("/compras/:compraId/recepciones", guardia("recepcion.registrar"), async (c) => {
     const datos = await leerCuerpo(c, NuevaRecepcion);
-    const k = await contextoDeCompra(c.req.param("compraId"));
+    const compraId = c.req.param("compraId");
+    const k = await contextoDeCompra(compraId);
     if (esUnidadEntera(k.unidadCompra) && !Number.isInteger(datos.cantidad)) {
       throw new ErrorDominio(`${k.nombre} se cuenta en ${k.unidadCompra}s completas: la cantidad debe ser un número entero`);
     }
-    const compraId = c.req.param("compraId");
     const [{ total }] = await db.select({ total: sql`coalesce(sum(${recepcion.cantidad}), 0)` }).from(recepcion).where(and(eq(recepcion.compraId, compraId), isNull(recepcion.anuladaEn)));
     validarRecepcion(k.cantidad, Number(total), datos.cantidad);
     const id = crypto.randomUUID();
@@ -66537,11 +66537,13 @@ function rutasPedidos({ db }) {
     const ahora = Date.now();
     const insertarRecepcion = db.insert(recepcion).select(sql`select ${id}, ${compraId}, ${datos.cantidad}, ${(datos.fecha ?? new Date).getTime()}, ${c.get("usuario").id}, null, null, ${ahora}
       where ${cabe}`).returning({ id: recepcion.id });
-    const colorMinuscula = (k.color ?? "").toLowerCase();
+    const color = k.color ?? "";
+    const nuevaFilaId = crypto.randomUUID();
+    const mismoColor = sql`lower(coalesce(color, '')) = lower(${color})`;
     const sumarStock = k.fila ? [db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}`, actualizadoEn: new Date(ahora) }).where(and(eq(stock.id, k.fila.id), insertada))] : [
-      db.insert(stock).select(sql`select ${crypto.randomUUID()}, ${k.materialId}, ${k.color ?? null}, 0, ${ahora}
-          where ${insertada} and not exists (select 1 from stock where material_id = ${k.materialId} and lower(coalesce(color, '')) = ${colorMinuscula})`),
-      db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}`, actualizadoEn: new Date(ahora) }).where(and(eq(stock.materialId, k.materialId), sql`lower(coalesce(${stock.color}, '')) = ${colorMinuscula}`, insertada))
+      db.insert(stock).select(sql`select ${nuevaFilaId}, ${k.materialId}, ${k.color ?? null}, ${datos.cantidad}, ${ahora}
+          where ${insertada} and not exists (select 1 from stock where material_id = ${k.materialId} and ${mismoColor})`),
+      db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}`, actualizadoEn: new Date(ahora) }).where(and(eq(stock.materialId, k.materialId), sql`lower(coalesce(${stock.color}, '')) = lower(${color})`, sql`${stock.id} <> ${nuevaFilaId}`, insertada))
     ];
     const [creada] = await db.batch([insertarRecepcion, ...sumarStock]);
     if (creada.length === 0)

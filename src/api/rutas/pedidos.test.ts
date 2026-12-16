@@ -310,12 +310,29 @@ test("dos anulaciones simultáneas de la misma recepción: el stock se resta una
   expect((await stockDe(deps, f.reg))[0]!.cantidad).toBe(18);
 });
 
-test("el aumento de stock solo se aplica si la recepción se insertó (guarda directa de la sentencia)", async () => {
+test("colores con tilde y mayúscula («Ébano», «MARRÓN») sin fila previa: el stock queda con lo recibido y la anulación lo devuelve", async () => {
   const { deps, app, f } = await entorno();
-  const { compraId } = await compraDe(app, f);
-  await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 12 });
-  // Con la compra ya recibida por completo, un intento más se rechaza y el stock queda igual: la recepción y el aumento viajan juntos.
-  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 1 })).status).toBe(409);
-  expect((await stockDe(deps, f.reg))[0]!.cantidad).toBe(12);
-  expect(await deps.db.select().from(recepcion)).toHaveLength(1);
+  for (const color of ["Ébano", "MARRÓN"]) {
+    const { pedidoId, compraId } = await compraDe(app, f, 12, color);
+    const res = await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 7 });
+    expect(res.status).toBe(201);
+    const fila = (await stockDe(deps, f.reg)).find((s) => s.color === color);
+    expect(fila).toMatchObject({ color, cantidad: 7 });
+    expect(await estadoDeLinea(app, pedidoId)).toBe("recibida_parcial");
+    // una segunda recepción suma sobre la misma fila
+    const { id } = (await (await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 2 })).json()) as { id: string };
+    expect((await stockDe(deps, f.reg)).filter((s) => s.color === color)).toMatchObject([{ cantidad: 9 }]);
+    expect((await llamar(app, `/api/recepciones/${id}`, "almacen", undefined, "DELETE")).status).toBe(200);
+    expect((await stockDe(deps, f.reg)).find((s) => s.color === color)!.cantidad).toBe(7);
+  }
+  expect(await stockDe(deps, f.reg)).toHaveLength(2);
+});
+
+test("dos primeras recepciones simultáneas del mismo color sin fila de stock: una sola fila con la suma", async () => {
+  const { deps, app, f } = await entorno();
+  const a = await compraDe(app, f, 12, "Ébano");
+  const b = await compraDe(app, f, 12, "Ébano");
+  const res = await Promise.all([a, b].map((k) => llamar(app, `/api/compras/${k.compraId}/recepciones`, "almacen", { cantidad: 5 })));
+  expect(res.map((r) => r.status)).toEqual([201, 201]);
+  expect(await stockDe(deps, f.reg)).toMatchObject([{ color: "Ébano", cantidad: 10 }]);
 });
