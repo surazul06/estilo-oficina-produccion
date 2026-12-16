@@ -8,7 +8,7 @@ import { Boton, Campo, Dato, Etiqueta, EstadoGrande, Mensaje, Tarjeta, Ubicacion
 import { mensajeDe, useCarga } from "../useApi";
 import { ETIQUETA_ESTADO_LINEA, ETIQUETA_ESTADO_PEDIDO, TONO_ESTADO_LINEA, TONO_ESTADO_PEDIDO, type EstadoLinea, type EstadoPedido } from "./Pedidos";
 
-interface CompraDato { id: string; proveedor: string; cantidad: number; precioUnitario: number; incluyeIgv: boolean; fecha: string; recibido: number }
+interface CompraDato { id: string; proveedor: string; cantidad: number; precioUnitario: number; incluyeIgv: boolean; fecha: string; recibido: number; recepciones: { id: string; cantidad: number; fecha: string; anulada: boolean }[] }
 interface LineaDato {
   id: string; material: string; unidad: string; color: string | null; cantidad: number; nota: string | null;
   estado: EstadoLinea; comprado: number; recibido: number; compras?: CompraDato[];
@@ -44,6 +44,16 @@ export function Pedido() {
       setAbierto(null);
       pedido.recargar();
       proveedores.recargar();
+    } catch (e) {
+      setError(mensajeDe(e));
+    }
+  }
+
+  async function anular(recepcionId: string) {
+    setError(null);
+    try {
+      await api(`/api/recepciones/${recepcionId}`, { method: "DELETE" });
+      pedido.recargar();
     } catch (e) {
       setError(mensajeDe(e));
     }
@@ -101,6 +111,14 @@ export function Pedido() {
                   <span className="font-medium">{k.proveedor}</span> · {numero(k.cantidad)} {l.unidad} a {soles(k.precioUnitario)} ({k.incluyeIgv ? "con IGV" : "sin IGV"}) · {fechaCorta(k.fecha)}
                 </p>
                 <p className="text-gray-600">Recibido: {numero(k.recibido)} de {numero(k.cantidad)}</p>
+                {k.recepciones.map((r) => (
+                  <p key={r.id} className="flex flex-wrap items-center gap-2 text-gray-600">
+                    <span>Recepción de {numero(r.cantidad)} {l.unidad} · {fechaCorta(r.fecha)}</span>
+                    {r.anulada
+                      ? <Etiqueta tono="error">Anulada</Etiqueta>
+                      : puedeRecibir && <Boton variante="suave" onClick={() => anular(r.id)}>Anular</Boton>}
+                  </p>
+                ))}
                 {puedeRecibir && k.recibido < k.cantidad && (abierto?.tipo === "recepcion" && abierto.id === k.id
                   ? (
                     <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => guardarRecepcion(e, k.id)}>

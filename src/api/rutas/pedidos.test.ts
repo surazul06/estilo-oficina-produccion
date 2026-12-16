@@ -100,8 +100,8 @@ test("el detalle calcula comprado y recibido sin contar recepciones anuladas, y 
   const [lin] = await deps.db.select().from(lineaPedido).where(eq(lineaPedido.pedidoId, id));
   const [prov] = await deps.db.insert(proveedor).values({ nombre: "Ferretería Ñandú", nombreNormalizado: "ferreteria nandu" }).returning();
   const [c1] = await deps.db.insert(compra).values({ lineaId: lin!.id, proveedorId: prov!.id, cantidad: 6, precioUnitario: 7.5, incluyeIgv: true, registradoPor: "usuario-compras" }).returning();
-  await deps.db.insert(recepcion).values({ compraId: c1!.id, cantidad: 4, registradoPor: "usuario-almacen" });
-  await deps.db.insert(recepcion).values({ compraId: c1!.id, cantidad: 2, registradoPor: "usuario-almacen", anuladaEn: new Date(), anuladaPor: "usuario-almacen" });
+  const [r1] = await deps.db.insert(recepcion).values({ compraId: c1!.id, cantidad: 4, registradoPor: "usuario-almacen" }).returning();
+  const [r2] = await deps.db.insert(recepcion).values({ compraId: c1!.id, cantidad: 2, registradoPor: "usuario-almacen", anuladaEn: new Date(), anuladaPor: "usuario-almacen" }).returning();
 
   type Det = { estado: string; lineas: { estado: string; comprado: number; recibido: number; compras?: { proveedor: string; precioUnitario: number; incluyeIgv: boolean; cantidad: number; recibido: number }[] }[] };
   for (const rol of ["compras", "contabilidad", "gerencia", "almacen", "planta", "admin"]) {
@@ -110,6 +110,9 @@ test("el detalle calcula comprado y recibido sin contar recepciones anuladas, y 
     expect(d.lineas[0]).toMatchObject({ estado: "recibida_parcial", comprado: 6, recibido: 4 });
     expect(d.lineas[0]!.compras).toHaveLength(1);
     expect(d.lineas[0]!.compras![0]).toMatchObject({ proveedor: "Ferretería Ñandú", precioUnitario: 7.5, incluyeIgv: true, cantidad: 6, recibido: 4 });
+    const recs = (d.lineas[0]!.compras![0] as unknown as { recepciones: { id: string; cantidad: number; fecha: string; anulada: boolean }[] }).recepciones;
+    expect(recs.map((x) => ({ id: x.id, cantidad: x.cantidad, anulada: x.anulada }))).toEqual([{ id: r1!.id, cantidad: 4, anulada: false }, { id: r2!.id, cantidad: 2, anulada: true }]);
+    expect(typeof recs[0]!.fecha).toBe("string");
   }
 });
 
@@ -129,7 +132,7 @@ test("ventas, diseño, coordinación y el visor no reciben precios ni proveedore
       const res = await app.request(ruta, rol ? { headers: { "x-rol": rol } } : undefined);
       expect(res.status).toBe(200);
       const texto = await res.text();
-      for (const prohibido of ["precioUnitario", "Proveedor Secreto", "proveedor", "123.45", "incluyeIgv", "\"compras\""]) expect(texto).not.toContain(prohibido);
+      for (const prohibido of ["precioUnitario", "Proveedor Secreto", "proveedor", "123.45", "incluyeIgv", "\"compras\"", "recepciones"]) expect(texto).not.toContain(prohibido);
     }
     const det = (await (await app.request(`/api/pedidos/${id}`, rol ? { headers: { "x-rol": rol } } : undefined)).json()) as { lineas: Record<string, unknown>[] };
     expect("compras" in det.lineas[0]!).toBe(false);

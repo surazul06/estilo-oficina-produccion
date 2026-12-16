@@ -95,3 +95,25 @@ test("planta ve precios pero no puede registrar compras ni recepciones", async (
   expect(screen.queryByRole("button", { name: "Registrar compra" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Confirmar recepción" })).toBeNull();
 });
+
+test("almacén anula una recepción equivocada: el stock baja y queda marcada «Anulada»; planta no ve «Anular»", async () => {
+  const { deps, pedidoId, compraId, f } = await conPedido("almacen", true);
+  await deps.db.insert(stock).values({ materialId: f.reg, color: "Negro", cantidad: 8 });
+  const [viva] = await deps.db.insert(recepcion).values({ compraId: compraId!, cantidad: 8, registradoPor: "usuario-almacen" }).returning();
+  await deps.db.insert(recepcion).values({ compraId: compraId!, cantidad: 1, registradoPor: "usuario-almacen", anuladaEn: new Date(), anuladaPor: "usuario-almacen" });
+  montar(`/pedidos/${pedidoId}`);
+  await screen.findByText("Anulada");
+  expect(screen.getAllByRole("button", { name: "Anular" })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Anular" }));
+  await waitFor(async () => expect((await deps.db.select().from(recepcion).where(eq(recepcion.id, viva!.id)))[0]!.anuladaEn).not.toBeNull());
+  expect((await deps.db.select().from(stock).where(eq(stock.materialId, f.reg)))[0]!.cantidad).toBe(0);
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Anular" })).toBeNull());
+});
+
+test("planta no ve el botón «Anular»", async () => {
+  const { deps, pedidoId, compraId } = await conPedido("planta", true);
+  await deps.db.insert(recepcion).values({ compraId: compraId!, cantidad: 3, registradoPor: "usuario-almacen" });
+  montar(`/pedidos/${pedidoId}`);
+  await screen.findByText(/Maderera Sur/);
+  expect(screen.queryByRole("button", { name: "Anular" })).toBeNull();
+});

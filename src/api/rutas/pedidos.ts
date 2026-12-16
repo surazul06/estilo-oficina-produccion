@@ -114,6 +114,9 @@ export function rutasPedidos({ db }: Deps) {
     }).from(compra).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
       .where(eq(lineaPedido.pedidoId, p.id)).orderBy(sql`compra.rowid`);
     const { recibidas } = await totales([p.id]);
+    // Todas las recepciones (también las anuladas, marcadas) para poder anular una; solo viajan dentro de `compras`.
+    const recepciones = compras.length === 0 ? [] : await db.select({ id: recepcion.id, compraId: recepcion.compraId, cantidad: recepcion.cantidad, fecha: recepcion.fecha, anuladaEn: recepcion.anuladaEn })
+      .from(recepcion).where(inArray(recepcion.compraId, compras.map((k) => k.id))).orderBy(sql`recepcion.rowid`);
 
     const salida = lineas.map((l) => {
       const suyas = compras.filter((k) => k.lineaId === l.id);
@@ -122,7 +125,8 @@ export function rutasPedidos({ db }: Deps) {
       const base = { ...l, estado: estadoLinea(l.cantidad, comprado, recibido), comprado, recibido };
       // Quien no ve precios no recibe ni la clave `compras`: ni proveedor, ni precio, ni monto.
       return verPrecios
-        ? { ...base, compras: suyas.map((k) => ({ id: k.id, proveedor: k.proveedor, cantidad: k.cantidad, precioUnitario: k.precioUnitario, incluyeIgv: k.incluyeIgv, fecha: k.fecha, recibido: recibidas.get(k.id) ?? 0 })) }
+        ? { ...base, compras: suyas.map((k) => ({ id: k.id, proveedor: k.proveedor, cantidad: k.cantidad, precioUnitario: k.precioUnitario, incluyeIgv: k.incluyeIgv, fecha: k.fecha, recibido: recibidas.get(k.id) ?? 0,
+          recepciones: recepciones.filter((x) => x.compraId === k.id).map((x) => ({ id: x.id, cantidad: x.cantidad, fecha: x.fecha, anulada: x.anuladaEn !== null })) })) }
         : base;
     });
     return c.json({ ...p, motivo: p.proyectoId ? "proyecto" : "stock", estado: estadoPedido(salida.map((l) => l.estado)), lineas: salida });
