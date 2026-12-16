@@ -94,6 +94,14 @@ Se comunican por datos compartidos, no por mensajes: cada cambio de estado de un
 - Ubicación en almacén como texto libre.
 - El pago se registra, no se emite.
 - Entrega en las 4 etapas de 5.6.
+- **Lo comprado pero aún no recibido cuenta como "en camino"**: se muestra aparte en el requerimiento y reduce lo que falta por pedir, pero no se suma al stock hasta la recepción. Así dos personas no piden lo mismo dos veces. El cálculo actual no cambia: "en camino" es un dato más que se resta del faltante, con prueba que asegure que no se cuenta dos veces.
+- **Lo recibido va al stock general**, sin reservarlo para un proyecto en esta fase; la prioridad entre proyectos sigue como hoy.
+- **Unidades:** las líneas de pedido y de compra se expresan en la unidad de compra del material; al recibir, el stock sube aplicando el factor de conversión. Un material sin color usa la misma clave "sin color" que ya usa el stock.
+- **Una recepción equivocada se anula, no se borra**, igual que un despacho.
+- **Facturas y pagos:** una factura puede cubrir varias compras. El pago se registra contra la compra, y "pagado" se calcula contra el total de esa compra. Una compra puede quedar "sin factura" (compra en tienda), y si el monto de la factura no coincide con el de la compra se marca para revisión, sin bloquear nada.
+- **Pendientes:** los pedidos para reponer stock aparecen en un grupo "Stock", aparte de los proyectos.
+- **Los tipos nuevos de `material` (herramienta, insumo, embalaje, eléctrico) no aparecen en las pantallas de requerimiento de proyectos**, solo en Compras, Almacén y la biblioteca de materiales.
+- **Cada usuario tiene un solo rol.** Los usuarios de los roles nuevos se crean con el mismo script que ya crea el resto (`bun run usuarios`).
 
 ## 7. Queda para quien lo construya
 - Cantidades: confirmar si las unidades deben ser enteras o decimales para artículos generales (hoy `src/domain/unidades.ts` asume enteros en algún caso).
