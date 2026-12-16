@@ -32,37 +32,37 @@ export function Pedido() {
   const puedeRecibir = usuario ? puede(usuario.rol, "recepcion.registrar") : false;
   const [abierto, setAbierto] = useState<Abierto>(null);
   const [error, setError] = useState<string | null>(null);
+  // Mientras una petición está en curso no se aceptan más clics: un doble clic no debe registrar dos veces.
+  const [enviando, setEnviando] = useState(false);
 
   if (pedido.error) return <div className="flex flex-col gap-3"><Mensaje>{pedido.error}</Mensaje><Link className="underline" to="/pedidos">← Pedidos</Link></div>;
   if (!pedido.datos) return <p className="text-gray-600">Cargando…</p>;
   const p = pedido.datos;
 
-  async function enviar(ruta: string, cuerpo: unknown) {
+  async function ejecutar(accion: () => Promise<unknown>, alTerminar?: () => void) {
+    if (enviando) return;
     setError(null);
+    setEnviando(true);
     try {
-      await api(ruta, { method: "POST", body: JSON.stringify(cuerpo) });
-      setAbierto(null);
-      pedido.recargar();
-      proveedores.recargar();
+      await accion();
+      alTerminar?.();
     } catch (e) {
       setError(mensajeDe(e));
+    } finally {
+      setEnviando(false);
+      pedido.recargar(); // con éxito o con error, la pantalla vuelve a mostrar lo que hay ahora
     }
   }
 
-  async function anular(recepcionId: string) {
-    setError(null);
-    try {
-      await api(`/api/recepciones/${recepcionId}`, { method: "DELETE" });
-      pedido.recargar();
-    } catch (e) {
-      setError(mensajeDe(e));
-    }
-  }
+  const enviar = (ruta: string, cuerpo: unknown) => ejecutar(() => api(ruta, { method: "POST", body: JSON.stringify(cuerpo) }), () => { setAbierto(null); proveedores.recargar(); });
+  const anular = (recepcionId: string) => ejecutar(() => api(`/api/recepciones/${recepcionId}`, { method: "DELETE" }));
 
   function guardarCompra(e: FormEvent<HTMLFormElement>, lineaId: string) {
     e.preventDefault();
     const campos = e.currentTarget.elements;
     const valor = (n: string) => (campos.namedItem(n) as HTMLInputElement).value;
+    // Un precio en blanco no es lo mismo que 0: se pide escribirlo (un 0 a propósito sí vale).
+    if (valor("precio").trim() === "") { setError("Escribe el precio por unidad"); return; }
     void enviar(`/api/pedidos/lineas/${lineaId}/compras`, {
       proveedor: { nombre: valor("proveedor").trim() },
       cantidad: Number(valor("cantidad")),
@@ -116,18 +116,18 @@ export function Pedido() {
                     <span>Recepción de {numero(r.cantidad)} {l.unidad} · {fechaCorta(r.fecha)}</span>
                     {r.anulada
                       ? <Etiqueta tono="error">Anulada</Etiqueta>
-                      : puedeRecibir && <Boton variante="suave" onClick={() => anular(r.id)}>Anular</Boton>}
+                      : puedeRecibir && <Boton variante="suave" disabled={enviando} aria-label={`Anular recepción de ${numero(r.cantidad)} ${l.unidad}`} onClick={() => anular(r.id)}>Anular</Boton>}
                   </p>
                 ))}
                 {puedeRecibir && k.recibido < k.cantidad && (abierto?.tipo === "recepcion" && abierto.id === k.id
                   ? (
                     <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => guardarRecepcion(e, k.id)}>
                       <Campo etiqueta={`Cantidad recibida (${l.unidad})`} id={`recibida-${k.id}`} aria-label="Cantidad recibida" name="cantidad" type="number" min="0" step="any" defaultValue={k.cantidad - k.recibido} className="w-32" />
-                      <Boton type="submit" variante="exito">Guardar recepción</Boton>
+                      <Boton type="submit" variante="exito" disabled={enviando}>Guardar recepción</Boton>
                       <Boton type="button" variante="suave" onClick={() => setAbierto(null)}>Cancelar</Boton>
                     </form>
                   )
-                  : <div><Boton variante="suave" onClick={() => { setError(null); setAbierto({ tipo: "recepcion", id: k.id }); }}>Confirmar recepción</Boton></div>)}
+                  : <div><Boton variante="suave" aria-label={`Confirmar recepción de ${l.material}`} onClick={() => { setError(null); setAbierto({ tipo: "recepcion", id: k.id }); }}>Confirmar recepción</Boton></div>)}
               </div>
             ))}
 
@@ -138,7 +138,7 @@ export function Pedido() {
                   <Campo etiqueta={`Cantidad comprada (${l.unidad})`} id={`cantidad-${l.id}`} aria-label="Cantidad comprada" name="cantidad" type="number" min="0" step="any" defaultValue={porComprar} className="w-32" />
                   <Campo etiqueta="Precio por unidad (S/)" id={`precio-${l.id}`} aria-label="Precio por unidad (S/)" name="precio" type="number" min="0" step="any" defaultValue="" className="w-32" />
                   <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="igv" />El precio incluye IGV</label>
-                  <Boton type="submit">Guardar compra</Boton>
+                  <Boton type="submit" disabled={enviando}>Guardar compra</Boton>
                   <Boton type="button" variante="suave" onClick={() => setAbierto(null)}>Cancelar</Boton>
                 </form>
               )
