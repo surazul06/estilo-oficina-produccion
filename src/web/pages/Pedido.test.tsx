@@ -1,0 +1,97 @@
+import { test, expect } from "bun:test";
+import { fireEvent, waitFor } from "@testing-library/react";
+import { eq } from "drizzle-orm";
+import { compra, lineaPedido, pedido, proveedor, recepcion, stock } from "../../db/schema";
+import { proyectoConItems } from "../fixturas";
+import { entornoWeb, montar, screen, usarDom } from "../prueba";
+
+usarDom();
+
+async function conPedido(rol: Parameters<typeof entornoWeb>[0], conCompra = false) {
+  const { deps } = await entornoWeb(rol);
+  const f = await proyectoConItems(deps);
+  const [p] = await deps.db.insert(pedido).values({ solicitadoPor: "usuario-almacen", rolSolicitante: "almacen", proyectoId: f.proyectoId, nota: "Para el aula 1" }).returning();
+  const [l] = await deps.db.insert(lineaPedido).values({ pedidoId: p!.id, materialId: f.reg, color: "Negro", cantidad: 20 }).returning();
+  let compraId: string | null = null;
+  if (conCompra) {
+    const [prov] = await deps.db.insert(proveedor).values({ nombre: "Maderera Sur", nombreNormalizado: "maderera sur" }).returning();
+    const [k] = await deps.db.insert(compra).values({ lineaId: l!.id, proveedorId: prov!.id, cantidad: 20, precioUnitario: 3.5, incluyeIgv: true, registradoPor: "usuario-compras" }).returning();
+    compraId = k!.id;
+  }
+  return { deps, f, pedidoId: p!.id, lineaId: l!.id, compraId };
+}
+
+test("ventas ve el pedido y su estado, pero ninguna palabra de precio ni de proveedor", async () => {
+  const { pedidoId } = await conPedido("ventas", true);
+  montar(`/pedidos/${pedidoId}`);
+  await screen.findByRole("heading", { name: "Pedido" });
+  expect(screen.getByText("Regatón de PVC")).toBeTruthy();
+  expect(screen.getByText("Comprada")).toBeTruthy();
+  const texto = document.body.textContent ?? "";
+  for (const palabra of [/precio/i, /proveedor/i, /IGV/i, /Maderera/i, /S\//, /Registrar compra/i]) expect(texto).not.toMatch(palabra);
+});
+
+test("compras ve el formulario «Registrar compra» y registra una compra con proveedor nuevo", async () => {
+  const { deps, pedidoId, lineaId } = await conPedido("compras");
+  montar(`/pedidos/${pedidoId}`);
+  await screen.findByRole("heading", { name: "Pedido" });
+  fireEvent.click(screen.getByRole("button", { name: "Registrar compra" }));
+  fireEvent.input(screen.getByLabelText("Proveedor"), { target: { value: "Ferretería Lima" } });
+  fireEvent.input(screen.getByLabelText("Cantidad comprada"), { target: { value: "12" } });
+  fireEvent.input(screen.getByLabelText("Precio por unidad (S/)"), { target: { value: "3.5" } });
+  fireEvent.click(screen.getByLabelText("El precio incluye IGV"));
+  fireEvent.click(screen.getByRole("button", { name: "Guardar compra" }));
+  await waitFor(async () => expect(await deps.db.select().from(compra)).toHaveLength(1));
+  const [k] = await deps.db.select().from(compra);
+  expect(k).toMatchObject({ lineaId, cantidad: 12, precioUnitario: 3.5, incluyeIgv: true });
+  expect((await deps.db.select().from(proveedor))[0]!.nombre).toBe("Ferretería Lima");
+  await screen.findByText("Comprada parcial");
+});
+
+test("compras elige un proveedor que ya existe de la lista", async () => {
+  const { deps, pedidoId } = await conPedido("compras", true);
+  await deps.db.delete(compra);
+  montar(`/pedidos/${pedidoId}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Registrar compra" }));
+  fireEvent.input(screen.getByLabelText("Proveedor"), { target: { value: "Maderera Sur" } });
+  fireEvent.input(screen.getByLabelText("Cantidad comprada"), { target: { value: "20" } });
+  fireEvent.input(screen.getByLabelText("Precio por unidad (S/)"), { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar compra" }));
+  await waitFor(async () => expect(await deps.db.select().from(compra)).toHaveLength(1));
+  expect(await deps.db.select().from(proveedor)).toHaveLength(1);
+});
+
+test("un error de la API (comprar de más) se muestra y no deja nada guardado", async () => {
+  const { deps, pedidoId } = await conPedido("compras");
+  montar(`/pedidos/${pedidoId}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Registrar compra" }));
+  fireEvent.input(screen.getByLabelText("Proveedor"), { target: { value: "Ferretería Lima" } });
+  fireEvent.input(screen.getByLabelText("Cantidad comprada"), { target: { value: "99" } });
+  fireEvent.input(screen.getByLabelText("Precio por unidad (S/)"), { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar compra" }));
+  await screen.findByRole("alert");
+  expect(await deps.db.select().from(compra)).toHaveLength(0);
+});
+
+test("almacén confirma una recepción y el stock sube; ve precios y proveedor pero no el formulario de compra", async () => {
+  const { deps, pedidoId, compraId, f } = await conPedido("almacen", true);
+  montar(`/pedidos/${pedidoId}`);
+  await screen.findByText(/Maderera Sur/);
+  expect(screen.queryByRole("button", { name: "Registrar compra" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar recepción" }));
+  fireEvent.input(screen.getByLabelText("Cantidad recibida"), { target: { value: "8" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar recepción" }));
+  await waitFor(async () => expect(await deps.db.select().from(recepcion)).toHaveLength(1));
+  expect((await deps.db.select().from(recepcion))[0]).toMatchObject({ compraId, cantidad: 8 });
+  const [s] = await deps.db.select().from(stock).where(eq(stock.materialId, f.reg));
+  expect(s!.cantidad).toBe(8);
+  await screen.findByText("Recibida parcial");
+});
+
+test("planta ve precios pero no puede registrar compras ni recepciones", async () => {
+  const { pedidoId } = await conPedido("planta", true);
+  montar(`/pedidos/${pedidoId}`);
+  await screen.findByText(/Maderera Sur/);
+  expect(screen.queryByRole("button", { name: "Registrar compra" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Confirmar recepción" })).toBeNull();
+});

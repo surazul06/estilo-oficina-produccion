@@ -19,6 +19,7 @@ const ICONOS = {
   proyectos: <Icono><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M8 4v5" /></Icono>,
   modelos: <Icono><path d="M3 9l9-5 9 5-9 5-9-5z" /><path d="M3 14l9 5 9-5" /></Icono>,
   materiales: <Icono><path d="M4 7l8-4 8 4v10l-8 4-8-4V7z" /><path d="M4 7l8 4 8-4M12 11v10" /></Icono>,
+  pedidos: <Icono><path d="M6 6h15l-1.5 9H8L6 3H3" /><circle cx="9" cy="20" r="1" /><circle cx="18" cy="20" r="1" /></Icono>,
   checklists: <Icono><path d="M9 6h11M9 12h11M9 18h11" /><path d="M3.5 6l1.2 1.2L6.8 5M3.5 12l1.2 1.2L6.8 11M3.5 18l1.2 1.2L6.8 17" /></Icono>,
 };
 
@@ -36,6 +37,7 @@ export function Layout() {
     { a: "/pendientes", texto: "Pendientes", icono: ICONOS.pendientes, ver: true, cuenta: cuantos },
     { a: "/proyectos", texto: "Proyectos", icono: ICONOS.proyectos, ver: true },
     { a: "/modelos", texto: "Modelos", icono: ICONOS.modelos, ver: true },
+    { a: "/pedidos", texto: "Pedidos", icono: ICONOS.pedidos, ver: true },
     { a: "/materiales", texto: "Materiales", icono: ICONOS.materiales, ver: usuario.rol !== "ventas" },
     { a: "/checklists", texto: "Checklists", icono: ICONOS.checklists, ver: puede(usuario.rol, "checklist.editar") },
   ].filter((e) => e.ver);
