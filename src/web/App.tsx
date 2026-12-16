@@ -9,7 +9,10 @@ import { Login } from "./pages/Login";
 import { Materiales } from "./pages/Materiales";
 import { Modelo } from "./pages/Modelo";
 import { Modelos } from "./pages/Modelos";
+import { NuevoPedido } from "./pages/NuevoPedido";
 import { Optimizacion } from "./pages/Optimizacion";
+import { Pedido } from "./pages/Pedido";
+import { Pedidos } from "./pages/Pedidos";
 import { Pendientes } from "./pages/Pendientes";
 import { Proyecto } from "./pages/Proyecto";
 import { Proyectos } from "./pages/Proyectos";
@@ -44,6 +47,9 @@ export function App() {
           <Route path="/proyectos/:id/optimizacion" element={<Optimizacion />} />
           <Route path="/proyectos/:id/trabajo" element={<TrabajoArea />} />
           <Route path="/proyectos/:id/etiquetas" element={<Etiquetas />} />
+          <Route path="/pedidos" element={<Pedidos />} />
+          <Route path="/pedidos/nuevo" element={<NuevoPedido />} />
+          <Route path="/pedidos/:id" element={<Pedido />} />
           <Route path="/modelos" element={<Modelos />} />
           <Route path="/modelos/:id" element={<Modelo />} />
           <Route path="/materiales" element={<Materiales />} />

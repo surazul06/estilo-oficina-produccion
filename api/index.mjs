@@ -1,4 +1,4 @@
-// huella: e7e1caf239f8f805
+// huella: 274e4faa235a1001
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -55814,14 +55814,19 @@ __export(exports_schema, {
   avanceItem: () => avanceItem,
   cambioEstadoItem: () => cambioEstadoItem,
   checklistNorma: () => checklistNorma,
+  compra: () => compra,
   despacho: () => despacho,
   itemProyecto: () => itemProyecto,
+  lineaPedido: () => lineaPedido,
   material: () => material,
   modelo: () => modelo,
   optimizado: () => optimizado,
+  pedido: () => pedido,
   pieza: () => pieza,
+  proveedor: () => proveedor,
   proyecto: () => proyecto,
   puntoChecklist: () => puntoChecklist,
+  recepcion: () => recepcion,
   revision: () => revision,
   session: () => session,
   stock: () => stock,
@@ -58706,9 +58711,14 @@ var PERMITIDOS = {
   "proyecto.fecha": ["ventas", "coordinacion", "gerencia"],
   "proyecto.archivar": ["ventas", "coordinacion", "gerencia"],
   "proyecto.eliminar": ["coordinacion", "gerencia"],
-  "despacho.registrar": ["almacen", "coordinacion", "gerencia"]
+  "despacho.registrar": ["almacen", "coordinacion", "gerencia"],
+  "pedido.crear": ["almacen", "planta", "coordinacion", "gerencia"],
+  "compra.registrar": ["compras"],
+  "recepcion.registrar": ["almacen"]
 };
 var puede = (rol, accion) => rol === "admin" || rol !== "visor" && PERMITIDOS[accion].includes(rol);
+var VEN_PRECIOS = ["compras", "contabilidad", "gerencia", "almacen", "planta", "admin"];
+var puedeVerPrecios = (rol) => VEN_PRECIOS.includes(rol);
 
 // src/api/auth-middleware.ts
 var LECTURA = ["GET", "HEAD", "OPTIONS"];
@@ -62573,7 +62583,7 @@ function tiempoRestante(a) {
 }
 
 // src/domain/tipos.ts
-var ROLES = ["ventas", "diseno", "coordinacion", "planta", "almacen", "gerencia", "admin"];
+var ROLES = ["ventas", "diseno", "coordinacion", "planta", "almacen", "compras", "contabilidad", "gerencia", "admin"];
 var ESTADOS_ITEM = ["por_revisar", "observado", "aprobado_tecnico", "liberado"];
 var AREAS = ["melamina", "metal", "tercero"];
 var CANTOS = ["delgado", "grueso"];
@@ -62596,7 +62606,8 @@ var usuario = sqliteTable("usuario", {
 var material = sqliteTable("material", {
   id: id(),
   nombre: text("nombre").notNull(),
-  tipo: text("tipo", { enum: ["tablero", "tubo", "accesorio", "pintura", "otro"] }).notNull(),
+  tipo: text("tipo", { enum: ["tablero", "tubo", "accesorio", "pintura", "herramienta", "insumo", "embalaje", "electrico", "otro"] }).notNull(),
+  ubicacion: text("ubicacion"),
   espesorMm: integer("espesor_mm"),
   unidadCompra: text("unidad_compra").notNull(),
   unidadConsumo: text("unidad_consumo").notNull(),
@@ -62814,12 +62825,100 @@ var despacho = sqliteTable("despacho", {
   anuladoPor: text("anulado_por").references(() => usuario.id),
   creadoEn: creadoEn()
 }, (t) => [check("despacho_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+var proveedor = sqliteTable("proveedor", {
+  id: id(),
+  nombre: text("nombre").notNull(),
+  nombreNormalizado: text("nombre_normalizado").notNull(),
+  contacto: text("contacto"),
+  telefono: text("telefono"),
+  enlace: text("enlace"),
+  nota: text("nota"),
+  creadoEn: creadoEn()
+}, (t) => [uniqueIndex("proveedor_nombre_unico").on(t.nombreNormalizado)]);
+var pedido = sqliteTable("pedido", {
+  id: id(),
+  solicitadoPor: text("solicitado_por").notNull().references(() => usuario.id),
+  rolSolicitante: text("rol_solicitante", { enum: ROLES }).notNull(),
+  proyectoId: text("proyecto_id").references(() => proyecto.id),
+  itemId: text("item_id").references(() => itemProyecto.id),
+  nota: text("nota"),
+  creadoEn: creadoEn()
+});
+var lineaPedido = sqliteTable("linea_pedido", {
+  id: id(),
+  pedidoId: text("pedido_id").notNull().references(() => pedido.id),
+  materialId: text("material_id").notNull().references(() => material.id),
+  color: text("color"),
+  cantidad: real("cantidad").notNull(),
+  nota: text("nota")
+}, (t) => [check("linea_pedido_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+var compra = sqliteTable("compra", {
+  id: id(),
+  lineaId: text("linea_id").notNull().references(() => lineaPedido.id),
+  proveedorId: text("proveedor_id").notNull().references(() => proveedor.id),
+  cantidad: real("cantidad").notNull(),
+  precioUnitario: real("precio_unitario").notNull(),
+  incluyeIgv: integer("incluye_igv", { mode: "boolean" }).notNull(),
+  fecha: fecha("fecha").notNull().$defaultFn(() => new Date),
+  registradoPor: text("registrado_por").notNull().references(() => usuario.id),
+  creadoEn: creadoEn()
+}, (t) => [
+  check("compra_cantidad_positiva", sql`${t.cantidad} > 0`),
+  check("compra_precio_no_negativo", sql`${t.precioUnitario} >= 0`)
+]);
+var recepcion = sqliteTable("recepcion", {
+  id: id(),
+  compraId: text("compra_id").notNull().references(() => compra.id),
+  cantidad: real("cantidad").notNull(),
+  fecha: fecha("fecha").notNull().$defaultFn(() => new Date),
+  registradoPor: text("registrado_por").notNull().references(() => usuario.id),
+  anuladaEn: fecha("anulada_en"),
+  anuladaPor: text("anulada_por").references(() => usuario.id),
+  creadoEn: creadoEn()
+}, (t) => [check("recepcion_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+
+// src/domain/pedidos.ts
+var TOLERANCIA = 0.000000001;
+function estadoLinea(pedido, comprado, recibido) {
+  if (recibido >= pedido - TOLERANCIA)
+    return "recibida";
+  if (recibido > TOLERANCIA)
+    return "recibida_parcial";
+  if (comprado >= pedido - TOLERANCIA)
+    return "comprada";
+  if (comprado > TOLERANCIA)
+    return "comprada_parcial";
+  return "pedida";
+}
+function estadoPedido(lineas) {
+  if (lineas.length > 0 && lineas.every((l) => l === "recibida"))
+    return "recibido";
+  if (lineas.some((l) => l === "recibida" || l === "recibida_parcial"))
+    return "recibido_parcial";
+  if (lineas.some((l) => l === "comprada" || l === "comprada_parcial"))
+    return "en_compra";
+  return "pedido";
+}
+function validarCompra(pedido, yaComprado, nueva) {
+  if (!(nueva > 0))
+    throw new ErrorDominio("La cantidad a comprar debe ser mayor que 0");
+  if (yaComprado + nueva > pedido + TOLERANCIA) {
+    throw new ErrorDominio(`Solo quedan ${Math.max(0, pedido - yaComprado)} por comprar (pediste ${nueva})`, "conflicto");
+  }
+}
+function validarRecepcion(comprada, yaRecibido, nueva) {
+  if (!(nueva > 0))
+    throw new ErrorDominio("La cantidad a recibir debe ser mayor que 0");
+  if (yaRecibido + nueva > comprada + TOLERANCIA) {
+    throw new ErrorDominio(`Solo quedan ${Math.max(0, comprada - yaRecibido)} por recibir (intentas recibir ${nueva})`, "conflicto");
+  }
+}
 
 // src/domain/pendientes.ts
 var plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 var DIAS_AVISO = 3;
 var ORDEN = { error: 0, aviso: 1, info: 2 };
-function pendientesDe(rol, proyectos, config) {
+function pendientesDe(rol, proyectos, config, pedidos = []) {
   const todo = rol === "gerencia" || rol === "admin" || rol === "visor";
   const ve = (...roles) => todo || roles.includes(rol);
   const salida = [];
@@ -62866,6 +62965,23 @@ function pendientesDe(rol, proyectos, config) {
       const porDespachar = cuantos((i) => i.porcentaje >= 100 && i.despachadas < i.cantidad);
       if (porDespachar > 0)
         agregar("despachar", `${plural(porDespachar, "ítem terminado", "ítems terminados")} por despachar`, "aviso");
+    }
+  }
+  for (const ped of pedidos) {
+    const agregar = (tipo, texto, severidad) => salida.push({ clave: `pedido:${ped.id}:${tipo}`, proyectoId: ped.proyectoId, proyecto: ped.proyecto ?? "Stock", tipo, texto, severidad, pedidoId: ped.id });
+    const cuantas = (f) => ped.lineas.filter(f).length;
+    if (ve("compras") && ped.proyectoActivo) {
+      const n = cuantas((l) => l.pedido - l.comprado > TOLERANCIA);
+      if (n > 0)
+        agregar("comprar", `${plural(n, "línea", "líneas")} por comprar`, "aviso");
+    }
+    if (ve("almacen")) {
+      const n = cuantas((l) => l.comprado - l.recibido > TOLERANCIA);
+      if (n > 0)
+        agregar("recibir", `${plural(n, "línea", "líneas")} por recibir`, "aviso");
+    }
+    if ((rol === "planta" || rol === "almacen") && ped.rolSolicitante === rol && ped.proyectoActivo && ped.lineas.length > 0 && cuantas((l) => l.comprado <= TOLERANCIA) === ped.lineas.length) {
+      agregar("pedido", "Tu pedido espera ser atendido por Compras", "info");
     }
   }
   return salida.map((p, i) => ({ p, i })).sort((a, b) => ORDEN[a.p.severidad] - ORDEN[b.p.severidad] || a.i - b.i).map((x) => x.p);
@@ -63397,6 +63513,20 @@ async function calcularAvance(db, almacen, config, proyectoId) {
 }
 
 // src/api/pendientes.ts
+async function cargarPedidos(db) {
+  const filas = await db.select({ id: pedido.id, rol: pedido.rolSolicitante, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, estadoProyecto: proyecto.estado }).from(pedido).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)).orderBy(pedido.creadoEn, pedido.id);
+  const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido);
+  const compradas = new Map((await db.select({ lineaId: compra.lineaId, total: sql`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).groupBy(compra.lineaId)).map((f) => [f.lineaId, Number(f.total)]));
+  const recibidas = new Map((await db.select({ lineaId: compra.lineaId, total: sql`coalesce(sum(${recepcion.cantidad}), 0)` }).from(recepcion).innerJoin(compra, eq(recepcion.compraId, compra.id)).where(isNull(recepcion.anuladaEn)).groupBy(compra.lineaId)).map((f) => [f.lineaId, Number(f.total)]));
+  return filas.map((f) => ({
+    id: f.id,
+    proyectoId: f.proyectoId,
+    proyecto: f.proyecto,
+    proyectoActivo: f.proyectoId === null || f.estadoProyecto === "activo",
+    rolSolicitante: f.rol,
+    lineas: lineas.filter((l) => l.pedidoId === f.id).map((l) => ({ pedido: l.cantidad, comprado: compradas.get(l.id) ?? 0, recibido: recibidas.get(l.id) ?? 0 }))
+  }));
+}
 async function cargarPendientes(db, almacen, config, rol) {
   const activos = await db.select().from(proyecto).where(eq(proyecto.estado, "activo"));
   const hechos = [];
@@ -63414,7 +63544,7 @@ async function cargarPendientes(db, almacen, config, rol) {
       items: avance.items.map((i) => ({ id: i.itemId, estado: i.estado, porcentaje: i.porcentaje, cantidad: i.cantidad, despachadas: i.despachadas }))
     });
   }
-  return pendientesDe(rol, hechos, config);
+  return pendientesDe(rol, hechos, config, await cargarPedidos(db));
 }
 
 // src/api/rutas/archivos.ts
@@ -65356,14 +65486,15 @@ function almacenSinConfigurar() {
 init_zod();
 var Base = object({
   nombre: string2().trim().min(1),
-  tipo: _enum(["tablero", "tubo", "accesorio", "pintura", "otro"]),
+  tipo: _enum(["tablero", "tubo", "accesorio", "pintura", "herramienta", "insumo", "embalaje", "electrico", "otro"]),
   espesorMm: number2().int().positive().optional(),
   unidadCompra: string2().trim().min(1),
   unidadConsumo: string2().trim().min(1),
   factorConversion: number2().positive(),
   merma: number2().min(0).max(1).optional(),
   planchaLargoMm: number2().int().positive().optional(),
-  planchaAnchoMm: number2().int().positive().optional()
+  planchaAnchoMm: number2().int().positive().optional(),
+  ubicacion: string2().trim().max(120).nullable().transform((u) => u === "" ? null : u).optional()
 });
 var MaterialNuevoSchema = Base.extend({ merma: number2().min(0).max(1).default(0) });
 var MaterialCambioSchema = Base.partial();
@@ -66258,6 +66389,241 @@ function rutasVersiones({ db, almacen }) {
   return r;
 }
 
+// src/api/rutas/pedidos.ts
+init_zod();
+var Linea = object({
+  materialId: string2().min(1),
+  color: string2().trim().min(1).max(60).nullish(),
+  cantidad: number2().positive("La cantidad debe ser mayor que 0"),
+  nota: string2().trim().min(1).max(300).nullish()
+});
+var Nuevo2 = object({
+  proyectoId: string2().min(1).nullish(),
+  itemId: string2().min(1).nullish(),
+  nota: string2().trim().min(1).max(300).nullish(),
+  lineas: array(Linea).min(1, "El pedido necesita al menos una línea")
+});
+var texto = (max) => string2().trim().min(1).max(max).nullish();
+var NuevaCompra = object({
+  proveedor: union2([
+    object({ id: string2().min(1) }),
+    object({ nombre: string2().trim().min(1, "El proveedor necesita nombre").max(120), contacto: texto(120), telefono: texto(40), enlace: texto(300), nota: texto(300) })
+  ]),
+  cantidad: number2(),
+  precioUnitario: number2().min(0, "El precio no puede ser negativo"),
+  incluyeIgv: boolean2(),
+  fecha: exports_coerce.date().nullish()
+});
+var NuevaRecepcion = object({ cantidad: number2(), fecha: exports_coerce.date().nullish() });
+var mensajeEntera = (nombre, unidad) => `${nombre} se cuenta en ${unidad}s completas: la cantidad debe ser un número entero`;
+var ESTADOS = ["pedido", "en_compra", "recibido_parcial", "recibido"];
+var Filtros = object({ estado: _enum(ESTADOS).optional(), proyectoId: string2().min(1).optional() });
+function rutasPedidos({ db }) {
+  const r = new Hono2;
+  const totales = async (pedidoIds) => {
+    const compradas = await db.select({ lineaId: compra.lineaId, total: sql`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(inArray(lineaPedido.pedidoId, pedidoIds)).groupBy(compra.lineaId);
+    const recibidas = await db.select({ compraId: recepcion.compraId, total: sql`coalesce(sum(${recepcion.cantidad}), 0)` }).from(recepcion).innerJoin(compra, eq(recepcion.compraId, compra.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(and(inArray(lineaPedido.pedidoId, pedidoIds), isNull(recepcion.anuladaEn))).groupBy(recepcion.compraId);
+    return { compradas: new Map(compradas.map((f) => [f.lineaId, Number(f.total)])), recibidas: new Map(recibidas.map((f) => [f.compraId, Number(f.total)])) };
+  };
+  r.post("/pedidos", guardia("pedido.crear"), async (c) => {
+    const datos = await leerCuerpo(c, Nuevo2);
+    if (datos.itemId && !datos.proyectoId)
+      throw new ErrorDominio("Un pedido para un ítem necesita su proyecto");
+    if (datos.proyectoId) {
+      const [p] = await db.select({ id: proyecto.id }).from(proyecto).where(eq(proyecto.id, datos.proyectoId));
+      if (!p)
+        throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
+    }
+    if (datos.itemId) {
+      const [it] = await db.select({ proyectoId: itemProyecto.proyectoId }).from(itemProyecto).where(eq(itemProyecto.id, datos.itemId));
+      if (!it)
+        throw new ErrorDominio("Ítem no encontrado", "no_encontrado");
+      if (it.proyectoId !== datos.proyectoId)
+        throw new ErrorDominio("El ítem no es de ese proyecto");
+    }
+    const ids = [...new Set(datos.lineas.map((l) => l.materialId))];
+    const existentes = await db.select({ id: material.id, nombre: material.nombre, unidadCompra: material.unidadCompra }).from(material).where(inArray(material.id, ids));
+    if (existentes.length !== ids.length)
+      throw new ErrorDominio("Alguno de los materiales no existe");
+    for (const l of datos.lineas) {
+      const m = existentes.find((e) => e.id === l.materialId);
+      if (esUnidadEntera(m.unidadCompra) && !Number.isInteger(l.cantidad))
+        throw new ErrorDominio(mensajeEntera(m.nombre, m.unidadCompra));
+    }
+    const u = c.get("usuario");
+    const id = crypto.randomUUID();
+    await db.batch([
+      db.insert(pedido).values({ id, solicitadoPor: u.id, rolSolicitante: u.rol, proyectoId: datos.proyectoId ?? null, itemId: datos.itemId ?? null, nota: datos.nota ?? null }),
+      db.insert(lineaPedido).values(datos.lineas.map((l) => ({ pedidoId: id, materialId: l.materialId, color: l.color ?? null, cantidad: l.cantidad, nota: l.nota ?? null })))
+    ]);
+    return c.json({ id }, 201);
+  });
+  r.get("/pedidos", requiereSesion, async (c) => {
+    const f = Filtros.safeParse(c.req.query());
+    if (!f.success)
+      throw new ErrorDominio("Filtro no válido");
+    const filas = await db.select({
+      id: pedido.id,
+      solicitante: usuario.nombre,
+      proyectoId: pedido.proyectoId,
+      proyecto: proyecto.nombre,
+      creadoEn: pedido.creadoEn
+    }).from(pedido).innerJoin(usuario, eq(pedido.solicitadoPor, usuario.id)).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)).where(f.data.proyectoId ? eq(pedido.proyectoId, f.data.proyectoId) : undefined).orderBy(desc(pedido.creadoEn), desc(sql`pedido.rowid`));
+    if (filas.length === 0)
+      return c.json([]);
+    const ids = filas.map((p) => p.id);
+    const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(inArray(lineaPedido.pedidoId, ids));
+    const compras = await db.select({ id: compra.id, lineaId: compra.lineaId }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(inArray(lineaPedido.pedidoId, ids));
+    const { compradas, recibidas } = await totales(ids);
+    const recibidoDeLinea = new Map;
+    for (const k of compras)
+      recibidoDeLinea.set(k.lineaId, (recibidoDeLinea.get(k.lineaId) ?? 0) + (recibidas.get(k.id) ?? 0));
+    const estados = new Map;
+    for (const l of lineas)
+      estados.set(l.pedidoId, [...estados.get(l.pedidoId) ?? [], estadoLinea(l.cantidad, compradas.get(l.id) ?? 0, recibidoDeLinea.get(l.id) ?? 0)]);
+    const lista = filas.map((p) => ({ id: p.id, solicitante: p.solicitante, proyectoId: p.proyectoId, proyecto: p.proyecto, motivo: p.proyectoId ? "proyecto" : "stock", creadoEn: p.creadoEn, estado: estadoPedido(estados.get(p.id) ?? []) }));
+    return c.json(f.data.estado ? lista.filter((p) => p.estado === f.data.estado) : lista);
+  });
+  r.get("/pedidos/:id", requiereSesion, async (c) => {
+    const verPrecios = puedeVerPrecios(c.get("usuario").rol);
+    const [p] = await db.select({
+      id: pedido.id,
+      solicitante: usuario.nombre,
+      proyectoId: pedido.proyectoId,
+      proyecto: proyecto.nombre,
+      itemId: pedido.itemId,
+      nota: pedido.nota,
+      creadoEn: pedido.creadoEn
+    }).from(pedido).innerJoin(usuario, eq(pedido.solicitadoPor, usuario.id)).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)).where(eq(pedido.id, c.req.param("id")));
+    if (!p)
+      throw new ErrorDominio("Pedido no encontrado", "no_encontrado");
+    const lineas = await db.select({
+      id: lineaPedido.id,
+      material: material.nombre,
+      unidad: material.unidadCompra,
+      color: lineaPedido.color,
+      cantidad: lineaPedido.cantidad,
+      nota: lineaPedido.nota
+    }).from(lineaPedido).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(eq(lineaPedido.pedidoId, p.id)).orderBy(sql`linea_pedido.rowid`);
+    const compras = await db.select({
+      id: compra.id,
+      lineaId: compra.lineaId,
+      proveedor: proveedor.nombre,
+      cantidad: compra.cantidad,
+      precioUnitario: compra.precioUnitario,
+      incluyeIgv: compra.incluyeIgv,
+      fecha: compra.fecha
+    }).from(compra).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(eq(lineaPedido.pedidoId, p.id)).orderBy(sql`compra.rowid`);
+    const { recibidas } = await totales([p.id]);
+    const recepciones = compras.length === 0 ? [] : await db.select({ id: recepcion.id, compraId: recepcion.compraId, cantidad: recepcion.cantidad, fecha: recepcion.fecha, anuladaEn: recepcion.anuladaEn }).from(recepcion).where(inArray(recepcion.compraId, compras.map((k) => k.id))).orderBy(sql`recepcion.rowid`);
+    const salida = lineas.map((l) => {
+      const suyas = compras.filter((k) => k.lineaId === l.id);
+      const comprado = suyas.reduce((s, k) => s + k.cantidad, 0);
+      const recibido = suyas.reduce((s, k) => s + (recibidas.get(k.id) ?? 0), 0);
+      const base = { ...l, estado: estadoLinea(l.cantidad, comprado, recibido), comprado, recibido };
+      return verPrecios ? { ...base, compras: suyas.map((k) => ({
+        id: k.id,
+        proveedor: k.proveedor,
+        cantidad: k.cantidad,
+        precioUnitario: k.precioUnitario,
+        incluyeIgv: k.incluyeIgv,
+        fecha: k.fecha,
+        recibido: recibidas.get(k.id) ?? 0,
+        recepciones: recepciones.filter((x) => x.compraId === k.id).map((x) => ({ id: x.id, cantidad: x.cantidad, fecha: x.fecha, anulada: x.anuladaEn !== null }))
+      })) } : base;
+    });
+    return c.json({ ...p, motivo: p.proyectoId ? "proyecto" : "stock", estado: estadoPedido(salida.map((l) => l.estado)), lineas: salida });
+  });
+  r.post("/pedidos/lineas/:lineaId/compras", guardia("compra.registrar"), async (c) => {
+    const datos = await leerCuerpo(c, NuevaCompra);
+    const [linea] = await db.select({ id: lineaPedido.id, cantidad: lineaPedido.cantidad, nombre: material.nombre, unidadCompra: material.unidadCompra }).from(lineaPedido).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(eq(lineaPedido.id, c.req.param("lineaId")));
+    if (!linea)
+      throw new ErrorDominio("Línea de pedido no encontrada", "no_encontrado");
+    if (esUnidadEntera(linea.unidadCompra) && !Number.isInteger(datos.cantidad))
+      throw new ErrorDominio(mensajeEntera(linea.nombre, linea.unidadCompra));
+    const [{ total }] = await db.select({ total: sql`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).where(eq(compra.lineaId, linea.id));
+    validarCompra(linea.cantidad, Number(total), datos.cantidad);
+    const cabe = sql`(select coalesce(sum(cantidad), 0) from compra where linea_id = ${linea.id}) + ${datos.cantidad} <= ${linea.cantidad} + 1e-9`;
+    const nuevoProveedor = "nombre" in datos.proveedor ? datos.proveedor : null;
+    const clave = nuevoProveedor ? normalizarTexto(nuevoProveedor.nombre) : null;
+    if (!nuevoProveedor) {
+      const [p] = await db.select({ id: proveedor.id }).from(proveedor).where(eq(proveedor.id, datos.proveedor.id));
+      if (!p)
+        throw new ErrorDominio("Proveedor no encontrado", "no_encontrado");
+    }
+    const proveedorId = nuevoProveedor ? sql`(select id from proveedor where nombre_normalizado = ${clave})` : sql`${datos.proveedor.id}`;
+    const crearProveedor = nuevoProveedor && db.insert(proveedor).select(sql`select ${crypto.randomUUID()}, ${nuevoProveedor.nombre}, ${clave}, ${nuevoProveedor.contacto ?? null}, ${nuevoProveedor.telefono ?? null}, ${nuevoProveedor.enlace ?? null}, ${nuevoProveedor.nota ?? null}, ${Date.now()}
+      where ${cabe} and not exists (select 1 from proveedor where nombre_normalizado = ${clave})`);
+    const id = crypto.randomUUID();
+    const insertarCompra = db.insert(compra).select(sql`select ${id}, ${linea.id}, ${proveedorId}, ${datos.cantidad}, ${datos.precioUnitario}, ${datos.incluyeIgv ? 1 : 0}, ${(datos.fecha ?? new Date).getTime()}, ${c.get("usuario").id}, ${Date.now()}
+      where ${cabe}`).returning({ id: compra.id });
+    const resultados = await db.batch(crearProveedor ? [crearProveedor, insertarCompra] : [insertarCompra]);
+    const creada = resultados[resultados.length - 1];
+    if (creada.length === 0)
+      throw new ErrorDominio("La línea cambió mientras registrabas. Recarga y revisa cuánto falta por comprar.", "conflicto");
+    return c.json({ id }, 201);
+  });
+  const contextoDeCompra = async (compraId) => {
+    const [k] = await db.select({ cantidad: compra.cantidad, color: lineaPedido.color, materialId: material.id, nombre: material.nombre, unidadCompra: material.unidadCompra }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(eq(compra.id, compraId));
+    if (!k)
+      throw new ErrorDominio("Compra no encontrada", "no_encontrado");
+    const filas = await db.select().from(stock).where(eq(stock.materialId, k.materialId));
+    return { ...k, fila: filas.find((s) => normalizarTexto(s.color ?? "") === normalizarTexto(k.color ?? "")) };
+  };
+  r.post("/compras/:compraId/recepciones", guardia("recepcion.registrar"), async (c) => {
+    const datos = await leerCuerpo(c, NuevaRecepcion);
+    const compraId = c.req.param("compraId");
+    const k = await contextoDeCompra(compraId);
+    if (esUnidadEntera(k.unidadCompra) && !Number.isInteger(datos.cantidad)) {
+      throw new ErrorDominio(mensajeEntera(k.nombre, k.unidadCompra));
+    }
+    const [{ total }] = await db.select({ total: sql`coalesce(sum(${recepcion.cantidad}), 0)` }).from(recepcion).where(and(eq(recepcion.compraId, compraId), isNull(recepcion.anuladaEn)));
+    validarRecepcion(k.cantidad, Number(total), datos.cantidad);
+    const id = crypto.randomUUID();
+    const cabe = sql`(select coalesce(sum(cantidad), 0) from recepcion where compra_id = ${compraId} and anulada_en is null) + ${datos.cantidad} <= ${k.cantidad} + ${TOLERANCIA}`;
+    const insertada = sql`exists (select 1 from recepcion where id = ${id})`;
+    const ahora = Date.now();
+    const insertarRecepcion = db.insert(recepcion).select(sql`select ${id}, ${compraId}, ${datos.cantidad}, ${(datos.fecha ?? new Date).getTime()}, ${c.get("usuario").id}, null, null, ${ahora}
+      where ${cabe}`).returning({ id: recepcion.id });
+    const color = k.color ?? "";
+    const nuevaFilaId = crypto.randomUUID();
+    const mismoColor = sql`lower(coalesce(color, '')) = lower(${color})`;
+    const sumarStock = k.fila ? [db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}` }).where(and(eq(stock.id, k.fila.id), insertada))] : [
+      db.insert(stock).select(sql`select ${nuevaFilaId}, ${k.materialId}, ${k.color ?? null}, ${datos.cantidad}, ${ahora}
+          where ${insertada} and not exists (select 1 from stock where material_id = ${k.materialId} and ${mismoColor})`),
+      db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}` }).where(and(eq(stock.materialId, k.materialId), sql`lower(coalesce(${stock.color}, '')) = lower(${color})`, sql`${stock.id} <> ${nuevaFilaId}`, insertada))
+    ];
+    const [creada] = await db.batch([insertarRecepcion, ...sumarStock]);
+    if (creada.length === 0)
+      throw new ErrorDominio("La compra cambió mientras registrabas. Recarga y revisa cuánto falta por recibir.", "conflicto");
+    return c.json({ id }, 201);
+  });
+  r.delete("/recepciones/:id", guardia("recepcion.registrar"), async (c) => {
+    const [rec] = await db.select().from(recepcion).where(eq(recepcion.id, c.req.param("id")));
+    if (!rec)
+      throw new ErrorDominio("Recepción no encontrada", "no_encontrado");
+    if (rec.anuladaEn)
+      throw new ErrorDominio("Esta recepción ya estaba anulada", "conflicto");
+    const { fila } = await contextoDeCompra(rec.compraId);
+    if (!fila || fila.cantidad < rec.cantidad - TOLERANCIA)
+      throw new ErrorDominio("El stock actual es menor que lo recibido: ya se usó. Ajusta el stock a mano si corresponde.", "conflicto");
+    const ahora = new Date;
+    const [anulada] = await db.batch([
+      db.update(recepcion).set({ anuladaEn: ahora, anuladaPor: c.get("usuario").id }).where(and(eq(recepcion.id, rec.id), isNull(recepcion.anuladaEn), sql`(select cantidad from stock where id = ${fila.id}) >= ${rec.cantidad} - ${TOLERANCIA}`)).returning({ id: recepcion.id }),
+      db.update(stock).set({ cantidad: sql`max(0, ${stock.cantidad} - ${rec.cantidad})` }).where(and(eq(stock.id, fila.id), sql`changes() > 0`))
+    ]);
+    if (anulada.length === 0)
+      throw new ErrorDominio("La recepción o el stock cambiaron mientras anulabas. Recarga y revisa.", "conflicto");
+    return c.json({ id: rec.id, anulada: true });
+  });
+  r.get("/proveedores", requiereSesion, async (c) => {
+    if (!puedeVerPrecios(c.get("usuario").rol))
+      throw new ErrorDominio("No tienes permiso para ver proveedores", "prohibido");
+    return c.json(await db.select().from(proveedor).orderBy(proveedor.nombreNormalizado));
+  });
+  return r;
+}
+
 // src/api/rutas/requerimiento.ts
 init_zod();
 
@@ -66560,6 +66926,7 @@ function crearApp(deps) {
   app.route("/api/proyectos", rutasRequerimiento(deps));
   app.route("/api/items", rutasItems(deps));
   app.route("/api", rutasDespachos(deps));
+  app.route("/api", rutasPedidos(deps));
   return app;
 }
 // node_modules/@better-auth/core/dist/db/index.mjs

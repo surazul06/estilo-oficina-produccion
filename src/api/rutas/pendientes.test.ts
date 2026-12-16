@@ -1,11 +1,12 @@
 import { test, expect } from "bun:test";
 import { crearApp } from "../app";
 import { depsDePrueba, json } from "../prueba";
-import { material } from "../../db/schema";
+import { eq } from "drizzle-orm";
+import { compra, material } from "../../db/schema";
 
 type App = ReturnType<typeof crearApp>;
 const llamar = (app: App, ruta: string, rol: string | null, cuerpo?: unknown, metodo = "POST") => app.request(ruta, json(rol, cuerpo, metodo));
-const pendientes = async (app: App, rol: string) => (await (await app.request("/api/pendientes", { headers: { "x-rol": rol } })).json()) as { texto: string; proyectoId: string; tipo: string }[];
+const pendientes = async (app: App, rol: string) => (await (await app.request("/api/pendientes", { headers: { "x-rol": rol } })).json()) as { texto: string; proyectoId: string | null; proyecto: string; tipo: string; pedidoId?: string }[];
 
 async function entorno(config = {}) {
   const deps = await depsDePrueba({ config: { liberacionActiva: false, diasStockVigente: 30, ...config } });
@@ -21,7 +22,7 @@ async function entorno(config = {}) {
     if (aprobar) await llamar(app, `/api/items/${id}/transicion`, "diseno", { hacia: "aprobado_tecnico" });
     return id;
   };
-  return { app, proyecto, item };
+  return { app, deps, proyecto, item, mel: mel!.id };
 }
 
 test("cada rol ve solo lo que le toca", async () => {
@@ -68,4 +69,48 @@ test("los proyectos archivados no generan pendientes", async () => {
 test("sin sesión no hay pendientes (401)", async () => {
   const e = await entorno();
   expect((await e.app.request("/api/pendientes")).status).toBe(401);
+});
+
+test("pedidos de Compras: reposición bajo Stock, de proyecto bajo su proyecto; según el rol y el avance de la compra", async () => {
+  const e = await entorno();
+  const deps = e.deps;
+  const p = await e.proyecto("Colegio");
+  const crear = async (rol: string, cuerpo: object) => ((await (await llamar(e.app, "/api/pedidos", rol, { lineas: [{ materialId: e.mel, cantidad: 10 }], ...cuerpo })).json()) as { id: string }).id;
+  const repo = await crear("almacen", {});
+  const deProyecto = await crear("planta", { proyectoId: p });
+  const lineaDe = async (id: string) => ((await (await e.app.request(`/api/pedidos/${id}`, { headers: { "x-rol": "compras" } })).json()) as { lineas: { id: string }[] }).lineas[0]!.id;
+
+  // el orden entre pedidos creados en el mismo segundo no está definido: se compara sin orden
+  const porPedido = (a: { pedidoId?: string }, b: { pedidoId?: string }) => (a.pedidoId! < b.pedidoId! ? -1 : 1);
+  expect((await pendientes(e.app, "compras")).sort(porPedido).map((x) => [x.proyectoId, x.proyecto, x.texto, x.pedidoId])).toEqual([
+    [null, "Stock", "1 línea por comprar", repo],
+    [p, "Colegio", "1 línea por comprar", deProyecto],
+  ].sort((a, b) => (a[3]! < b[3]! ? -1 : 1)));
+  expect((await pendientes(e.app, "almacen")).map((x) => [x.tipo, x.pedidoId])).toContainEqual(["pedido", repo]);
+  expect((await pendientes(e.app, "planta")).map((x) => [x.tipo, x.pedidoId])).toContainEqual(["pedido", deProyecto]);
+  for (const rol of ["ventas", "diseno", "coordinacion"]) expect((await pendientes(e.app, rol)).filter((x) => x.pedidoId)).toEqual([]);
+
+  // Compras compra todo lo de la reposición: ya no es suyo, ahora Almacén debe recibirlo
+  const comprada = await llamar(e.app, `/api/pedidos/lineas/${await lineaDe(repo)}/compras`, "compras", { proveedor: { nombre: "Maderera" }, cantidad: 10, precioUnitario: 50, incluyeIgv: true });
+  expect(comprada.status).toBe(201);
+  expect((await pendientes(e.app, "compras")).map((x) => x.pedidoId)).toEqual([deProyecto]);
+  const almacen = (await pendientes(e.app, "almacen")).filter((x) => x.pedidoId);
+  expect(almacen.map((x) => [x.tipo, x.proyecto, x.texto])).toEqual([["recibir", "Stock", "1 línea por recibir"]]);
+  // nada de lo que sale por la API de Pendientes lleva precios ni proveedores
+  expect(JSON.stringify(await pendientes(e.app, "gerencia"))).not.toMatch(/precio|proveedor|Maderera/);
+
+  // compra a medias y recibe lo comprado: Compras aún debe comprar el resto y Almacén no tiene nada que recibir
+  const linea2 = await lineaDe(deProyecto);
+  await llamar(e.app, `/api/pedidos/lineas/${linea2}/compras`, "compras", { proveedor: { nombre: "Maderera" }, cantidad: 6, precioUnitario: 50, incluyeIgv: true });
+  const idCompra = (await deps.db.select().from(compra).where(eq(compra.lineaId, linea2)))[0]!.id;
+  expect((await llamar(e.app, `/api/compras/${idCompra}/recepciones`, "almacen", { cantidad: 6 })).status).toBe(201);
+  expect((await pendientes(e.app, "compras")).filter((x) => x.pedidoId === deProyecto).map((x) => x.texto)).toEqual(["1 línea por comprar"]);
+  expect((await pendientes(e.app, "almacen")).filter((x) => x.pedidoId === deProyecto)).toEqual([]);
+
+  // compra 2 más sin recibir y archiva el proyecto: ya no hay que comprar, pero Almacén aún debe recibir lo comprado
+  await llamar(e.app, `/api/pedidos/lineas/${linea2}/compras`, "compras", { proveedor: { nombre: "Maderera" }, cantidad: 2, precioUnitario: 50, incluyeIgv: true });
+  await llamar(e.app, `/api/proyectos/${p}/archivar`, "gerencia");
+  expect((await pendientes(e.app, "compras")).filter((x) => x.pedidoId === deProyecto)).toEqual([]);
+  expect((await pendientes(e.app, "planta")).filter((x) => x.pedidoId === deProyecto)).toEqual([]);
+  expect((await pendientes(e.app, "almacen")).filter((x) => x.pedidoId === deProyecto).map((x) => [x.tipo, x.proyecto, x.texto])).toEqual([["recibir", "Colegio", "1 línea por recibir"]]);
 });

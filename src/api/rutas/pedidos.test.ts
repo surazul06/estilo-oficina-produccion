@@ -1,0 +1,390 @@
+import { test, expect } from "bun:test";
+import { eq } from "drizzle-orm";
+import { crearApp } from "../app";
+import { depsDePrueba, json } from "../prueba";
+import { material, proveedor, pedido, lineaPedido, compra, recepcion, stock } from "../../db/schema";
+import { proyectoConItems } from "../../web/fixturas";
+import { normalizarTexto } from "../../domain/texto";
+
+test("las tablas de compras existen y aceptan una fila de cada una", async () => {
+  const { db } = await depsDePrueba();
+  const [mat] = await db.insert(material).values({ nombre: "Cinta de embalaje", tipo: "embalaje", ubicacion: "Estante 3", unidadCompra: "rollo", unidadConsumo: "rollo", factorConversion: 1 }).returning();
+  const [prov] = await db.insert(proveedor).values({ nombre: "Ferretería Ñandú", nombreNormalizado: normalizarTexto("Ferretería Ñandú"), telefono: "999" }).returning();
+  const [ped] = await db.insert(pedido).values({ solicitadoPor: "usuario-almacen", rolSolicitante: "almacen" }).returning();
+  const [lin] = await db.insert(lineaPedido).values({ pedidoId: ped!.id, materialId: mat!.id, cantidad: 10 }).returning();
+  const [com] = await db.insert(compra).values({ lineaId: lin!.id, proveedorId: prov!.id, cantidad: 10, precioUnitario: 5.5, incluyeIgv: true, registradoPor: "usuario-compras" }).returning();
+  const [rec] = await db.insert(recepcion).values({ compraId: com!.id, cantidad: 4, registradoPor: "usuario-almacen" }).returning();
+  expect(rec!.anuladaEn).toBeNull();
+  expect((await db.select().from(material).where(eq(material.id, mat!.id)))[0]!.tipo).toBe("embalaje");
+  // el nombre del proveedor es único sin distinguir mayúsculas ni tildes
+  await expect((async () => await db.insert(proveedor).values({ nombre: "FERRETERIA ÑANDU", nombreNormalizado: normalizarTexto("FERRETERIA ÑANDU") }))()).rejects.toThrow();
+  // las cantidades deben ser positivas
+  await expect((async () => await db.insert(lineaPedido).values({ pedidoId: ped!.id, materialId: mat!.id, cantidad: 0 }))()).rejects.toThrow();
+  await expect((async () => await db.insert(recepcion).values({ compraId: com!.id, cantidad: 0, registradoPor: "usuario-almacen" }))()).rejects.toThrow();
+});
+
+type App = ReturnType<typeof crearApp>;
+const llamar = (app: App, ruta: string, rol: string | null, cuerpo?: unknown, metodo = "POST") => app.request(ruta, json(rol, cuerpo, metodo));
+const leer = async <T>(app: App, ruta: string, rol = "almacen") => (await app.request(ruta, { headers: { "x-rol": rol } })).json() as Promise<T>;
+
+async function entorno() {
+  const deps = await depsDePrueba();
+  const app = crearApp(deps);
+  const f = await proyectoConItems(deps);
+  return { deps, app, f };
+}
+
+test("almacén crea un pedido de reposición y planta uno para un ítem; ventas y compras no pueden", async () => {
+  const { app, f } = await entorno();
+  const rep = await llamar(app, "/api/pedidos", "almacen", { nota: "Reponer", lineas: [{ materialId: f.reg, cantidad: 20 }] });
+  expect(rep.status).toBe(201);
+  const idRep = ((await rep.json()) as { id: string }).id;
+  const det = await leer<{ motivo: string; proyecto: unknown; lineas: { material: string; unidad: string; estado: string; cantidad: number; comprado: number; recibido: number }[] }>(app, `/api/pedidos/${idRep}`);
+  expect(det.motivo).toBe("stock");
+  expect(det.proyecto).toBeNull();
+  expect(det.lineas).toHaveLength(1);
+  expect(det.lineas[0]).toMatchObject({ material: "Regatón de PVC", unidad: "unidad", estado: "pedida", cantidad: 20, comprado: 0, recibido: 0 });
+
+  const itm = await llamar(app, "/api/pedidos", "planta", { proyectoId: f.proyectoId, itemId: f.aprobado, lineas: [{ materialId: f.mel, color: "Haya", cantidad: 3 }, { materialId: f.tubo, cantidad: 2, nota: "barras" }] });
+  expect(itm.status).toBe(201);
+  const det2 = await leer<{ motivo: string; proyecto: string }>(app, `/api/pedidos/${((await itm.json()) as { id: string }).id}`);
+  expect(det2.motivo).toBe("proyecto");
+  expect(det2.proyecto).toBe("Equipamiento CETPRO");
+
+  for (const rol of ["ventas", "compras"]) {
+    expect((await llamar(app, "/api/pedidos", rol, { lineas: [{ materialId: f.reg, cantidad: 1 }] })).status).toBe(403);
+  }
+  expect((await llamar(app, "/api/pedidos", null, { lineas: [{ materialId: f.reg, cantidad: 1 }] })).status).toBe(401);
+});
+
+test("rechaza cantidad 0, material inexistente, sin líneas e ítem de otro proyecto, sin dejar pedidos a medias", async () => {
+  const { deps, app, f } = await entorno();
+  const otro = ((await (await llamar(app, "/api/proyectos", "ventas", { nombre: "Otro", cliente: "C", normaAplicable: "expediente" })).json()) as { id: string }).id;
+  const casos = [
+    { lineas: [{ materialId: f.reg, cantidad: 0 }] },
+    { lineas: [{ materialId: f.reg, cantidad: 5 }, { materialId: "no-existe", cantidad: 1 }] },
+    { lineas: [] },
+    { proyectoId: otro, itemId: f.aprobado, lineas: [{ materialId: f.reg, cantidad: 1 }] },
+    { itemId: f.aprobado, lineas: [{ materialId: f.reg, cantidad: 1 }] },
+  ];
+  for (const c of casos) expect((await llamar(app, "/api/pedidos", "almacen", c)).status).toBe(400);
+  expect(await deps.db.select().from(pedido)).toHaveLength(0);
+  expect(await deps.db.select().from(lineaPedido)).toHaveLength(0);
+});
+
+test("el listado filtra por estado y por proyecto", async () => {
+  const { deps, app, f } = await entorno();
+  const crear = async (cuerpo: unknown) => ((await (await llamar(app, "/api/pedidos", "almacen", cuerpo)).json()) as { id: string }).id;
+  const a = await crear({ lineas: [{ materialId: f.reg, cantidad: 10 }] });
+  const b = await crear({ proyectoId: f.proyectoId, lineas: [{ materialId: f.mel, cantidad: 4 }] });
+  const [lineaB] = await deps.db.select().from(lineaPedido).where(eq(lineaPedido.pedidoId, b));
+  const [prov] = await deps.db.insert(proveedor).values({ nombre: "Maderera Sur", nombreNormalizado: "maderera sur" }).returning();
+  await deps.db.insert(compra).values({ lineaId: lineaB!.id, proveedorId: prov!.id, cantidad: 4, precioUnitario: 100, incluyeIgv: false, registradoPor: "usuario-compras" });
+
+  type Fila = { id: string; solicitante: string; proyecto: string | null; motivo: string; estado: string };
+  const todos = await leer<Fila[]>(app, "/api/pedidos");
+  expect(todos.map((p) => p.id).sort()).toEqual([a, b].sort());
+  expect(todos.find((p) => p.id === a)).toMatchObject({ motivo: "stock", proyecto: null, estado: "pedido", solicitante: "almacen" });
+  expect(todos.find((p) => p.id === b)).toMatchObject({ motivo: "proyecto", proyecto: "Equipamiento CETPRO", estado: "en_compra" });
+  expect((await leer<Fila[]>(app, "/api/pedidos?estado=en_compra")).map((p) => p.id)).toEqual([b]);
+  expect((await leer<Fila[]>(app, "/api/pedidos?estado=pedido")).map((p) => p.id)).toEqual([a]);
+  expect((await leer<Fila[]>(app, `/api/pedidos?proyectoId=${f.proyectoId}`)).map((p) => p.id)).toEqual([b]);
+  expect((await leer<Fila[]>(app, "/api/pedidos?estado=recibido"))).toEqual([]);
+  expect((await app.request("/api/pedidos?estado=raro", { headers: { "x-rol": "almacen" } })).status).toBe(400);
+  expect((await app.request("/api/pedidos")).status).toBe(401);
+});
+
+test("el detalle calcula comprado y recibido sin contar recepciones anuladas, y trae las compras solo a quien ve precios", async () => {
+  const { deps, app, f } = await entorno();
+  const id = ((await (await llamar(app, "/api/pedidos", "almacen", { lineas: [{ materialId: f.reg, cantidad: 10 }] })).json()) as { id: string }).id;
+  const [lin] = await deps.db.select().from(lineaPedido).where(eq(lineaPedido.pedidoId, id));
+  const [prov] = await deps.db.insert(proveedor).values({ nombre: "Ferretería Ñandú", nombreNormalizado: "ferreteria nandu" }).returning();
+  const [c1] = await deps.db.insert(compra).values({ lineaId: lin!.id, proveedorId: prov!.id, cantidad: 6, precioUnitario: 7.5, incluyeIgv: true, registradoPor: "usuario-compras" }).returning();
+  const [r1] = await deps.db.insert(recepcion).values({ compraId: c1!.id, cantidad: 4, registradoPor: "usuario-almacen" }).returning();
+  const [r2] = await deps.db.insert(recepcion).values({ compraId: c1!.id, cantidad: 2, registradoPor: "usuario-almacen", anuladaEn: new Date(), anuladaPor: "usuario-almacen" }).returning();
+
+  type Det = { estado: string; lineas: { estado: string; comprado: number; recibido: number; compras?: { proveedor: string; precioUnitario: number; incluyeIgv: boolean; cantidad: number; recibido: number }[] }[] };
+  for (const rol of ["compras", "contabilidad", "gerencia", "almacen", "planta", "admin"]) {
+    const d = await leer<Det>(app, `/api/pedidos/${id}`, rol);
+    expect(d.estado).toBe("recibido_parcial");
+    expect(d.lineas[0]).toMatchObject({ estado: "recibida_parcial", comprado: 6, recibido: 4 });
+    expect(d.lineas[0]!.compras).toHaveLength(1);
+    expect(d.lineas[0]!.compras![0]).toMatchObject({ proveedor: "Ferretería Ñandú", precioUnitario: 7.5, incluyeIgv: true, cantidad: 6, recibido: 4 });
+    const recs = (d.lineas[0]!.compras![0] as unknown as { recepciones: { id: string; cantidad: number; fecha: string; anulada: boolean }[] }).recepciones;
+    expect(recs.map((x) => ({ id: x.id, cantidad: x.cantidad, anulada: x.anulada }))).toEqual([{ id: r1!.id, cantidad: 4, anulada: false }, { id: r2!.id, cantidad: 2, anulada: true }]);
+    expect(typeof recs[0]!.fecha).toBe("string");
+  }
+});
+
+test("ventas, diseño, coordinación y el visor no reciben precios ni proveedores en ningún campo", async () => {
+  const deps = await depsDePrueba({ config: { liberacionActiva: false, diasStockVigente: 30, accesoAbierto: true } });
+  const app = crearApp(deps);
+  const f = await proyectoConItems(deps);
+  const id = ((await (await llamar(app, "/api/pedidos", "planta", { proyectoId: f.proyectoId, lineas: [{ materialId: f.reg, cantidad: 10 }] })).json()) as { id: string }).id;
+  const [lin] = await deps.db.select().from(lineaPedido).where(eq(lineaPedido.pedidoId, id));
+  const [prov] = await deps.db.insert(proveedor).values({ nombre: "Proveedor Secreto SAC", nombreNormalizado: "proveedor secreto sac" }).returning();
+  const [c1] = await deps.db.insert(compra).values({ lineaId: lin!.id, proveedorId: prov!.id, cantidad: 10, precioUnitario: 123.45, incluyeIgv: true, registradoPor: "usuario-compras" }).returning();
+  await deps.db.insert(recepcion).values({ compraId: c1!.id, cantidad: 3, registradoPor: "usuario-almacen" });
+
+  for (const rol of ["ventas", "diseno", "coordinacion", null]) {
+    const rutas = [`/api/pedidos/${id}`, "/api/pedidos"];
+    for (const ruta of rutas) {
+      const res = await app.request(ruta, rol ? { headers: { "x-rol": rol } } : undefined);
+      expect(res.status).toBe(200);
+      const texto = await res.text();
+      for (const prohibido of ["precioUnitario", "Proveedor Secreto", "proveedor", "123.45", "incluyeIgv", "\"compras\"", "recepciones"]) expect(texto).not.toContain(prohibido);
+    }
+    const det = (await (await app.request(`/api/pedidos/${id}`, rol ? { headers: { "x-rol": rol } } : undefined)).json()) as { lineas: Record<string, unknown>[] };
+    expect("compras" in det.lineas[0]!).toBe(false);
+    expect(det.lineas[0]).toMatchObject({ comprado: 10, recibido: 3 });
+  }
+  expect((await app.request(`/api/pedidos/no-existe`)).status).toBe(404);
+});
+
+async function pedidoDe20(app: App, f: { reg: string }) {
+  const id = ((await (await llamar(app, "/api/pedidos", "almacen", { lineas: [{ materialId: f.reg, cantidad: 20 }] })).json()) as { id: string }).id;
+  const det = await leer<{ lineas: { id: string }[] }>(app, `/api/pedidos/${id}`);
+  return { id, lineaId: det.lineas[0]!.id };
+}
+const estadoDeLinea = async (app: App, id: string) => (await leer<{ lineas: { estado: string }[] }>(app, `/api/pedidos/${id}`)).lineas[0]!.estado;
+
+test("20 planchas se reparten entre dos proveedores: pedida, comprada_parcial, comprada; una tercera compra se rechaza", async () => {
+  const { deps, app, f } = await entorno();
+  const { id, lineaId } = await pedidoDe20(app, f);
+  expect(await estadoDeLinea(app, id)).toBe("pedida");
+  const c1 = await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "Maderera Sur", telefono: "999" }, cantidad: 12, precioUnitario: 150, incluyeIgv: false });
+  expect(c1.status).toBe(201);
+  expect(typeof ((await c1.json()) as { id: string }).id).toBe("string");
+  expect(await estadoDeLinea(app, id)).toBe("comprada_parcial");
+  expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "Tableros Lima" }, cantidad: 8, precioUnitario: 160, incluyeIgv: true })).status).toBe(201);
+  expect(await estadoDeLinea(app, id)).toBe("comprada");
+  const tercera = await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "Otro Nuevo SAC" }, cantidad: 1, precioUnitario: 1, incluyeIgv: true });
+  expect(tercera.status).toBe(409);
+  expect(await deps.db.select().from(compra)).toHaveLength(2);
+  // la compra rechazada no deja un proveedor nuevo
+  expect((await deps.db.select().from(proveedor)).map((p) => p.nombre).sort()).toEqual(["Maderera Sur", "Tableros Lima"]);
+  const det = await leer<{ lineas: { compras: { proveedor: string; cantidad: number }[] }[] }>(app, `/api/pedidos/${id}`, "compras");
+  expect(det.lineas[0]!.compras.map((k) => [k.proveedor, k.cantidad])).toEqual([["Maderera Sur", 12], ["Tableros Lima", 8]]);
+});
+
+test("«MADERERA SUR» reutiliza el proveedor existente y un proveedor se puede indicar por id", async () => {
+  const { deps, app, f } = await entorno();
+  const { lineaId } = await pedidoDe20(app, f);
+  await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "Maderera Sur" }, cantidad: 5, precioUnitario: 10, incluyeIgv: true });
+  await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "  MADERERA SUR " }, cantidad: 5, precioUnitario: 10, incluyeIgv: true });
+  const provs = await deps.db.select().from(proveedor);
+  expect(provs).toHaveLength(1);
+  expect(await deps.db.select().from(compra)).toHaveLength(2);
+  expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { id: provs[0]!.id }, cantidad: 5, precioUnitario: 10, incluyeIgv: true })).status).toBe(201);
+  expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { id: "no-existe" }, cantidad: 1, precioUnitario: 10, incluyeIgv: true })).status).toBe(404);
+});
+
+test("almacén no puede comprar; cantidad, precio y línea se validan", async () => {
+  const { deps, app, f } = await entorno();
+  const { lineaId } = await pedidoDe20(app, f);
+  const ok = { proveedor: { nombre: "Maderera Sur" }, cantidad: 5, precioUnitario: 10, incluyeIgv: true };
+  expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "almacen", ok)).status).toBe(403);
+  expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, null, ok)).status).toBe(401);
+  expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "admin", ok)).status).toBe(201);
+  for (const malo of [{ ...ok, cantidad: 0 }, { ...ok, precioUnitario: -1 }, { ...ok, proveedor: { nombre: " " } }, { ...ok, incluyeIgv: undefined }]) {
+    expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", malo)).status).toBe(400);
+  }
+  expect((await llamar(app, "/api/pedidos/lineas/no-existe/compras", "compras", ok)).status).toBe(404);
+  expect(await deps.db.select().from(compra)).toHaveLength(1);
+});
+
+test("dos compras simultáneas que juntas pasan de lo pedido: solo una entra", async () => {
+  const { deps, app, f } = await entorno();
+  const { lineaId } = await pedidoDe20(app, f);
+  const cuerpo = (nombre: string) => ({ proveedor: { nombre }, cantidad: 15, precioUnitario: 10, incluyeIgv: true });
+  const res = await Promise.all([
+    llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", cuerpo("Proveedor A")),
+    llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", cuerpo("Proveedor B")),
+  ]);
+  expect(res.map((r) => r.status).sort()).toEqual([201, 409]);
+  expect(await deps.db.select().from(compra)).toHaveLength(1);
+  expect(await deps.db.select().from(proveedor)).toHaveLength(1);
+});
+
+test("GET /proveedores lo ven quienes ven precios, ordenado por nombre; ventas recibe 403", async () => {
+  const { deps, app } = await entorno();
+  await deps.db.insert(proveedor).values([
+    { nombre: "Zeta", nombreNormalizado: "zeta" }, { nombre: "Alfa", nombreNormalizado: "alfa", telefono: "1" },
+  ]);
+  for (const rol of ["compras", "almacen", "gerencia"]) {
+    const lista = await leer<{ nombre: string }[]>(app, "/api/proveedores", rol);
+    expect(lista.map((p) => p.nombre)).toEqual(["Alfa", "Zeta"]);
+  }
+  for (const rol of ["ventas", "diseno", "coordinacion"]) expect((await app.request("/api/proveedores", { headers: { "x-rol": rol } })).status).toBe(403);
+  expect((await app.request("/api/proveedores")).status).toBe(401);
+});
+
+// ---- Recepciones: suben el stock y se anulan ----
+async function compraDe(app: App, f: { reg: string }, cantidad = 12, color?: string) {
+  const id = ((await (await llamar(app, "/api/pedidos", "almacen", { lineas: [{ materialId: f.reg, cantidad: 20, color }] })).json()) as { id: string }).id;
+  const lineaId = (await leer<{ lineas: { id: string }[] }>(app, `/api/pedidos/${id}`)).lineas[0]!.id;
+  const k = await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "Maderera Sur" }, cantidad, precioUnitario: 10, incluyeIgv: true });
+  return { pedidoId: id, compraId: ((await k.json()) as { id: string }).id };
+}
+const stockDe = async (deps: Awaited<ReturnType<typeof depsDePrueba>>, materialId: string) => deps.db.select().from(stock).where(eq(stock.materialId, materialId));
+
+test("recibir 12 de una compra de 12 sube el stock a 12; recibir 13 se rechaza sin tocar nada", async () => {
+  const { deps, app, f } = await entorno();
+  const { pedidoId, compraId } = await compraDe(app, f);
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 13 })).status).toBe(409);
+  expect(await stockDe(deps, f.reg)).toHaveLength(0);
+  expect(await deps.db.select().from(recepcion)).toHaveLength(0);
+  const res = await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 12 });
+  expect(res.status).toBe(201);
+  const { id } = (await res.json()) as { id: string };
+  expect(await stockDe(deps, f.reg)).toMatchObject([{ materialId: f.reg, color: null, cantidad: 12 }]);
+  expect((await deps.db.select().from(recepcion).where(eq(recepcion.id, id)))[0]).toMatchObject({ compraId, cantidad: 12, registradoPor: "usuario-almacen", anuladaEn: null });
+  expect(await estadoDeLinea(app, pedidoId)).toBe("recibida_parcial");
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 1 })).status).toBe(409);
+  expect((await stockDe(deps, f.reg))[0]!.cantidad).toBe(12);
+});
+
+test("solo almacén y admin reciben; cantidad inválida, compra inexistente y cantidad no entera se rechazan", async () => {
+  const { deps, app, f } = await entorno();
+  const { compraId } = await compraDe(app, f);
+  for (const rol of ["compras", "planta", "ventas"]) expect((await llamar(app, `/api/compras/${compraId}/recepciones`, rol, { cantidad: 1 })).status).toBe(403);
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, null, { cantidad: 1 })).status).toBe(401);
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 0 })).status).toBe(400);
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", {})).status).toBe(400);
+  expect((await llamar(app, "/api/compras/no-existe/recepciones", "almacen", { cantidad: 1 })).status).toBe(404);
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 1.5 })).status).toBe(400);
+  expect(await stockDe(deps, f.reg)).toHaveLength(0);
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, "admin", { cantidad: 2 })).status).toBe(201);
+});
+
+test("«Negro» y luego «negro» suman en la misma fila de stock", async () => {
+  const { deps, app, f } = await entorno();
+  const a = await compraDe(app, f, 12, "Negro");
+  const b = await compraDe(app, f, 12, "negro");
+  expect((await llamar(app, `/api/compras/${a.compraId}/recepciones`, "almacen", { cantidad: 5 })).status).toBe(201);
+  expect((await llamar(app, `/api/compras/${b.compraId}/recepciones`, "almacen", { cantidad: 4 })).status).toBe(201);
+  expect(await stockDe(deps, f.reg)).toMatchObject([{ color: "Negro", cantidad: 9 }]);
+});
+
+test("anular una recepción resta el stock, la deja en el historial y la línea vuelve a comprada_parcial (12 de 20); no se anula dos veces", async () => {
+  const { deps, app, f } = await entorno();
+  const { pedidoId, compraId } = await compraDe(app, f);
+  const { id } = (await (await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 12 })).json()) as { id: string };
+  expect((await llamar(app, `/api/recepciones/${id}`, "compras", undefined, "DELETE")).status).toBe(403);
+  expect((await llamar(app, `/api/recepciones/${id}`, "almacen", undefined, "DELETE")).status).toBe(200);
+  expect((await stockDe(deps, f.reg))[0]!.cantidad).toBe(0);
+  expect((await deps.db.select().from(recepcion).where(eq(recepcion.id, id)))[0]).toMatchObject({ anuladaPor: "usuario-almacen" });
+  expect((await deps.db.select().from(recepcion).where(eq(recepcion.id, id)))[0]!.anuladaEn).not.toBeNull();
+  expect(await estadoDeLinea(app, pedidoId)).toBe("comprada_parcial");
+  expect((await llamar(app, `/api/recepciones/${id}`, "almacen", undefined, "DELETE")).status).toBe(409);
+  expect((await stockDe(deps, f.reg))[0]!.cantidad).toBe(0);
+  expect((await llamar(app, "/api/recepciones/no-existe", "almacen", undefined, "DELETE")).status).toBe(404);
+  // lo anulado libera cupo para volver a recibir
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 12 })).status).toBe(201);
+  expect((await stockDe(deps, f.reg))[0]!.cantidad).toBe(12);
+});
+
+test("anular con el stock ya consumido da conflicto y no cambia nada", async () => {
+  const { deps, app, f } = await entorno();
+  const { compraId } = await compraDe(app, f);
+  const { id } = (await (await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 12 })).json()) as { id: string };
+  expect((await llamar(app, `/api/materiales/${f.reg}/stock`, "almacen", { color: null, cantidad: 5 }, "PUT")).status).toBe(200);
+  expect((await llamar(app, `/api/recepciones/${id}`, "almacen", undefined, "DELETE")).status).toBe(409);
+  expect((await stockDe(deps, f.reg))[0]!.cantidad).toBe(5);
+  expect((await deps.db.select().from(recepcion).where(eq(recepcion.id, id)))[0]!.anuladaEn).toBeNull();
+});
+
+test("dos recepciones simultáneas de 12 sobre una compra de 12: solo una entra y el stock no se duplica", async () => {
+  const { deps, app, f } = await entorno();
+  const { compraId } = await compraDe(app, f);
+  const res = await Promise.all([1, 2].map(() => llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 12 })));
+  expect(res.map((r) => r.status).sort()).toEqual([201, 409]);
+  expect(await deps.db.select().from(recepcion)).toHaveLength(1);
+  expect(await stockDe(deps, f.reg)).toMatchObject([{ cantidad: 12 }]);
+});
+
+test("dos anulaciones simultáneas de la misma recepción: el stock se resta una sola vez", async () => {
+  const { deps, app, f } = await entorno();
+  const { compraId } = await compraDe(app, f);
+  const { id } = (await (await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 12 })).json()) as { id: string };
+  await llamar(app, `/api/materiales/${f.reg}/stock`, "almacen", { color: null, cantidad: 30 }, "PUT");
+  const res = await Promise.all([1, 2].map(() => llamar(app, `/api/recepciones/${id}`, "almacen", undefined, "DELETE")));
+  expect(res.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect((await stockDe(deps, f.reg))[0]!.cantidad).toBe(18);
+});
+
+test("colores con tilde y mayúscula («Ébano», «MARRÓN») sin fila previa: el stock queda con lo recibido y la anulación lo devuelve", async () => {
+  const { deps, app, f } = await entorno();
+  for (const color of ["Ébano", "MARRÓN"]) {
+    const { pedidoId, compraId } = await compraDe(app, f, 12, color);
+    const res = await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 7 });
+    expect(res.status).toBe(201);
+    const fila = (await stockDe(deps, f.reg)).find((s) => s.color === color);
+    expect(fila).toMatchObject({ color, cantidad: 7 });
+    expect(await estadoDeLinea(app, pedidoId)).toBe("recibida_parcial");
+    // una segunda recepción suma sobre la misma fila
+    const { id } = (await (await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 2 })).json()) as { id: string };
+    expect((await stockDe(deps, f.reg)).filter((s) => s.color === color)).toMatchObject([{ cantidad: 9 }]);
+    expect((await llamar(app, `/api/recepciones/${id}`, "almacen", undefined, "DELETE")).status).toBe(200);
+    expect((await stockDe(deps, f.reg)).find((s) => s.color === color)!.cantidad).toBe(7);
+  }
+  expect(await stockDe(deps, f.reg)).toHaveLength(2);
+});
+
+test("dos primeras recepciones simultáneas del mismo color sin fila de stock: una sola fila con la suma", async () => {
+  const { deps, app, f } = await entorno();
+  const a = await compraDe(app, f, 12, "Ébano");
+  const b = await compraDe(app, f, 12, "Ébano");
+  const res = await Promise.all([a, b].map((k) => llamar(app, `/api/compras/${k.compraId}/recepciones`, "almacen", { cantidad: 5 })));
+  expect(res.map((r) => r.status)).toEqual([201, 201]);
+  expect(await stockDe(deps, f.reg)).toMatchObject([{ color: "Ébano", cantidad: 10 }]);
+});
+
+// ---- Arreglos de la revisión final ----
+test("una unidad entera no admite cantidades con decimales al pedir ni al comprar; una unidad con medidas sí", async () => {
+  const { deps, app, f } = await entorno();
+  const [metros] = await deps.db.insert(material).values({ nombre: "Cinta de borde", tipo: "accesorio", unidadCompra: "metro", unidadConsumo: "metro", factorConversion: 1 }).returning();
+  // pedir 2.5 regatones (unidad) o 1.5 planchas se rechaza; 2.5 metros vale
+  expect((await llamar(app, "/api/pedidos", "almacen", { lineas: [{ materialId: f.reg, cantidad: 2.5 }] })).status).toBe(400);
+  expect((await llamar(app, "/api/pedidos", "almacen", { lineas: [{ materialId: f.reg, cantidad: 2 }, { materialId: f.mel, cantidad: 1.5 }] })).status).toBe(400);
+  expect(await deps.db.select().from(pedido)).toHaveLength(0);
+  expect((await llamar(app, "/api/pedidos", "almacen", { lineas: [{ materialId: metros!.id, cantidad: 2.5 }] })).status).toBe(201);
+  // la compra de una línea de unidad entera también debe ser entera
+  const { lineaId } = await pedidoDe20(app, f);
+  expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "Maderera Sur" }, cantidad: 2.5, precioUnitario: 1, incluyeIgv: true })).status).toBe(400);
+  expect(await deps.db.select().from(compra)).toHaveLength(0);
+  expect(await deps.db.select().from(proveedor)).toHaveLength(0);
+  expect((await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "Maderera Sur" }, cantidad: 3, precioUnitario: 1, incluyeIgv: true })).status).toBe(201);
+});
+
+test("recibir y anular no tocan actualizadoEn de una fila de stock existente (es la confirmación de Almacén); una fila nueva sí lleva la fecha de la recepción", async () => {
+  const { deps, app, f } = await entorno();
+  const vieja = new Date("2025-01-01T00:00:00Z");
+  await deps.db.insert(stock).values({ materialId: f.reg, color: null, cantidad: 3, actualizadoEn: vieja });
+  const { compraId } = await compraDe(app, f);
+  const { id } = (await (await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 5 })).json()) as { id: string };
+  expect((await stockDe(deps, f.reg)).map((s) => [s.cantidad, s.actualizadoEn.getTime()])).toEqual([[8, vieja.getTime()]]);
+  expect((await llamar(app, `/api/recepciones/${id}`, "almacen", undefined, "DELETE")).status).toBe(200);
+  expect((await stockDe(deps, f.reg)).map((s) => [s.cantidad, s.actualizadoEn.getTime()])).toEqual([[3, vieja.getTime()]]);
+
+  // sin fila previa: la fila que crea la recepción lleva la fecha de ahora
+  const antes = Date.now();
+  const otra = await compraDe(app, { reg: f.reg }, 12, "Rojo");
+  expect((await llamar(app, `/api/compras/${otra.compraId}/recepciones`, "almacen", { cantidad: 4 })).status).toBe(201);
+  const nueva = (await stockDe(deps, f.reg)).find((s) => s.color === "Rojo")!;
+  expect(nueva.actualizadoEn.getTime()).toBeGreaterThanOrEqual(antes - 1000);
+});
+
+test("el proveedor nuevo y la compra guardan cada dato en su columna", async () => {
+  const { deps, app, f } = await entorno();
+  const { lineaId } = await pedidoDe20(app, f);
+  const res = await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", {
+    proveedor: { nombre: "Maderera Sur", contacto: "Rosa Pérez", telefono: "999111222", enlace: "https://maderera.example", nota: "Entrega en 2 días" },
+    cantidad: 7, precioUnitario: 12.5, incluyeIgv: true,
+  });
+  expect(res.status).toBe(201);
+  const [p] = await deps.db.select().from(proveedor);
+  expect(p).toMatchObject({ nombre: "Maderera Sur", nombreNormalizado: "maderera sur", contacto: "Rosa Pérez", telefono: "999111222", enlace: "https://maderera.example", nota: "Entrega en 2 días" });
+  const [k] = await deps.db.select().from(compra);
+  expect(k).toMatchObject({ lineaId, proveedorId: p!.id, cantidad: 7, precioUnitario: 12.5, incluyeIgv: true, registradoPor: "usuario-compras" });
+});

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const Base = z.object({
   nombre: z.string().trim().min(1),
-  tipo: z.enum(["tablero", "tubo", "accesorio", "pintura", "otro"]),
+  tipo: z.enum(["tablero", "tubo", "accesorio", "pintura", "herramienta", "insumo", "embalaje", "electrico", "otro"]),
   espesorMm: z.number().int().positive().optional(),
   unidadCompra: z.string().trim().min(1),
   unidadConsumo: z.string().trim().min(1),
@@ -10,6 +10,7 @@ const Base = z.object({
   merma: z.number().min(0).max(1).optional(),
   planchaLargoMm: z.number().int().positive().optional(),
   planchaAnchoMm: z.number().int().positive().optional(),
+  ubicacion: z.string().trim().max(120).nullable().transform((u) => (u === "" ? null : u)).optional(),
 });
 export const MaterialNuevoSchema = Base.extend({ merma: z.number().min(0).max(1).default(0) });
 export const MaterialCambioSchema = Base.partial();

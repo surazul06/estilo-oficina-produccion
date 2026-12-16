@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { fireEvent, waitFor } from "@testing-library/react";
 import { eq } from "drizzle-orm";
-import { itemProyecto } from "../../db/schema";
+import { itemProyecto, lineaPedido, pedido } from "../../db/schema";
 import { proyectoConItems } from "../fixturas";
 import { entornoWeb, montar, screen, usarDom } from "../prueba";
 import type { Rol } from "../../domain/tipos";
@@ -49,4 +49,42 @@ test("el menú muestra cuántos pendientes hay y se actualiza al cambiar el íte
   fireEvent.click(screen.getByRole("link", { name: /Proyectos/ }));
   fireEvent.click(await screen.findByRole("link", { name: /Pendientes/ }));
   await screen.findByText(/No tienes nada pendiente/);
+});
+
+/** Un pedido de reposición (sin proyecto) y uno de un ítem del proyecto, ambos recién hechos por Almacén y Planta. */
+async function conPedidos(rol: Rol) {
+  const { deps, ...f } = await pantalla(rol);
+  const [repo] = await deps.db.insert(pedido).values({ solicitadoPor: "usuario-almacen", rolSolicitante: "almacen" }).returning();
+  const [deItem] = await deps.db.insert(pedido).values({ solicitadoPor: "usuario-planta", rolSolicitante: "planta", proyectoId: f.proyectoId, itemId: f.aprobado }).returning();
+  await deps.db.insert(lineaPedido).values([{ pedidoId: repo!.id, materialId: f.reg, cantidad: 20 }, { pedidoId: deItem!.id, materialId: f.tubo, cantidad: 3 }]);
+  return { repo: repo!.id, deItem: deItem!.id, ...f };
+}
+
+test("Compras ve el pedido de reposición bajo «Stock» y el de proyecto bajo su proyecto", async () => {
+  const { repo, deItem, proyectoId } = await conPedidos("compras");
+  const enlaces = (await screen.findAllByRole("link", { name: /1 línea por comprar/ })) as HTMLAnchorElement[];
+  // Los dos pedidos pueden crearse en el mismo segundo (creadoEn no distingue menos): el orden entre ellos no está definido.
+  expect(enlaces.map((a) => a.getAttribute("href")).sort()).toEqual([`/pedidos/${repo}`, `/pedidos/${deItem}`].sort());
+  const todos = [enlaces.find((a) => a.getAttribute("href") === `/pedidos/${repo}`)!, enlaces.find((a) => a.getAttribute("href") === `/pedidos/${deItem}`)!];
+  const stock = screen.getByRole("heading", { name: "Stock" });
+  expect(stock.querySelector("a")).toBeNull(); // «Stock» no es un proyecto: no hay a dónde ir
+  expect(stock.closest("div")!.contains(todos[0]!)).toBe(true);
+  expect(stock.closest("div")!.contains(todos[1]!)).toBe(false);
+  const proyecto = screen.getByRole("heading", { name: "Equipamiento CETPRO" });
+  expect(proyecto.closest("div")!.contains(todos[1]!)).toBe(true);
+  expect((proyecto.querySelector("a") as HTMLAnchorElement).getAttribute("href")).toBe(`/proyectos/${proyectoId}`);
+});
+
+test("Ventas no ve nada de Compras", async () => {
+  await conPedidos("ventas");
+  await screen.findByText(/No tienes nada pendiente/);
+  expect(screen.queryByRole("heading", { name: "Stock" })).toBeNull();
+  expect(screen.queryByText(/por comprar/)).toBeNull();
+});
+
+test("Planta ve su pedido sin atender, bajo su proyecto", async () => {
+  const { deItem } = await conPedidos("planta");
+  const enlace = (await screen.findByRole("link", { name: /Tu pedido espera ser atendido/ })) as HTMLAnchorElement;
+  expect(enlace.getAttribute("href")).toBe(`/pedidos/${deItem}`);
+  expect(screen.queryByRole("heading", { name: "Stock" })).toBeNull();
 });

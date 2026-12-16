@@ -3,7 +3,8 @@ import type { Rol, RolSesion } from "./tipos";
 export type Accion =
   | "proyecto.crear" | "item.cargar" | "biblioteca.editar" | "checklist.editar"
   | "item.revisar" | "item.liberar" | "stock.editar" | "optimizado.registrar"
-  | "avance.registrar" | "proyecto.fecha" | "proyecto.archivar" | "proyecto.eliminar" | "despacho.registrar";
+  | "avance.registrar" | "proyecto.fecha" | "proyecto.archivar" | "proyecto.eliminar" | "despacho.registrar"
+  | "pedido.crear" | "compra.registrar" | "recepcion.registrar";
 
 const PERMITIDOS: Record<Accion, readonly Rol[]> = {
   "proyecto.crear": ["ventas", "diseno", "gerencia"],
@@ -19,7 +20,15 @@ const PERMITIDOS: Record<Accion, readonly Rol[]> = {
   "proyecto.archivar": ["ventas", "coordinacion", "gerencia"],
   "proyecto.eliminar": ["coordinacion", "gerencia"],
   "despacho.registrar": ["almacen", "coordinacion", "gerencia"],
+  "pedido.crear": ["almacen", "planta", "coordinacion", "gerencia"],
+  "compra.registrar": ["compras"],
+  "recepcion.registrar": ["almacen"],
 };
 
 /** El administrador puede todo; el visor, nada. */
 export const puede = (rol: RolSesion, accion: Accion): boolean => rol === "admin" || (rol !== "visor" && PERMITIDOS[accion].includes(rol));
+
+const VEN_PRECIOS: readonly RolSesion[] = ["compras", "contabilidad", "gerencia", "almacen", "planta", "admin"];
+
+/** Precios y proveedores los ven estos roles; ventas, diseño, coordinación y el visor solo ven el estado. */
+export const puedeVerPrecios = (rol: RolSesion): boolean => VEN_PRECIOS.includes(rol);

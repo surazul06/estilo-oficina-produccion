@@ -99,3 +99,21 @@ test("el stock de un material que se compra por kilo o metro admite decimales", 
   const m = (await (await app.request("/api/materiales", json("almacen", { ...MELAMINA, nombre: "Soldadura", tipo: "otro", unidadCompra: "kg", unidadConsumo: "kg", factorConversion: 1 }))).json()) as { id: string };
   expect((await app.request(`/api/materiales/${m.id}/stock`, json("almacen", { color: null, cantidad: 2.5 }, "PUT"))).status).toBe(200);
 });
+
+test("un insumo con ubicación se crea, se lista y se edita; la ubicación admite nulo y máximo 120", async () => {
+  const app = crearApp(await depsDePrueba());
+  const BOLSA = { nombre: "Bolsa de polietileno", tipo: "insumo", unidadCompra: "bolsa", unidadConsumo: "bolsa", factorConversion: 1, ubicacion: "estante 3" };
+  const res = await app.request("/api/materiales", json("almacen", BOLSA));
+  expect(res.status).toBe(201);
+  const { id } = (await res.json()) as { id: string };
+  const lista = (await (await app.request("/api/materiales", { headers: { "x-rol": "ventas" } })).json()) as { tipo: string; ubicacion: string | null }[];
+  expect(lista[0]).toMatchObject({ tipo: "insumo", ubicacion: "estante 3" });
+  const cambio = await app.request(`/api/materiales/${id}`, json("almacen", { ubicacion: "estante 5" }, "PATCH"));
+  expect(await cambio.json()).toMatchObject({ ubicacion: "estante 5" });
+  const sin = await app.request(`/api/materiales/${id}`, json("almacen", { ubicacion: null }, "PATCH"));
+  expect(await sin.json()).toMatchObject({ ubicacion: null });
+  expect((await app.request(`/api/materiales/${id}`, json("almacen", { ubicacion: "x".repeat(121) }, "PATCH"))).status).toBe(400);
+  for (const tipo of ["herramienta", "embalaje", "electrico"]) {
+    expect((await app.request("/api/materiales", json("almacen", { ...BOLSA, nombre: tipo, tipo }))).status).toBe(201);
+  }
+});
