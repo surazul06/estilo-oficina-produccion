@@ -2,7 +2,7 @@ import { test, expect } from "bun:test";
 import { eq } from "drizzle-orm";
 import { crearApp } from "../app";
 import { depsDePrueba, json } from "../prueba";
-import { material, proveedor, pedido, lineaPedido, compra, recepcion } from "../../db/schema";
+import { material, proveedor, pedido, lineaPedido, compra, recepcion, stock } from "../../db/schema";
 import { proyectoConItems } from "../../web/fixturas";
 import { normalizarTexto } from "../../domain/texto";
 
@@ -214,4 +214,108 @@ test("GET /proveedores lo ven quienes ven precios, ordenado por nombre; ventas r
   }
   for (const rol of ["ventas", "diseno", "coordinacion"]) expect((await app.request("/api/proveedores", { headers: { "x-rol": rol } })).status).toBe(403);
   expect((await app.request("/api/proveedores")).status).toBe(401);
+});
+
+// ---- Recepciones: suben el stock y se anulan ----
+async function compraDe(app: App, f: { reg: string }, cantidad = 12, color?: string) {
+  const id = ((await (await llamar(app, "/api/pedidos", "almacen", { lineas: [{ materialId: f.reg, cantidad: 20, color }] })).json()) as { id: string }).id;
+  const lineaId = (await leer<{ lineas: { id: string }[] }>(app, `/api/pedidos/${id}`)).lineas[0]!.id;
+  const k = await llamar(app, `/api/pedidos/lineas/${lineaId}/compras`, "compras", { proveedor: { nombre: "Maderera Sur" }, cantidad, precioUnitario: 10, incluyeIgv: true });
+  return { pedidoId: id, compraId: ((await k.json()) as { id: string }).id };
+}
+const stockDe = async (deps: Awaited<ReturnType<typeof depsDePrueba>>, materialId: string) => deps.db.select().from(stock).where(eq(stock.materialId, materialId));
+
+test("recibir 12 de una compra de 12 sube el stock a 12; recibir 13 se rechaza sin tocar nada", async () => {
+  const { deps, app, f } = await entorno();
+  const { pedidoId, compraId } = await compraDe(app, f);
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 13 })).status).toBe(409);
+  expect(await stockDe(deps, f.reg)).toHaveLength(0);
+  expect(await deps.db.select().from(recepcion)).toHaveLength(0);
+  const res = await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 12 });
+  expect(res.status).toBe(201);
+  const { id } = (await res.json()) as { id: string };
+  expect(await stockDe(deps, f.reg)).toMatchObject([{ materialId: f.reg, color: null, cantidad: 12 }]);
+  expect((await deps.db.select().from(recepcion).where(eq(recepcion.id, id)))[0]).toMatchObject({ compraId, cantidad: 12, registradoPor: "usuario-almacen", anuladaEn: null });
+  expect(await estadoDeLinea(app, pedidoId)).toBe("recibida_parcial");
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 1 })).status).toBe(409);
+  expect((await stockDe(deps, f.reg))[0]!.cantidad).toBe(12);
+});
+
+test("solo almacén y admin reciben; cantidad inválida, compra inexistente y cantidad no entera se rechazan", async () => {
+  const { deps, app, f } = await entorno();
+  const { compraId } = await compraDe(app, f);
+  for (const rol of ["compras", "planta", "ventas"]) expect((await llamar(app, `/api/compras/${compraId}/recepciones`, rol, { cantidad: 1 })).status).toBe(403);
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, null, { cantidad: 1 })).status).toBe(401);
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 0 })).status).toBe(400);
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", {})).status).toBe(400);
+  expect((await llamar(app, "/api/compras/no-existe/recepciones", "almacen", { cantidad: 1 })).status).toBe(404);
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 1.5 })).status).toBe(400);
+  expect(await stockDe(deps, f.reg)).toHaveLength(0);
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, "admin", { cantidad: 2 })).status).toBe(201);
+});
+
+test("«Negro» y luego «negro» suman en la misma fila de stock", async () => {
+  const { deps, app, f } = await entorno();
+  const a = await compraDe(app, f, 12, "Negro");
+  const b = await compraDe(app, f, 12, "negro");
+  expect((await llamar(app, `/api/compras/${a.compraId}/recepciones`, "almacen", { cantidad: 5 })).status).toBe(201);
+  expect((await llamar(app, `/api/compras/${b.compraId}/recepciones`, "almacen", { cantidad: 4 })).status).toBe(201);
+  expect(await stockDe(deps, f.reg)).toMatchObject([{ color: "Negro", cantidad: 9 }]);
+});
+
+test("anular una recepción resta el stock, la deja en el historial y la línea vuelve a comprada_parcial (12 de 20); no se anula dos veces", async () => {
+  const { deps, app, f } = await entorno();
+  const { pedidoId, compraId } = await compraDe(app, f);
+  const { id } = (await (await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 12 })).json()) as { id: string };
+  expect((await llamar(app, `/api/recepciones/${id}`, "compras", undefined, "DELETE")).status).toBe(403);
+  expect((await llamar(app, `/api/recepciones/${id}`, "almacen", undefined, "DELETE")).status).toBe(200);
+  expect((await stockDe(deps, f.reg))[0]!.cantidad).toBe(0);
+  expect((await deps.db.select().from(recepcion).where(eq(recepcion.id, id)))[0]).toMatchObject({ anuladaPor: "usuario-almacen" });
+  expect((await deps.db.select().from(recepcion).where(eq(recepcion.id, id)))[0]!.anuladaEn).not.toBeNull();
+  expect(await estadoDeLinea(app, pedidoId)).toBe("comprada_parcial");
+  expect((await llamar(app, `/api/recepciones/${id}`, "almacen", undefined, "DELETE")).status).toBe(409);
+  expect((await stockDe(deps, f.reg))[0]!.cantidad).toBe(0);
+  expect((await llamar(app, "/api/recepciones/no-existe", "almacen", undefined, "DELETE")).status).toBe(404);
+  // lo anulado libera cupo para volver a recibir
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 12 })).status).toBe(201);
+  expect((await stockDe(deps, f.reg))[0]!.cantidad).toBe(12);
+});
+
+test("anular con el stock ya consumido da conflicto y no cambia nada", async () => {
+  const { deps, app, f } = await entorno();
+  const { compraId } = await compraDe(app, f);
+  const { id } = (await (await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 12 })).json()) as { id: string };
+  expect((await llamar(app, `/api/materiales/${f.reg}/stock`, "almacen", { color: null, cantidad: 5 }, "PUT")).status).toBe(200);
+  expect((await llamar(app, `/api/recepciones/${id}`, "almacen", undefined, "DELETE")).status).toBe(409);
+  expect((await stockDe(deps, f.reg))[0]!.cantidad).toBe(5);
+  expect((await deps.db.select().from(recepcion).where(eq(recepcion.id, id)))[0]!.anuladaEn).toBeNull();
+});
+
+test("dos recepciones simultáneas de 12 sobre una compra de 12: solo una entra y el stock no se duplica", async () => {
+  const { deps, app, f } = await entorno();
+  const { compraId } = await compraDe(app, f);
+  const res = await Promise.all([1, 2].map(() => llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 12 })));
+  expect(res.map((r) => r.status).sort()).toEqual([201, 409]);
+  expect(await deps.db.select().from(recepcion)).toHaveLength(1);
+  expect(await stockDe(deps, f.reg)).toMatchObject([{ cantidad: 12 }]);
+});
+
+test("dos anulaciones simultáneas de la misma recepción: el stock se resta una sola vez", async () => {
+  const { deps, app, f } = await entorno();
+  const { compraId } = await compraDe(app, f);
+  const { id } = (await (await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 12 })).json()) as { id: string };
+  await llamar(app, `/api/materiales/${f.reg}/stock`, "almacen", { color: null, cantidad: 30 }, "PUT");
+  const res = await Promise.all([1, 2].map(() => llamar(app, `/api/recepciones/${id}`, "almacen", undefined, "DELETE")));
+  expect(res.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect((await stockDe(deps, f.reg))[0]!.cantidad).toBe(18);
+});
+
+test("el aumento de stock solo se aplica si la recepción se insertó (guarda directa de la sentencia)", async () => {
+  const { deps, app, f } = await entorno();
+  const { compraId } = await compraDe(app, f);
+  await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 12 });
+  // Con la compra ya recibida por completo, un intento más se rechaza y el stock queda igual: la recepción y el aumento viajan juntos.
+  expect((await llamar(app, `/api/compras/${compraId}/recepciones`, "almacen", { cantidad: 1 })).status).toBe(409);
+  expect((await stockDe(deps, f.reg))[0]!.cantidad).toBe(12);
+  expect(await deps.db.select().from(recepcion)).toHaveLength(1);
 });

@@ -1,6 +1,6 @@
 import { ErrorDominio } from "./errores";
 
-const TOLERANCIA = 1e-9;
+export const TOLERANCIA = 1e-9;
 
 export type EstadoLinea = "pedida" | "comprada_parcial" | "comprada" | "recibida_parcial" | "recibida";
 export type EstadoPedido = "pedido" | "en_compra" | "recibido_parcial" | "recibido";

@@ -1,4 +1,4 @@
-// huella: 874dccb697f06d50
+// huella: a2470c081e6c8576
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -66352,6 +66352,13 @@ function validarCompra(pedido, yaComprado, nueva) {
     throw new ErrorDominio(`Solo quedan ${Math.max(0, pedido - yaComprado)} por comprar (pediste ${nueva})`, "conflicto");
   }
 }
+function validarRecepcion(comprada, yaRecibido, nueva) {
+  if (!(nueva > 0))
+    throw new ErrorDominio("La cantidad a recibir debe ser mayor que 0");
+  if (yaRecibido + nueva > comprada + TOLERANCIA) {
+    throw new ErrorDominio(`Solo quedan ${Math.max(0, comprada - yaRecibido)} por recibir (pediste ${nueva})`, "conflicto");
+  }
+}
 
 // src/api/rutas/pedidos.ts
 var Linea = object({
@@ -66377,6 +66384,7 @@ var NuevaCompra = object({
   incluyeIgv: boolean2(),
   fecha: exports_coerce.date().nullish()
 });
+var NuevaRecepcion = object({ cantidad: number2(), fecha: exports_coerce.date().nullish() });
 var ESTADOS = ["pedido", "en_compra", "recibido_parcial", "recibido"];
 var Filtros = object({ estado: _enum(ESTADOS).optional(), proyectoId: string2().min(1).optional() });
 function rutasPedidos({ db }) {
@@ -66506,6 +66514,57 @@ function rutasPedidos({ db }) {
     if (creada.length === 0)
       throw new ErrorDominio("La línea cambió mientras registrabas. Recarga y revisa cuánto falta por comprar.", "conflicto");
     return c.json({ id }, 201);
+  });
+  const contextoDeCompra = async (compraId) => {
+    const [k] = await db.select({ cantidad: compra.cantidad, color: lineaPedido.color, materialId: material.id, nombre: material.nombre, unidadCompra: material.unidadCompra }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(eq(compra.id, compraId));
+    if (!k)
+      throw new ErrorDominio("Compra no encontrada", "no_encontrado");
+    const filas = await db.select().from(stock).where(eq(stock.materialId, k.materialId));
+    return { ...k, fila: filas.find((s) => normalizarTexto(s.color ?? "") === normalizarTexto(k.color ?? "")) };
+  };
+  r.post("/compras/:compraId/recepciones", guardia("recepcion.registrar"), async (c) => {
+    const datos = await leerCuerpo(c, NuevaRecepcion);
+    const k = await contextoDeCompra(c.req.param("compraId"));
+    if (esUnidadEntera(k.unidadCompra) && !Number.isInteger(datos.cantidad)) {
+      throw new ErrorDominio(`${k.nombre} se cuenta en ${k.unidadCompra}s completas: la cantidad debe ser un número entero`);
+    }
+    const compraId = c.req.param("compraId");
+    const [{ total }] = await db.select({ total: sql`coalesce(sum(${recepcion.cantidad}), 0)` }).from(recepcion).where(and(eq(recepcion.compraId, compraId), isNull(recepcion.anuladaEn)));
+    validarRecepcion(k.cantidad, Number(total), datos.cantidad);
+    const id = crypto.randomUUID();
+    const cabe = sql`(select coalesce(sum(cantidad), 0) from recepcion where compra_id = ${compraId} and anulada_en is null) + ${datos.cantidad} <= ${k.cantidad} + ${TOLERANCIA}`;
+    const insertada = sql`exists (select 1 from recepcion where id = ${id})`;
+    const ahora = Date.now();
+    const insertarRecepcion = db.insert(recepcion).select(sql`select ${id}, ${compraId}, ${datos.cantidad}, ${(datos.fecha ?? new Date).getTime()}, ${c.get("usuario").id}, null, null, ${ahora}
+      where ${cabe}`).returning({ id: recepcion.id });
+    const colorMinuscula = (k.color ?? "").toLowerCase();
+    const sumarStock = k.fila ? [db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}`, actualizadoEn: new Date(ahora) }).where(and(eq(stock.id, k.fila.id), insertada))] : [
+      db.insert(stock).select(sql`select ${crypto.randomUUID()}, ${k.materialId}, ${k.color ?? null}, 0, ${ahora}
+          where ${insertada} and not exists (select 1 from stock where material_id = ${k.materialId} and lower(coalesce(color, '')) = ${colorMinuscula})`),
+      db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}`, actualizadoEn: new Date(ahora) }).where(and(eq(stock.materialId, k.materialId), sql`lower(coalesce(${stock.color}, '')) = ${colorMinuscula}`, insertada))
+    ];
+    const [creada] = await db.batch([insertarRecepcion, ...sumarStock]);
+    if (creada.length === 0)
+      throw new ErrorDominio("La compra cambió mientras registrabas. Recarga y revisa cuánto falta por recibir.", "conflicto");
+    return c.json({ id }, 201);
+  });
+  r.delete("/recepciones/:id", guardia("recepcion.registrar"), async (c) => {
+    const [rec] = await db.select().from(recepcion).where(eq(recepcion.id, c.req.param("id")));
+    if (!rec)
+      throw new ErrorDominio("Recepción no encontrada", "no_encontrado");
+    if (rec.anuladaEn)
+      throw new ErrorDominio("Esta recepción ya estaba anulada", "conflicto");
+    const { fila } = await contextoDeCompra(rec.compraId);
+    if (!fila || fila.cantidad < rec.cantidad - TOLERANCIA)
+      throw new ErrorDominio("El stock actual es menor que lo recibido: ya se usó. Ajusta el stock a mano si corresponde.", "conflicto");
+    const ahora = new Date;
+    const [anulada] = await db.batch([
+      db.update(recepcion).set({ anuladaEn: ahora, anuladaPor: c.get("usuario").id }).where(and(eq(recepcion.id, rec.id), isNull(recepcion.anuladaEn), sql`(select cantidad from stock where id = ${fila.id}) >= ${rec.cantidad} - ${TOLERANCIA}`)).returning({ id: recepcion.id }),
+      db.update(stock).set({ cantidad: sql`max(0, ${stock.cantidad} - ${rec.cantidad})`, actualizadoEn: ahora }).where(and(eq(stock.id, fila.id), sql`changes() > 0`))
+    ]);
+    if (anulada.length === 0)
+      throw new ErrorDominio("La recepción o el stock cambiaron mientras anulabas. Recarga y revisa.", "conflicto");
+    return c.json({ id: rec.id, anulada: true });
   });
   r.get("/proveedores", requiereSesion, async (c) => {
     if (!puedeVerPrecios(c.get("usuario").rol))
