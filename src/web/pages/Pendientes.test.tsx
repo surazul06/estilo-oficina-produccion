@@ -62,8 +62,10 @@ async function conPedidos(rol: Rol) {
 
 test("Compras ve el pedido de reposición bajo «Stock» y el de proyecto bajo su proyecto", async () => {
   const { repo, deItem, proyectoId } = await conPedidos("compras");
-  const todos = (await screen.findAllByRole("link", { name: /1 línea por comprar/ })) as HTMLAnchorElement[];
-  expect(todos.map((a) => a.getAttribute("href"))).toEqual([`/pedidos/${repo}`, `/pedidos/${deItem}`]);
+  const enlaces = (await screen.findAllByRole("link", { name: /1 línea por comprar/ })) as HTMLAnchorElement[];
+  // Los dos pedidos pueden crearse en el mismo segundo (creadoEn no distingue menos): el orden entre ellos no está definido.
+  expect(enlaces.map((a) => a.getAttribute("href")).sort()).toEqual([`/pedidos/${repo}`, `/pedidos/${deItem}`].sort());
+  const todos = [enlaces.find((a) => a.getAttribute("href") === `/pedidos/${repo}`)!, enlaces.find((a) => a.getAttribute("href") === `/pedidos/${deItem}`)!];
   const stock = screen.getByRole("heading", { name: "Stock" });
   expect(stock.querySelector("a")).toBeNull(); // «Stock» no es un proyecto: no hay a dónde ir
   expect(stock.closest("div")!.contains(todos[0]!)).toBe(true);
