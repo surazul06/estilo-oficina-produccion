@@ -32,11 +32,19 @@ const iniciales = (nombre: string) => nombre.split(/\s+/).filter(Boolean).slice(
 const vencido = (s: StockFila) => Date.now() - new Date(s.actualizadoEn).getTime() > DIAS_VIGENTE * DIA_MS;
 const formato = (n: number) => new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 }).format(n);
 
+/** Acción discreta de una fila: texto azul sin borde, se marca cuando su panel está abierto. */
+function Accion({ activo, onClick, children }: { activo: boolean; onClick: () => void; children: string }) {
+  return (
+    <button type="button" aria-expanded={activo} onClick={onClick}
+      className={`rounded-md px-2.5 py-1.5 text-sm font-medium ${activo ? "bg-blue-100 text-blue-800" : "text-blue-700 hover:bg-blue-50"}`}>{children}</button>
+  );
+}
+
 export function Materiales() {
   const { usuario } = useSesion();
   const { datos, error, cargando, recargar } = useCarga<MaterialLista[]>("/api/materiales");
-  const [registrando, setRegistrando] = useState<string | null>(null);
-  const [ubicando, setUbicando] = useState<string | null>(null);
+  /** Qué fila tiene abierto su panel y cuál (se abre dentro de la propia fila, no al final de la página). */
+  const [abierto, setAbierto] = useState<{ id: string; panel: "stock" | "ubicacion" | "foto" } | null>(null);
   const [errorForm, setErrorForm] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [tipoFiltro, setTipoFiltro] = useState<string | null>(null);
@@ -45,8 +53,9 @@ export function Materiales() {
   const visibles = materiales.filter((m) => (tipoFiltro === null || m.tipo === tipoFiltro) && normalizarTexto(m.nombre).includes(normalizarTexto(busqueda)));
   const grupos = GRUPOS.map((g) => ({ ...g, items: visibles.filter((m) => m.tipo === g.tipo) })).filter((g) => g.items.length > 0);
   const tiposPresentes = GRUPOS.filter((g) => materiales.some((m) => m.tipo === g.tipo));
-  const elegido = materiales.find((m) => m.id === registrando) ?? null;
-  const conUbicacion = materiales.find((m) => m.id === ubicando) ?? null;
+  const elegido = abierto?.panel === "stock" ? materiales.find((m) => m.id === abierto.id) ?? null : null;
+  const conUbicacion = abierto?.panel === "ubicacion" ? materiales.find((m) => m.id === abierto.id) ?? null : null;
+  const alternar = (id: string, panel: "stock" | "ubicacion" | "foto") => { setErrorForm(null); setAbierto((a) => (a?.id === id && a.panel === panel ? null : { id, panel })); };
 
   async function guardarUbicacion(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -55,7 +64,7 @@ export function Materiales() {
     setErrorForm(null);
     try {
       await api(`/api/materiales/${conUbicacion.id}`, { method: "PATCH", body: JSON.stringify({ ubicacion: ubicacion === "" ? null : ubicacion }) });
-      setUbicando(null);
+      setAbierto(null);
       recargar();
     } catch (err) {
       setErrorForm(mensajeDe(err));
@@ -72,7 +81,7 @@ export function Materiales() {
     if (!Number.isFinite(cantidad) || cantidad < 0) { setErrorForm("La cantidad debe ser un número, 0 o mayor"); return; }
     try {
       await api(`/api/materiales/${elegido.id}/stock`, { method: "PUT", body: JSON.stringify({ color: color === "" ? null : color, cantidad }) });
-      setRegistrando(null);
+      setAbierto(null);
       recargar();
     } catch (err) {
       setErrorForm(mensajeDe(err));
@@ -118,36 +127,70 @@ export function Materiales() {
               <h2 className="border-b border-gray-100 bg-gray-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500">{`${g.titulo} · ${g.items.length}`}</h2>
               <ul className="divide-y divide-gray-100">
                 {g.items.map((m) => (
-                  <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-                    <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto sm:flex-1">
-                      {m.imagenUrl
-                        ? <ImagenAmpliable src={m.imagenUrl} alt={`Imagen de ${m.nombre}`} className="h-11 w-11 shrink-0 rounded-md border border-gray-200 object-cover" />
-                        : <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-gray-100 text-xs font-semibold text-gray-400">{iniciales(m.nombre)}</span>}
-                      <div className="min-w-0">
-                        <p className="font-medium text-gray-900">{m.nombre}</p>
-                        <p className="text-xs text-gray-500">{m.unidadCompra}{m.ubicacion ? <> · <span>{m.ubicacion}</span></> : null}</p>
+                  <li key={m.id}>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+                      <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
+                        {m.imagenUrl
+                          ? <ImagenAmpliable src={m.imagenUrl} alt={`Imagen de ${m.nombre}`} className="h-11 w-11 shrink-0 rounded-md border border-gray-200 object-cover" />
+                          : <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-gray-100 text-xs font-semibold text-gray-400">{iniciales(m.nombre)}</span>}
+                        <div className="min-w-0">
+                          <p className="font-medium text-gray-900">{m.nombre}</p>
+                          <p className="text-xs text-gray-500">{m.unidadCompra}{m.ubicacion ? <> · <span>{m.ubicacion}</span></> : null}</p>
+                        </div>
                       </div>
+                      <div className="flex min-w-24 flex-wrap items-center gap-x-4 gap-y-1 text-sm sm:justify-end">
+                        {m.stock.length === 0
+                          ? <Etiqueta>Sin dato</Etiqueta>
+                          : m.stock.map((s) => (
+                            <span key={s.color ?? "_"} className="flex items-center gap-1.5">
+                              <span className="text-gray-600">{s.color ? `${s.color}:` : ""}</span>
+                              <span className="text-base font-semibold text-gray-900">{formato(s.cantidad)}</span>
+                              {vencido(s) && <Etiqueta tono="aviso">Desactualizado</Etiqueta>}
+                            </span>
+                          ))}
+                      </div>
+                      {editor && (
+                        <div className="flex flex-wrap items-center gap-0.5">
+                          <Accion activo={abierto?.id === m.id && abierto.panel === "stock"} onClick={() => alternar(m.id, "stock")}>Registrar stock</Accion>
+                          <Accion activo={abierto?.id === m.id && abierto.panel === "ubicacion"} onClick={() => alternar(m.id, "ubicacion")}>Editar ubicación</Accion>
+                          <Accion activo={abierto?.id === m.id && abierto.panel === "foto"} onClick={() => alternar(m.id, "foto")}>Foto</Accion>
+                        </div>
+                      )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                      {m.stock.length === 0
-                        ? <Etiqueta>Sin dato</Etiqueta>
-                        : m.stock.map((s) => (
-                          <span key={s.color ?? "_"} className="flex items-center gap-1.5">
-                            <span className="text-gray-600">{s.color ? `${s.color}:` : ""}</span>
-                            <span className="text-base font-semibold text-gray-900">{formato(s.cantidad)}</span>
-                            {vencido(s) && <Etiqueta tono="aviso">Desactualizado</Etiqueta>}
-                          </span>
-                        ))}
-                    </div>
-                    {editor && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Boton variante="suave" onClick={() => { setRegistrando(m.id); setUbicando(null); setErrorForm(null); }}>Registrar stock</Boton>
-                        <Boton variante="suave" onClick={() => { setUbicando(m.id); setRegistrando(null); setErrorForm(null); }}>Editar ubicación</Boton>
-                        <details className="text-xs text-gray-600">
-                          <summary className="cursor-pointer px-1 py-1.5">Foto</summary>
-                          <SubirArchivo etiqueta={`Foto de ${m.nombre}`} tipos="imagen" id={`foto-${m.id}`}
-                            alSubir={async (archivoId) => { await api(`/api/materiales/${m.id}/imagen`, { method: "PUT", body: JSON.stringify({ archivoId }) }); recargar(); }} />
-                        </details>
+                    {editor && abierto?.id === m.id && (
+                      <div className="border-t border-blue-100 bg-blue-50/50 px-4 py-3">
+                        {abierto.panel === "stock" && (
+                          <form onSubmit={guardarStock} className="flex flex-col gap-3">
+                            <p className="text-sm font-medium text-gray-800">{`Registrar stock de ${m.nombre}`}</p>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <Campo etiqueta="Color" id="color" name="color" placeholder="Negro, Griss, Rovere… (vacío si no aplica)" />
+                              <Campo etiqueta="Cantidad" id="cantidad" name="cantidad" type="number" min={0} step={esUnidadEntera(m.unidadCompra) ? 1 : "any"} required />
+                            </div>
+                            <p className="text-xs text-gray-600">{`Cantidad en ${m.unidadCompra}. Si ya hay stock de ese color, se actualiza (no se suma).`}</p>
+                            {errorForm && <Mensaje>{errorForm}</Mensaje>}
+                            <div className="flex gap-2">
+                              <Boton type="submit">Guardar stock</Boton>
+                              <Boton type="button" variante="suave" onClick={() => setAbierto(null)}>Cancelar</Boton>
+                            </div>
+                          </form>
+                        )}
+                        {abierto.panel === "ubicacion" && (
+                          <form key={m.id} onSubmit={guardarUbicacion} className="flex flex-col gap-3">
+                            <p className="text-sm font-medium text-gray-800">{`Ubicación de ${m.nombre}`}</p>
+                            <Campo etiqueta="Ubicación en almacén" id="ubicacion" name="ubicacion" maxLength={120} defaultValue={m.ubicacion ?? ""} placeholder="Estante 3, rack B… (vacío si no aplica)" />
+                            {errorForm && <Mensaje>{errorForm}</Mensaje>}
+                            <div className="flex gap-2">
+                              <Boton type="submit">Guardar ubicación</Boton>
+                              <Boton type="button" variante="suave" onClick={() => setAbierto(null)}>Cancelar</Boton>
+                            </div>
+                          </form>
+                        )}
+                        {abierto.panel === "foto" && (
+                          <div className="flex flex-col gap-2">
+                            <SubirArchivo etiqueta={`Foto de ${m.nombre}`} tipos="imagen" id={`foto-${m.id}`}
+                              alSubir={async (archivoId) => { await api(`/api/materiales/${m.id}/imagen`, { method: "PUT", body: JSON.stringify({ archivoId }) }); setAbierto(null); recargar(); }} />
+                          </div>
+                        )}
                       </div>
                     )}
                   </li>
@@ -156,38 +199,6 @@ export function Materiales() {
             </section>
           ))}
         </div>
-      )}
-
-      {conUbicacion && (
-        <Tarjeta>
-          <form key={conUbicacion.id} onSubmit={guardarUbicacion} className="flex flex-col gap-3">
-            <h2 className="text-lg font-semibold">{`Ubicación de ${conUbicacion.nombre}`}</h2>
-            <Campo etiqueta="Ubicación en almacén" id="ubicacion" name="ubicacion" maxLength={120} defaultValue={conUbicacion.ubicacion ?? ""} placeholder="Estante 3, rack B… (vacío si no aplica)" />
-            {errorForm && <Mensaje>{errorForm}</Mensaje>}
-            <div className="flex gap-2">
-              <Boton type="submit">Guardar ubicación</Boton>
-              <Boton type="button" variante="suave" onClick={() => setUbicando(null)}>Cancelar</Boton>
-            </div>
-          </form>
-        </Tarjeta>
-      )}
-
-      {elegido && (
-        <Tarjeta>
-          <form onSubmit={guardarStock} className="flex flex-col gap-3">
-            <h2 className="text-lg font-semibold">{`Registrar stock de ${elegido.nombre}`}</h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Campo etiqueta="Color" id="color" name="color" placeholder="Negro, Griss, Rovere… (vacío si no aplica)" />
-              <Campo etiqueta="Cantidad" id="cantidad" name="cantidad" type="number" min={0} step={esUnidadEntera(elegido.unidadCompra) ? 1 : "any"} required />
-            </div>
-            <p className="text-xs text-gray-600">{`Cantidad en ${elegido.unidadCompra}. Si ya hay stock de ese color, se actualiza (no se suma).`}</p>
-            {errorForm && <Mensaje>{errorForm}</Mensaje>}
-            <div className="flex gap-2">
-              <Boton type="submit">Guardar stock</Boton>
-              <Boton type="button" variante="suave" onClick={() => setRegistrando(null)}>Cancelar</Boton>
-            </div>
-          </form>
-        </Tarjeta>
       )}
     </div>
   );

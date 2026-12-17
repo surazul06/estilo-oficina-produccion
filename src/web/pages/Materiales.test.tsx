@@ -76,9 +76,24 @@ test("Almacén sube la foto de un accesorio y se ve en la tabla", async () => {
   montar("/materiales");
   await screen.findByText("Melamina 18 mm");
   const foto = new File([new Uint8Array([255, 216, 255])], "melamina.jpg", { type: "image/jpeg" });
+  fireEvent.click(screen.getAllByRole("button", { name: "Foto" })[0]!);
   fireEvent.change(screen.getByLabelText("Foto de Melamina 18 mm"), { target: { files: [foto] } });
   const img = await screen.findByAltText("Imagen de Melamina 18 mm");
   expect((img as HTMLImageElement).src).toContain("https://almacen.falso/");
+});
+
+test("el formulario de stock se abre dentro de la fila y solo hay uno abierto a la vez", async () => {
+  await conMateriales("almacen");
+  montar("/almacen");
+  await screen.findByText("Melamina 18 mm");
+  const [primero, segundo] = screen.getAllByRole("button", { name: "Registrar stock" });
+  fireEvent.click(primero!);
+  const fila = primero!.closest("li")!;
+  expect(fila.querySelector("form")).not.toBeNull();
+  fireEvent.click(segundo!);
+  await waitFor(() => expect(fila.querySelector("form")).toBeNull());
+  expect(segundo!.closest("li")!.querySelector("form")).not.toBeNull();
+  expect(document.querySelectorAll("li form").length).toBe(1);
 });
 
 test("Planta no puede subir fotos", async () => {
