@@ -4,7 +4,7 @@ export type Accion =
   | "proyecto.crear" | "item.cargar" | "biblioteca.editar" | "checklist.editar"
   | "item.revisar" | "item.liberar" | "stock.editar" | "optimizado.registrar"
   | "avance.registrar" | "proyecto.fecha" | "proyecto.archivar" | "proyecto.eliminar" | "despacho.registrar"
-  | "pedido.crear" | "pedido.corregir" | "compra.registrar" | "recepcion.registrar";
+  | "pedido.crear" | "pedido.corregir" | "cotizacion.registrar" | "compra.registrar" | "recepcion.registrar";
 
 const PERMITIDOS: Record<Accion, readonly Rol[]> = {
   "proyecto.crear": ["ventas", "diseno", "gerencia"],
@@ -23,6 +23,7 @@ const PERMITIDOS: Record<Accion, readonly Rol[]> = {
   "pedido.crear": ["almacen", "planta", "coordinacion", "gerencia"],
   /** Cancelar o corregir un pedido: quien pide y también Compras, que ve si algo está mal. */
   "pedido.corregir": ["almacen", "planta", "coordinacion", "gerencia", "compras"],
+  "cotizacion.registrar": ["compras"],
   "compra.registrar": ["compras"],
   "recepcion.registrar": ["almacen"],
 };

@@ -10,8 +10,9 @@ import { mensajeDe, useCarga } from "../useApi";
 import { ETIQUETA_ESTADO_LINEA, ETIQUETA_ESTADO_PEDIDO, TONO_ESTADO_LINEA, TONO_ESTADO_PEDIDO, type EstadoLinea, type EstadoPedido } from "./Pedidos";
 
 interface CompraDato { id: string; anulada?: boolean; proveedor: string; cantidad: number; precioUnitario: number; incluyeIgv: boolean; fecha: string; recibido: number; recepciones: { id: string; cantidad: number; fecha: string; anulada: boolean }[] }
+interface CotizacionDato { id: string; proveedor: string; precioUnitario: number; incluyeIgv: boolean; precioConIgv: number; cantidadDisponible: number | null; plazoDias: number | null; referencia: string | null; fecha: string; masBarata: boolean }
 interface LineaDato {
-  id: string; material: string; unidad: string; color: string | null; cantidad: number; nota: string | null;
+  id: string; materialId: string; cotizaciones?: CotizacionDato[]; material: string; unidad: string; color: string | null; cantidad: number; nota: string | null;
   estado: EstadoLinea; comprado: number; recibido: number; compras?: CompraDato[];
 }
 interface PedidoDetalle {
@@ -23,7 +24,8 @@ const numero = (n: number) => new Intl.NumberFormat("es-PE", { maximumFractionDi
 // Evita que una resta como 0.3 - 0.1 se muestre como 0.19999999999999998.
 const redondear = (n: number) => Math.round(n * 1e6) / 1e6;
 const soles = (n: number) => `S/ ${n.toFixed(2)}`;
-type Abierto = { tipo: "compra" | "recepcion"; id: string } | null;
+type Relleno = { proveedor: string; cantidad: number; precio: number; igv: boolean };
+type Abierto = { tipo: "compra" | "recepcion" | "cotizacion"; id: string; relleno?: Relleno } | null;
 
 export function Pedido() {
   const { id } = useParams();
@@ -33,6 +35,7 @@ export function Pedido() {
   const proveedores = useCarga<{ nombre: string }[]>(verPrecios ? "/api/proveedores" : null);
   const puedeComprar = usuario ? puede(usuario.rol, "compra.registrar") : false;
   const puedeRecibir = usuario ? puede(usuario.rol, "recepcion.registrar") : false;
+  const puedeCotizar = usuario ? puede(usuario.rol, "cotizacion.registrar") : false;
   const puedeCorregir = usuario ? puede(usuario.rol, "pedido.corregir") : false;
   const [corrigiendo, setCorrigiendo] = useState<string | null>(null);
   const [abierto, setAbierto] = useState<Abierto>(null);
@@ -69,6 +72,7 @@ export function Pedido() {
     e.preventDefault();
     void ejecutar(() => api(`/api/pedidos/lineas/${lineaId}`, { method: "PATCH", body: JSON.stringify({ cantidad: Number((e.currentTarget.elements.namedItem("cantidad") as HTMLInputElement).value) }) }), () => setCorrigiendo(null));
   };
+  const anularCotizacion = (cotizacionId: string) => window.confirm("¿Anular esta cotización?") && ejecutar(() => api(`/api/cotizaciones/${cotizacionId}`, { method: "DELETE" }));
   const anular = (recepcionId: string) => window.confirm("¿Anular esta recepción? El stock volverá a bajar.") && ejecutar(() => api(`/api/recepciones/${recepcionId}`, { method: "DELETE" }));
 
   function guardarCompra(e: FormEvent<HTMLFormElement>, lineaId: string) {
@@ -82,6 +86,21 @@ export function Pedido() {
       cantidad: Number(valor("cantidad")),
       precioUnitario: Number(valor("precio")),
       incluyeIgv: (campos.namedItem("igv") as HTMLInputElement).checked,
+    });
+  }
+
+  function guardarCotizacion(e: FormEvent<HTMLFormElement>, lineaId: string) {
+    e.preventDefault();
+    const campos = e.currentTarget.elements;
+    const valor = (n: string) => (campos.namedItem(n) as HTMLInputElement).value.trim();
+    if (valor("precio") === "") { setError("Escribe el precio por unidad"); return; }
+    void enviar(`/api/pedidos/lineas/${lineaId}/cotizaciones`, {
+      proveedor: { nombre: valor("proveedor") },
+      precioUnitario: Number(valor("precio")),
+      incluyeIgv: (campos.namedItem("igv") as HTMLInputElement).checked,
+      ...(valor("disponible") ? { cantidadDisponible: Number(valor("disponible")) } : {}),
+      ...(valor("plazo") ? { plazoDias: Number(valor("plazo")) } : {}),
+      ...(valor("referencia") ? { referencia: valor("referencia") } : {}),
     });
   }
 
@@ -136,6 +155,28 @@ export function Pedido() {
                 </div>
               ))}
 
+            {l.cotizaciones && l.cotizaciones.length > 0 && !cancelado && (
+              <div className="flex flex-col gap-2 rounded-md border border-blue-100 bg-blue-50 p-3 text-sm">
+                <p className="font-medium">Cotizaciones (precio con IGV para comparar)</p>
+                {l.cotizaciones.map((q) => (
+                  <div key={q.id} className="flex flex-wrap items-center gap-2">
+                    <span>
+                      <span className="font-medium">{q.proveedor}</span> · {soles(q.precioUnitario)} {q.incluyeIgv ? "con IGV" : `sin IGV (${soles(q.precioConIgv)} con IGV)`}
+                      {q.cantidadDisponible !== null && ` · tiene ${numero(q.cantidadDisponible)} ${l.unidad}`}
+                      {q.plazoDias !== null && ` · plazo ${q.plazoDias} d`}
+                      {q.referencia && ` · ${q.referencia}`} · {fechaCorta(q.fecha)}
+                    </span>
+                    {q.masBarata && <Etiqueta tono="ok">Más barata</Etiqueta>}
+                    {puedeComprar && porComprar > 1e-9 && (
+                      <Boton variante="suave" aria-label={`Comprar con la cotización de ${q.proveedor}`} onClick={() => { setError(null); setAbierto({ tipo: "compra", id: l.id, relleno: { proveedor: q.proveedor, cantidad: redondear(Math.min(porComprar, q.cantidadDisponible ?? porComprar)), precio: q.precioUnitario, igv: q.incluyeIgv } }); }}>Comprar con esta</Boton>
+                    )}
+                    {puedeCotizar && <Boton variante="suave" disabled={enviando} aria-label={`Anular cotización de ${q.proveedor}`} onClick={() => anularCotizacion(q.id)}>Anular</Boton>}
+                  </div>
+                ))}
+              </div>
+            )}
+            {verPrecios && <p className="text-sm"><Link className="text-blue-700 hover:underline" to={`/materiales/${l.materialId}/precios`}>Ver historial de precios de {l.material}</Link></p>}
+
             {l.compras?.map((k) => (
               <div key={k.id} className="flex flex-col gap-2 rounded-md bg-gray-50 p-3 text-sm">
                 <p>
@@ -169,19 +210,37 @@ export function Pedido() {
             {puedeComprar && !cancelado && porComprar > 1e-9 && (abierto?.tipo === "compra" && abierto.id === l.id
               ? (
                 <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => guardarCompra(e, l.id)}>
-                  <Campo etiqueta="Proveedor" id={`proveedor-${l.id}`} aria-label="Proveedor" name="proveedor" list="lista-proveedores" defaultValue="" autoComplete="off" />
-                  <Campo etiqueta={`Cantidad comprada (${l.unidad})`} id={`cantidad-${l.id}`} aria-label="Cantidad comprada" name="cantidad" type="number" min="0" step={paso} defaultValue={porComprar} className="w-32" />
-                  <Campo etiqueta="Precio por unidad (S/)" id={`precio-${l.id}`} aria-label="Precio por unidad (S/)" name="precio" type="number" min="0" step="any" defaultValue="" className="w-32" />
-                  <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="igv" />El precio incluye IGV</label>
+                  <Campo etiqueta="Proveedor" id={`proveedor-${l.id}`} aria-label="Proveedor" name="proveedor" list="lista-proveedores" defaultValue={abierto.relleno?.proveedor ?? ""} autoComplete="off" />
+                  <Campo etiqueta={`Cantidad comprada (${l.unidad})`} id={`cantidad-${l.id}`} aria-label="Cantidad comprada" name="cantidad" type="number" min="0" step={paso} defaultValue={abierto.relleno?.cantidad ?? porComprar} className="w-32" />
+                  <Campo etiqueta="Precio por unidad (S/)" id={`precio-${l.id}`} aria-label="Precio por unidad (S/)" name="precio" type="number" min="0" step="any" defaultValue={abierto.relleno?.precio ?? ""} className="w-32" />
+                  <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="igv" defaultChecked={abierto.relleno?.igv ?? false} />El precio incluye IGV</label>
                   <Boton type="submit" disabled={enviando}>Guardar compra</Boton>
                   <Boton type="button" variante="suave" onClick={() => setAbierto(null)}>Cancelar</Boton>
                 </form>
               )
-              : <div><Boton onClick={() => { setError(null); setAbierto({ tipo: "compra", id: l.id }); }}>Registrar compra</Boton></div>)}
+              : null)}
+            {!cancelado && (puedeComprar || puedeCotizar) && !(abierto?.id === l.id && abierto.tipo !== "recepcion") && (
+              <div className="flex flex-wrap gap-2">
+                {puedeCotizar && <Boton variante="suave" onClick={() => { setError(null); setAbierto({ tipo: "cotizacion", id: l.id }); }}>Agregar cotización</Boton>}
+                {puedeComprar && porComprar > 1e-9 && <Boton onClick={() => { setError(null); setAbierto({ tipo: "compra", id: l.id }); }}>Registrar compra</Boton>}
+              </div>
+            )}
+            {puedeCotizar && !cancelado && abierto?.tipo === "cotizacion" && abierto.id === l.id && (
+              <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => guardarCotizacion(e, l.id)}>
+                <Campo etiqueta="Proveedor" id={`cot-proveedor-${l.id}`} aria-label="Proveedor de la cotización" name="proveedor" list="lista-proveedores" defaultValue="" autoComplete="off" />
+                <Campo etiqueta="Precio por unidad (S/)" id={`cot-precio-${l.id}`} aria-label="Precio cotizado (S/)" name="precio" type="number" min="0" step="any" defaultValue="" className="w-32" />
+                <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="igv" />El precio incluye IGV</label>
+                <Campo etiqueta={`Tiene disponible (${l.unidad})`} id={`cot-disp-${l.id}`} aria-label="Cantidad disponible" name="disponible" type="number" min="0" step={paso} defaultValue="" className="w-32" />
+                <Campo etiqueta="Plazo (días)" id={`cot-plazo-${l.id}`} aria-label="Plazo en días" name="plazo" type="number" min="0" step="1" defaultValue="" className="w-24" />
+                <Campo etiqueta="Contacto o enlace" id={`cot-ref-${l.id}`} aria-label="Contacto o enlace" name="referencia" defaultValue="" autoComplete="off" />
+                <Boton type="submit" disabled={enviando}>Guardar cotización</Boton>
+                <Boton type="button" variante="suave" onClick={() => setAbierto(null)}>Cancelar</Boton>
+              </form>
+            )}
           </Tarjeta>
         );
       })}
-      {puedeComprar && <datalist id="lista-proveedores">{(proveedores.datos ?? []).map((v) => <option key={v.nombre} value={v.nombre} />)}</datalist>}
+      {(puedeComprar || puedeCotizar) && <datalist id="lista-proveedores">{(proveedores.datos ?? []).map((v) => <option key={v.nombre} value={v.nombre} />)}</datalist>}
     </div>
   );
 }

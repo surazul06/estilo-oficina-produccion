@@ -496,3 +496,72 @@ test("crear un material desde el pedido: sin duplicar nombres, con parecidos y s
   expect(reg.some((m) => m.nombre.includes("Regat"))).toBe(true);
   void f;
 });
+
+// ───── Etapa 2: cotizaciones, historial de precios y proveedores ─────
+
+const cotizar = (app: App, lineaId: string, cuerpo: Record<string, unknown>, rol = "compras") => llamar(app, `/api/pedidos/lineas/${lineaId}/cotizaciones`, rol, cuerpo);
+
+test("compras cotiza una línea con varios proveedores; el detalle marca la más barata con IGV y solo lo ven los roles con precios", async () => {
+  const { app, idPedido, linea1 } = await pedidoConCompra();
+  expect((await cotizar(app, linea1, { proveedor: { nombre: "Ferretería A" }, precioUnitario: 100, incluyeIgv: false, cantidadDisponible: 4, plazoDias: 2, referencia: "wa.me/51999" })).status).toBe(201);
+  expect((await cotizar(app, linea1, { proveedor: { nombre: "ferreteria a" }, precioUnitario: 120, incluyeIgv: true })).status).toBe(201); // mismo proveedor, otra mayúscula
+  expect((await cotizar(app, linea1, { proveedor: { nombre: "Tienda B" }, precioUnitario: 110, incluyeIgv: true })).status).toBe(201);
+  const det = await leer<{ lineas: { cotizaciones: { proveedor: string; precioConIgv: number; masBarata: boolean; plazoDias: number | null; referencia: string | null }[]; compras: unknown[]; estado: string }[] }>(app, `/api/pedidos/${idPedido}`, "compras");
+  const q = det.lineas[0]!.cotizaciones;
+  expect(q).toHaveLength(3);
+  expect(q.find((x) => x.masBarata)).toMatchObject({ proveedor: "Tienda B", precioConIgv: 110 }); // 100 sin IGV = 118 con IGV
+  expect(q[0]).toMatchObject({ plazoDias: 2, referencia: "wa.me/51999" });
+  expect(det.lineas[0]!.estado).toBe("pedida"); // cotizar no es comprar
+  expect((await leer<{ nombre: string }[]>(app, "/api/proveedores")).filter((p) => p.nombre.toLowerCase().includes("ferreter"))).toHaveLength(1);
+  // quien no ve precios no recibe ni la clave
+  const ventas = await leer<{ lineas: Record<string, unknown>[] }>(app, `/api/pedidos/${idPedido}`, "ventas");
+  expect("cotizaciones" in ventas.lineas[0]!).toBe(false);
+  expect(JSON.stringify(ventas)).not.toMatch(/Ferretería|Tienda B|precio/i);
+});
+
+test("solo compras cotiza; se valida precio, cantidad entera y línea cancelada", async () => {
+  const { app, idPedido, linea1 } = await pedidoConCompra();
+  for (const rol of ["almacen", "planta", "ventas", "contabilidad"]) expect((await cotizar(app, linea1, { proveedor: { nombre: "X" }, precioUnitario: 1, incluyeIgv: true }, rol)).status).toBe(403);
+  expect((await cotizar(app, linea1, { proveedor: { nombre: "X" }, precioUnitario: -1, incluyeIgv: true })).status).toBe(400);
+  expect((await cotizar(app, linea1, { proveedor: { nombre: "" }, precioUnitario: 1, incluyeIgv: true })).status).toBe(400);
+  expect((await cotizar(app, linea1, { proveedor: { nombre: "X" }, precioUnitario: 1, incluyeIgv: true, cantidadDisponible: 2.5 })).status).toBe(400); // regatón se cuenta en unidades
+  expect((await cotizar(app, "no-existe", { proveedor: { nombre: "X" }, precioUnitario: 1, incluyeIgv: true })).status).toBe(404);
+  await llamar(app, `/api/pedidos/${idPedido}`, "almacen", undefined, "DELETE");
+  expect((await cotizar(app, linea1, { proveedor: { nombre: "X" }, precioUnitario: 1, incluyeIgv: true })).status).toBe(404);
+});
+
+test("anular una cotización la saca del detalle y del historial", async () => {
+  const { app, idPedido, linea1, f } = await pedidoConCompra();
+  const id = ((await (await cotizar(app, linea1, { proveedor: { nombre: "Ferretería A" }, precioUnitario: 3, incluyeIgv: true })).json()) as { id: string }).id;
+  expect((await llamar(app, `/api/cotizaciones/${id}`, "almacen", undefined, "DELETE")).status).toBe(403);
+  expect((await llamar(app, `/api/cotizaciones/${id}`, "compras", undefined, "DELETE")).status).toBe(200);
+  expect((await llamar(app, `/api/cotizaciones/${id}`, "compras", undefined, "DELETE")).status).toBe(409);
+  expect((await leer<{ lineas: { cotizaciones: unknown[] }[] }>(app, `/api/pedidos/${idPedido}`, "compras")).lineas[0]!.cotizaciones).toHaveLength(0);
+  expect((await leer<{ filas: unknown[] }>(app, `/api/materiales/${f.reg}/historial-precios`, "compras")).filas).toHaveLength(0);
+});
+
+test("el historial de precios junta lo cotizado y lo comprado de un material, con IGV, más reciente primero; sin permiso no se ve", async () => {
+  const { app, linea1, f } = await pedidoConCompra();
+  await cotizar(app, linea1, { proveedor: { nombre: "Tienda B", enlace: "https://tiendab.pe" }, precioUnitario: 2, incluyeIgv: false, referencia: "Pedir con Rosa", fecha: "2026-12-01" });
+  await comprar(app, linea1, 6);
+  const h = await leer<{ material: { nombre: string; unidad: string }; filas: { tipo: string; proveedor: string; precioConIgv: number; enlace: string | null; referencia: string | null }[] }>(app, `/api/materiales/${f.reg}/historial-precios`, "gerencia");
+  expect(h.material).toMatchObject({ nombre: "Regatón de PVC", unidad: "unidad" });
+  expect(h.filas.map((x) => x.tipo)).toEqual(["compra", "cotizacion"]); // la compra es de hoy, la cotización de diciembre 1
+  expect(h.filas[0]).toMatchObject({ proveedor: "Ferretería X", precioConIgv: 2 });
+  expect(h.filas[1]).toMatchObject({ proveedor: "Tienda B", precioConIgv: 2.36, enlace: "https://tiendab.pe", referencia: "Pedir con Rosa" });
+  for (const rol of ["ventas", "diseno", "coordinacion"]) expect((await app.request(`/api/materiales/${f.reg}/historial-precios`, { headers: { "x-rol": rol } })).status).toBe(403);
+  expect((await app.request(`/api/materiales/no-existe/historial-precios`, { headers: { "x-rol": "compras" } })).status).toBe(404);
+});
+
+test("la compra anulada deja de contar en el historial y el resumen de proveedores", async () => {
+  const { app, linea1, f } = await pedidoConCompra();
+  const k = ((await (await comprar(app, linea1, 6)).json()) as { id: string }).id;
+  const antes = await leer<{ nombre: string; compras: number; ultimaCompra: string | null }[]>(app, "/api/proveedores/resumen", "compras");
+  expect(antes.find((p) => p.nombre === "Ferretería X")).toMatchObject({ compras: 1 });
+  expect(antes.find((p) => p.nombre === "Ferretería X")!.ultimaCompra).not.toBeNull();
+  await llamar(app, `/api/compras/${k}`, "compras", undefined, "DELETE");
+  const despues = await leer<{ nombre: string; compras: number; ultimaCompra: string | null }[]>(app, "/api/proveedores/resumen", "compras");
+  expect(despues.find((p) => p.nombre === "Ferretería X")).toMatchObject({ compras: 0, ultimaCompra: null });
+  expect((await leer<{ filas: unknown[] }>(app, `/api/materiales/${f.reg}/historial-precios`, "compras")).filas).toHaveLength(0);
+  expect((await app.request("/api/proveedores/resumen", { headers: { "x-rol": "ventas" } })).status).toBe(403);
+});

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { puede } from "../../domain/permisos";
+import { puede, puedeVerPrecios } from "../../domain/permisos";
 import { fechaCorta } from "../formato";
 import { useSesion } from "../sesion";
 import { Celda, Etiqueta, Fila, Mensaje, Selector, Tabla, type Tono } from "../ui";
@@ -22,6 +22,7 @@ export function Pedidos() {
   const [estado, setEstado] = useState("");
   const { datos, error, cargando } = useCarga<PedidoFila[]>(estado ? `/api/pedidos?estado=${estado}` : "/api/pedidos");
   const puedeCrear = usuario ? puede(usuario.rol, "pedido.crear") : false;
+  const verProveedores = usuario ? puedeVerPrecios(usuario.rol) : false;
 
   // Los pedidos de reposición no tienen proyecto: van juntos bajo «Stock», primero; después cada proyecto.
   const grupos = new Map<string, { titulo: string; filas: PedidoFila[] }>();
@@ -37,7 +38,10 @@ export function Pedidos() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Pedidos</h1>
-        {puedeCrear && <Link to="/pedidos/nuevo" className="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Nuevo pedido</Link>}
+        <div className="flex items-center gap-4">
+          {verProveedores && <Link to="/proveedores" className="text-sm font-semibold text-blue-700 hover:underline">Proveedores</Link>}
+          {puedeCrear && <Link to="/pedidos/nuevo" className="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Nuevo pedido</Link>}
+        </div>
       </div>
       <p className="text-sm text-gray-600">Los materiales que se piden para fabricar o para reponer el almacén, y cómo va cada uno.</p>
       <div className="max-w-xs"><Selector etiqueta="Estado" id="estado" value={estado} onChange={(e) => setEstado(e.target.value)} opciones={FILTROS} /></div>

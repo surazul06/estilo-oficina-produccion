@@ -1,4 +1,4 @@
-// huella: 4782e8f2241c8417
+// huella: 5be142d93f98cf00
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -55815,6 +55815,7 @@ __export(exports_schema, {
   cambioEstadoItem: () => cambioEstadoItem,
   checklistNorma: () => checklistNorma,
   compra: () => compra,
+  cotizacion: () => cotizacion,
   despacho: () => despacho,
   itemProyecto: () => itemProyecto,
   lineaPedido: () => lineaPedido,
@@ -58714,6 +58715,7 @@ var PERMITIDOS = {
   "despacho.registrar": ["almacen", "coordinacion", "gerencia"],
   "pedido.crear": ["almacen", "planta", "coordinacion", "gerencia"],
   "pedido.corregir": ["almacen", "planta", "coordinacion", "gerencia", "compras"],
+  "cotizacion.registrar": ["compras"],
   "compra.registrar": ["compras"],
   "recepcion.registrar": ["almacen"]
 };
@@ -62873,6 +62875,24 @@ var compra = sqliteTable("compra", {
   check("compra_cantidad_positiva", sql`${t.cantidad} > 0`),
   check("compra_precio_no_negativo", sql`${t.precioUnitario} >= 0`)
 ]);
+var cotizacion = sqliteTable("cotizacion", {
+  id: id(),
+  lineaId: text("linea_id").notNull().references(() => lineaPedido.id),
+  proveedorId: text("proveedor_id").notNull().references(() => proveedor.id),
+  precioUnitario: real("precio_unitario").notNull(),
+  incluyeIgv: integer("incluye_igv", { mode: "boolean" }).notNull(),
+  cantidadDisponible: real("cantidad_disponible"),
+  plazoDias: integer("plazo_dias"),
+  referencia: text("referencia"),
+  fecha: fecha("fecha").notNull().$defaultFn(() => new Date),
+  registradoPor: text("registrado_por").notNull().references(() => usuario.id),
+  anuladaEn: fecha("anulada_en"),
+  anuladaPor: text("anulada_por").references(() => usuario.id),
+  creadoEn: creadoEn()
+}, (t) => [
+  check("cotizacion_precio_no_negativo", sql`${t.precioUnitario} >= 0`),
+  check("cotizacion_disponible_positiva", sql`${t.cantidadDisponible} is null or ${t.cantidadDisponible} > 0`)
+]);
 var recepcion = sqliteTable("recepcion", {
   id: id(),
   compraId: text("compra_id").notNull().references(() => compra.id),
@@ -66425,6 +66445,20 @@ function rutasVersiones({ db, almacen }) {
 
 // src/api/rutas/pedidos.ts
 init_zod();
+
+// src/domain/precios.ts
+var TASA_IGV = 0.18;
+var precioConIgv = (precio, incluyeIgv) => Math.round((incluyeIgv ? precio : precio * (1 + TASA_IGV)) * 1e4) / 1e4;
+function masBarata(cotizaciones) {
+  let mejor = null;
+  cotizaciones.forEach((c, i) => {
+    if (mejor === null || precioConIgv(c.precioUnitario, c.incluyeIgv) < precioConIgv(cotizaciones[mejor].precioUnitario, cotizaciones[mejor].incluyeIgv))
+      mejor = i;
+  });
+  return mejor;
+}
+
+// src/api/rutas/pedidos.ts
 var Linea = object({
   materialId: string2().min(1),
   color: string2().trim().min(1).max(60).nullish(),
@@ -66535,6 +66569,7 @@ function rutasPedidos({ db }) {
       throw new ErrorDominio("Pedido no encontrado", "no_encontrado");
     const lineas = await db.select({
       id: lineaPedido.id,
+      materialId: material.id,
       material: material.nombre,
       unidad: material.unidadCompra,
       color: lineaPedido.color,
@@ -66552,6 +66587,17 @@ function rutasPedidos({ db }) {
       anuladaEn: compra.anuladaEn
     }).from(compra).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(eq(lineaPedido.pedidoId, p.id)).orderBy(sql`compra.rowid`);
     const { recibidas } = await totales([p.id]);
+    const cotizaciones = verPrecios && lineas.length > 0 ? await db.select({
+      id: cotizacion.id,
+      lineaId: cotizacion.lineaId,
+      proveedor: proveedor.nombre,
+      precioUnitario: cotizacion.precioUnitario,
+      incluyeIgv: cotizacion.incluyeIgv,
+      cantidadDisponible: cotizacion.cantidadDisponible,
+      plazoDias: cotizacion.plazoDias,
+      referencia: cotizacion.referencia,
+      fecha: cotizacion.fecha
+    }).from(cotizacion).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id)).where(and(eq(lineaPedido.pedidoId, p.id), isNull(cotizacion.anuladaEn))).orderBy(sql`cotizacion.rowid`) : [];
     const recepciones = compras.length === 0 ? [] : await db.select({ id: recepcion.id, compraId: recepcion.compraId, cantidad: recepcion.cantidad, fecha: recepcion.fecha, anuladaEn: recepcion.anuladaEn }).from(recepcion).where(inArray(recepcion.compraId, compras.map((k) => k.id))).orderBy(sql`recepcion.rowid`);
     const salida = lineas.map((l) => {
       const suyas = compras.filter((k) => k.lineaId === l.id);
@@ -66559,17 +66605,34 @@ function rutasPedidos({ db }) {
       const comprado = vigentes.reduce((s, k) => s + k.cantidad, 0);
       const recibido = vigentes.reduce((s, k) => s + (recibidas.get(k.id) ?? 0), 0);
       const base = { ...l, estado: estadoLinea(l.cantidad, comprado, recibido), comprado, recibido };
-      return verPrecios ? { ...base, compras: suyas.map((k) => ({
-        id: k.id,
-        anulada: k.anuladaEn !== null,
-        proveedor: k.proveedor,
-        cantidad: k.cantidad,
-        precioUnitario: k.precioUnitario,
-        incluyeIgv: k.incluyeIgv,
-        fecha: k.fecha,
-        recibido: recibidas.get(k.id) ?? 0,
-        recepciones: recepciones.filter((x) => x.compraId === k.id).map((x) => ({ id: x.id, cantidad: x.cantidad, fecha: x.fecha, anulada: x.anuladaEn !== null }))
-      })) } : base;
+      const cotizadas = cotizaciones.filter((q) => q.lineaId === l.id);
+      const mejor = masBarata(cotizadas);
+      return verPrecios ? {
+        ...base,
+        cotizaciones: cotizadas.map((q, i) => ({
+          id: q.id,
+          proveedor: q.proveedor,
+          precioUnitario: q.precioUnitario,
+          incluyeIgv: q.incluyeIgv,
+          precioConIgv: precioConIgv(q.precioUnitario, q.incluyeIgv),
+          cantidadDisponible: q.cantidadDisponible,
+          plazoDias: q.plazoDias,
+          referencia: q.referencia,
+          fecha: q.fecha,
+          masBarata: i === mejor && cotizadas.length > 1
+        })),
+        compras: suyas.map((k) => ({
+          id: k.id,
+          anulada: k.anuladaEn !== null,
+          proveedor: k.proveedor,
+          cantidad: k.cantidad,
+          precioUnitario: k.precioUnitario,
+          incluyeIgv: k.incluyeIgv,
+          fecha: k.fecha,
+          recibido: recibidas.get(k.id) ?? 0,
+          recepciones: recepciones.filter((x) => x.compraId === k.id).map((x) => ({ id: x.id, cantidad: x.cantidad, fecha: x.fecha, anulada: x.anuladaEn !== null }))
+        }))
+      } : base;
     });
     const { anuladoEn, ...cabecera } = p;
     return c.json({ ...cabecera, motivo: p.proyectoId ? "proyecto" : "stock", estado: anuladoEn ? "anulado" : estadoPedido(salida.map((l) => l.estado)), lineas: salida });
@@ -66737,6 +66800,127 @@ function rutasPedidos({ db }) {
     if (!puedeVerPrecios(c.get("usuario").rol))
       throw new ErrorDominio("No tienes permiso para ver proveedores", "prohibido");
     return c.json(await db.select().from(proveedor).orderBy(proveedor.nombreNormalizado));
+  });
+  return r;
+}
+
+// src/api/rutas/precios.ts
+init_zod();
+var texto2 = (max) => string2().trim().min(1).max(max).nullish();
+var NuevaCotizacion = object({
+  proveedor: union2([
+    object({ id: string2().min(1) }),
+    object({ nombre: string2().trim().min(1, "El proveedor necesita nombre").max(120), contacto: texto2(120), telefono: texto2(40), enlace: texto2(300), nota: texto2(300) })
+  ]),
+  precioUnitario: number2().min(0, "El precio no puede ser negativo"),
+  incluyeIgv: boolean2(),
+  cantidadDisponible: number2().positive("La cantidad disponible debe ser mayor que 0").nullish(),
+  plazoDias: number2().int().min(0, "El plazo no puede ser negativo").max(365).nullish(),
+  referencia: texto2(300),
+  fecha: exports_coerce.date().nullish()
+});
+var verPrecios = (c) => {
+  if (!c.get("usuario") || !puedeVerPrecios(c.get("usuario").rol))
+    throw new ErrorDominio("No tienes permiso para ver precios ni proveedores", "prohibido");
+};
+function rutasPrecios({ db }) {
+  const r = new Hono2;
+  r.post("/pedidos/lineas/:lineaId/cotizaciones", guardia("cotizacion.registrar"), async (c) => {
+    const datos = await leerCuerpo(c, NuevaCotizacion);
+    const [linea] = await db.select({ id: lineaPedido.id, nombre: material.nombre, unidadCompra: material.unidadCompra }).from(lineaPedido).innerJoin(pedido, eq(lineaPedido.pedidoId, pedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(and(eq(lineaPedido.id, c.req.param("lineaId")), isNull(lineaPedido.anuladoEn), isNull(pedido.anuladoEn)));
+    if (!linea)
+      throw new ErrorDominio("Línea de pedido no encontrada", "no_encontrado");
+    if (datos.cantidadDisponible != null && esUnidadEntera(linea.unidadCompra) && !Number.isInteger(datos.cantidadDisponible)) {
+      throw new ErrorDominio(`${linea.nombre} se cuenta en ${linea.unidadCompra}s completas: la cantidad debe ser un número entero`);
+    }
+    let proveedorId;
+    if ("id" in datos.proveedor) {
+      const [p] = await db.select({ id: proveedor.id }).from(proveedor).where(eq(proveedor.id, datos.proveedor.id));
+      if (!p)
+        throw new ErrorDominio("Proveedor no encontrado", "no_encontrado");
+      proveedorId = p.id;
+    } else {
+      const clave = normalizarTexto(datos.proveedor.nombre);
+      await db.insert(proveedor).values({ nombre: datos.proveedor.nombre, nombreNormalizado: clave, contacto: datos.proveedor.contacto ?? null, telefono: datos.proveedor.telefono ?? null, enlace: datos.proveedor.enlace ?? null, nota: datos.proveedor.nota ?? null }).onConflictDoNothing();
+      const [p] = await db.select({ id: proveedor.id }).from(proveedor).where(eq(proveedor.nombreNormalizado, clave));
+      proveedorId = p.id;
+    }
+    const [k] = await db.insert(cotizacion).values({
+      lineaId: linea.id,
+      proveedorId,
+      precioUnitario: datos.precioUnitario,
+      incluyeIgv: datos.incluyeIgv,
+      cantidadDisponible: datos.cantidadDisponible ?? null,
+      plazoDias: datos.plazoDias ?? null,
+      referencia: datos.referencia ?? null,
+      fecha: datos.fecha ?? new Date,
+      registradoPor: c.get("usuario").id
+    }).returning({ id: cotizacion.id });
+    return c.json({ id: k.id }, 201);
+  });
+  r.delete("/cotizaciones/:id", guardia("cotizacion.registrar"), async (c) => {
+    const [k] = await db.select({ id: cotizacion.id, anuladaEn: cotizacion.anuladaEn }).from(cotizacion).where(eq(cotizacion.id, c.req.param("id")));
+    if (!k)
+      throw new ErrorDominio("Cotización no encontrada", "no_encontrado");
+    if (k.anuladaEn)
+      throw new ErrorDominio("Esta cotización ya estaba anulada", "conflicto");
+    await db.update(cotizacion).set({ anuladaEn: new Date, anuladaPor: c.get("usuario").id }).where(and(eq(cotizacion.id, k.id), isNull(cotizacion.anuladaEn)));
+    return c.json({ id: k.id, anulada: true });
+  });
+  r.get("/materiales/:id/historial-precios", requiereSesion, async (c) => {
+    verPrecios(c);
+    const [m] = await db.select({ id: material.id, nombre: material.nombre, unidad: material.unidadCompra }).from(material).where(eq(material.id, c.req.param("id")));
+    if (!m)
+      throw new ErrorDominio("Material no encontrado", "no_encontrado");
+    const compras = await db.select({
+      id: compra.id,
+      proveedorId: proveedor.id,
+      proveedor: proveedor.nombre,
+      contacto: proveedor.contacto,
+      telefono: proveedor.telefono,
+      enlace: proveedor.enlace,
+      precioUnitario: compra.precioUnitario,
+      incluyeIgv: compra.incluyeIgv,
+      cantidad: compra.cantidad,
+      fecha: compra.fecha,
+      color: lineaPedido.color,
+      pedidoId: lineaPedido.pedidoId
+    }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).where(and(eq(lineaPedido.materialId, m.id), isNull(compra.anuladaEn)));
+    const cotizadas = await db.select({
+      id: cotizacion.id,
+      proveedorId: proveedor.id,
+      proveedor: proveedor.nombre,
+      contacto: proveedor.contacto,
+      telefono: proveedor.telefono,
+      enlace: proveedor.enlace,
+      precioUnitario: cotizacion.precioUnitario,
+      incluyeIgv: cotizacion.incluyeIgv,
+      cantidad: cotizacion.cantidadDisponible,
+      fecha: cotizacion.fecha,
+      referencia: cotizacion.referencia,
+      plazoDias: cotizacion.plazoDias,
+      color: lineaPedido.color,
+      pedidoId: lineaPedido.pedidoId
+    }).from(cotizacion).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id)).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id)).where(and(eq(lineaPedido.materialId, m.id), isNull(cotizacion.anuladaEn)));
+    const filas = [
+      ...compras.map((x) => ({ ...x, tipo: "compra", referencia: null, plazoDias: null })),
+      ...cotizadas.map((x) => ({ ...x, tipo: "cotizacion" }))
+    ].map((x) => ({ ...x, precioConIgv: precioConIgv(x.precioUnitario, x.incluyeIgv) })).sort((a, b) => b.fecha.getTime() - a.fecha.getTime());
+    return c.json({ material: m, filas });
+  });
+  r.get("/proveedores/resumen", requiereSesion, async (c) => {
+    verPrecios(c);
+    const filas = await db.select({
+      id: proveedor.id,
+      nombre: proveedor.nombre,
+      contacto: proveedor.contacto,
+      telefono: proveedor.telefono,
+      enlace: proveedor.enlace,
+      nota: proveedor.nota,
+      compras: sql`count(${compra.id})`,
+      ultimaCompra: sql`max(${compra.fecha})`
+    }).from(proveedor).leftJoin(compra, and(eq(compra.proveedorId, proveedor.id), isNull(compra.anuladaEn))).groupBy(proveedor.id).orderBy(proveedor.nombreNormalizado);
+    return c.json(filas.map((f) => ({ ...f, compras: Number(f.compras), ultimaCompra: f.ultimaCompra === null ? null : new Date(Number(f.ultimaCompra)).toISOString() })));
   });
   return r;
 }
@@ -67044,6 +67228,7 @@ function crearApp(deps) {
   app.route("/api/items", rutasItems(deps));
   app.route("/api", rutasDespachos(deps));
   app.route("/api", rutasPedidos(deps));
+  app.route("/api", rutasPrecios(deps));
   return app;
 }
 // node_modules/@better-auth/core/dist/db/index.mjs

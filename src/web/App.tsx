@@ -13,7 +13,9 @@ import { NuevoPedido } from "./pages/NuevoPedido";
 import { Optimizacion } from "./pages/Optimizacion";
 import { Pedido } from "./pages/Pedido";
 import { Pedidos } from "./pages/Pedidos";
+import { PreciosMaterial } from "./pages/PreciosMaterial";
 import { Pendientes } from "./pages/Pendientes";
+import { Proveedores } from "./pages/Proveedores";
 import { Proyecto } from "./pages/Proyecto";
 import { Proyectos } from "./pages/Proyectos";
 import { Requerimiento } from "./pages/Requerimiento";
@@ -53,6 +55,8 @@ export function App() {
           <Route path="/modelos" element={<Modelos />} />
           <Route path="/modelos/:id" element={<Modelo />} />
           <Route path="/materiales" element={<Materiales />} />
+          <Route path="/materiales/:id/precios" element={<PreciosMaterial />} />
+          <Route path="/proveedores" element={<Proveedores />} />
           <Route path="/checklists" element={<Checklists />} />
           <Route path="*" element={<p className="text-gray-700">Esta página no existe</p>} />
         </Route>

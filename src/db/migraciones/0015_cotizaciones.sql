@@ -1,0 +1,21 @@
+CREATE TABLE `cotizacion` (
+	`id` text PRIMARY KEY NOT NULL,
+	`linea_id` text NOT NULL,
+	`proveedor_id` text NOT NULL,
+	`precio_unitario` real NOT NULL,
+	`incluye_igv` integer NOT NULL,
+	`cantidad_disponible` real,
+	`plazo_dias` integer,
+	`referencia` text,
+	`fecha` integer NOT NULL,
+	`registrado_por` text NOT NULL,
+	`anulada_en` integer,
+	`anulada_por` text,
+	`creado_en` integer NOT NULL,
+	FOREIGN KEY (`linea_id`) REFERENCES `linea_pedido`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`proveedor_id`) REFERENCES `proveedor`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`registrado_por`) REFERENCES `usuario`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`anulada_por`) REFERENCES `usuario`(`id`) ON UPDATE no action ON DELETE no action,
+	CONSTRAINT "cotizacion_precio_no_negativo" CHECK("cotizacion"."precio_unitario" >= 0),
+	CONSTRAINT "cotizacion_disponible_positiva" CHECK("cotizacion"."cantidad_disponible" is null or "cotizacion"."cantidad_disponible" > 0)
+);
