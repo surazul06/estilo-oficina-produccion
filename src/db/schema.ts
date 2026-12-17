@@ -334,6 +334,28 @@ export const compra = sqliteTable("compra", {
   check("compra_precio_no_negativo", sql`${t.precioUnitario} >= 0`),
 ]);
 
+/** Cotización de una línea de pedido: sirve para comparar proveedores sin comprar. Se anula, no se borra. */
+export const cotizacion = sqliteTable("cotizacion", {
+  id: id(),
+  lineaId: text("linea_id").notNull().references(() => lineaPedido.id),
+  proveedorId: text("proveedor_id").notNull().references(() => proveedor.id),
+  precioUnitario: real("precio_unitario").notNull(),
+  incluyeIgv: integer("incluye_igv", { mode: "boolean" }).notNull(),
+  /** Cuánto tiene el proveedor disponible (null si no lo dijo). */
+  cantidadDisponible: real("cantidad_disponible"),
+  plazoDias: integer("plazo_dias"),
+  /** Contacto, enlace o dónde se consiguió. */
+  referencia: text("referencia"),
+  fecha: fecha("fecha").notNull().$defaultFn(() => new Date()),
+  registradoPor: text("registrado_por").notNull().references(() => usuario.id),
+  anuladaEn: fecha("anulada_en"),
+  anuladaPor: text("anulada_por").references(() => usuario.id),
+  creadoEn: creadoEn(),
+}, (t) => [
+  check("cotizacion_precio_no_negativo", sql`${t.precioUnitario} >= 0`),
+  check("cotizacion_disponible_positiva", sql`${t.cantidadDisponible} is null or ${t.cantidadDisponible} > 0`),
+]);
+
 /** Lo que Almacén recibió de una compra. Una recepción equivocada se anula, no se borra. */
 export const recepcion = sqliteTable("recepcion", {
   id: id(),

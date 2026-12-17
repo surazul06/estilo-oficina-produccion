@@ -1,9 +1,10 @@
 import { Hono } from "hono";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { compra, itemProyecto, lineaPedido, material, pedido, proveedor, proyecto, recepcion, stock, usuario } from "../../db/schema";
+import { compra, cotizacion, itemProyecto, lineaPedido, material, pedido, proveedor, proyecto, recepcion, stock, usuario } from "../../db/schema";
 import { ErrorDominio } from "../../domain/errores";
 import { puedeVerPrecios } from "../../domain/permisos";
+import { masBarata, precioConIgv } from "../../domain/precios";
 import { estadoLinea, estadoPedido, TOLERANCIA, validarCompra, validarRecepcion } from "../../domain/pedidos";
 import { normalizarTexto } from "../../domain/texto";
 import { esUnidadEntera } from "../../domain/unidades";
@@ -112,13 +113,19 @@ export function rutasPedidos({ db }: Deps) {
     }).from(pedido).innerJoin(usuario, eq(pedido.solicitadoPor, usuario.id)).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)).where(eq(pedido.id, c.req.param("id")));
     if (!p) throw new ErrorDominio("Pedido no encontrado", "no_encontrado");
     const lineas = await db.select({
-      id: lineaPedido.id, material: material.nombre, unidad: material.unidadCompra, color: lineaPedido.color, cantidad: lineaPedido.cantidad, nota: lineaPedido.nota,
+      id: lineaPedido.id, materialId: material.id, material: material.nombre, unidad: material.unidadCompra, color: lineaPedido.color, cantidad: lineaPedido.cantidad, nota: lineaPedido.nota,
     }).from(lineaPedido).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(and(eq(lineaPedido.pedidoId, p.id), isNull(lineaPedido.anuladoEn))).orderBy(sql`linea_pedido.rowid`);
     const compras = await db.select({
       id: compra.id, lineaId: compra.lineaId, proveedor: proveedor.nombre, cantidad: compra.cantidad, precioUnitario: compra.precioUnitario, incluyeIgv: compra.incluyeIgv, fecha: compra.fecha, anuladaEn: compra.anuladaEn,
     }).from(compra).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
       .where(eq(lineaPedido.pedidoId, p.id)).orderBy(sql`compra.rowid`);
     const { recibidas } = await totales([p.id]);
+    // Cotizaciones vigentes de las líneas (solo para quien ve precios; las demás ni viajan).
+    const cotizaciones = verPrecios && lineas.length > 0 ? await db.select({
+      id: cotizacion.id, lineaId: cotizacion.lineaId, proveedor: proveedor.nombre, precioUnitario: cotizacion.precioUnitario, incluyeIgv: cotizacion.incluyeIgv,
+      cantidadDisponible: cotizacion.cantidadDisponible, plazoDias: cotizacion.plazoDias, referencia: cotizacion.referencia, fecha: cotizacion.fecha,
+    }).from(cotizacion).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id))
+      .where(and(eq(lineaPedido.pedidoId, p.id), isNull(cotizacion.anuladaEn))).orderBy(sql`cotizacion.rowid`) : [];
     // Todas las recepciones (también las anuladas, marcadas) para poder anular una; solo viajan dentro de `compras`.
     const recepciones = compras.length === 0 ? [] : await db.select({ id: recepcion.id, compraId: recepcion.compraId, cantidad: recepcion.cantidad, fecha: recepcion.fecha, anuladaEn: recepcion.anuladaEn })
       .from(recepcion).where(inArray(recepcion.compraId, compras.map((k) => k.id))).orderBy(sql`recepcion.rowid`);
@@ -130,8 +137,12 @@ export function rutasPedidos({ db }: Deps) {
       const recibido = vigentes.reduce((s, k) => s + (recibidas.get(k.id) ?? 0), 0);
       const base = { ...l, estado: estadoLinea(l.cantidad, comprado, recibido), comprado, recibido };
       // Quien no ve precios no recibe ni la clave `compras`: ni proveedor, ni precio, ni monto.
+      const cotizadas = cotizaciones.filter((q) => q.lineaId === l.id);
+      const mejor = masBarata(cotizadas);
       return verPrecios
-        ? { ...base, compras: suyas.map((k) => ({ id: k.id, anulada: k.anuladaEn !== null, proveedor: k.proveedor, cantidad: k.cantidad, precioUnitario: k.precioUnitario, incluyeIgv: k.incluyeIgv, fecha: k.fecha, recibido: recibidas.get(k.id) ?? 0,
+        ? { ...base, cotizaciones: cotizadas.map((q, i) => ({ id: q.id, proveedor: q.proveedor, precioUnitario: q.precioUnitario, incluyeIgv: q.incluyeIgv, precioConIgv: precioConIgv(q.precioUnitario, q.incluyeIgv),
+            cantidadDisponible: q.cantidadDisponible, plazoDias: q.plazoDias, referencia: q.referencia, fecha: q.fecha, masBarata: i === mejor && cotizadas.length > 1 })),
+          compras: suyas.map((k) => ({ id: k.id, anulada: k.anuladaEn !== null, proveedor: k.proveedor, cantidad: k.cantidad, precioUnitario: k.precioUnitario, incluyeIgv: k.incluyeIgv, fecha: k.fecha, recibido: recibidas.get(k.id) ?? 0,
           recepciones: recepciones.filter((x) => x.compraId === k.id).map((x) => ({ id: x.id, cantidad: x.cantidad, fecha: x.fecha, anulada: x.anuladaEn !== null })) })) }
         : base;
     });

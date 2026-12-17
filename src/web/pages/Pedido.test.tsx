@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { eq } from "drizzle-orm";
-import { compra, lineaPedido, material, pedido, proveedor, recepcion, stock } from "../../db/schema";
+import { compra, cotizacion, lineaPedido, material, pedido, proveedor, recepcion, stock } from "../../db/schema";
 import { proyectoConItems } from "../fixturas";
 import { entornoWeb, montar, screen, usarDom } from "../prueba";
 
@@ -254,4 +254,38 @@ test("ventas no ve ningún botón de corregir ni de cancelar", async () => {
   await screen.findByRole("heading", { name: "Pedido" });
   const texto = document.body.textContent ?? "";
   expect(texto).not.toMatch(/Cancelar pedido|Corregir cantidad|Anular compra|Quitar línea/);
+});
+
+test("compras agrega cotizaciones, ve «Más barata» y «Comprar con esta» llena el formulario de compra", async () => {
+  const { deps, pedidoId, lineaId } = await conPedido("compras");
+  montar(`/pedidos/${pedidoId}`);
+  await screen.findByRole("heading", { name: "Pedido" });
+  const cotizar = async (prov: string, precio: string, disp: string) => {
+    fireEvent.click(screen.getByRole("button", { name: "Agregar cotización" }));
+    fireEvent.input(screen.getByLabelText("Proveedor de la cotización"), { target: { value: prov } });
+    fireEvent.input(screen.getByLabelText("Precio cotizado (S/)"), { target: { value: precio } });
+    fireEvent.input(screen.getByLabelText("Cantidad disponible"), { target: { value: disp } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cotización" }));
+  };
+  await cotizar("Ferretería Lima", "4", "50");
+  await waitFor(async () => expect(await deps.db.select().from(cotizacion)).toHaveLength(1));
+  await screen.findByText(/Ferretería Lima/);
+  await cotizar("Maderera Sur", "3", "8");
+  await waitFor(async () => expect(await deps.db.select().from(cotizacion)).toHaveLength(2));
+  await screen.findByText("Más barata");
+  fireEvent.click(await screen.findByRole("button", { name: "Comprar con la cotización de Maderera Sur" }));
+  expect((screen.getByLabelText("Proveedor") as HTMLInputElement).value).toBe("Maderera Sur");
+  expect((screen.getByLabelText("Cantidad comprada") as HTMLInputElement).value).toBe("8");
+  expect((screen.getByLabelText("Precio por unidad (S/)") as HTMLInputElement).value).toBe("3");
+  expect((await deps.db.select().from(cotizacion))[0]!.lineaId).toBe(lineaId);
+});
+
+test("ventas no ve nada de cotizaciones", async () => {
+  const { deps, pedidoId, lineaId } = await conPedido("ventas");
+  const [prov] = await deps.db.insert(proveedor).values({ nombre: "Maderera Sur", nombreNormalizado: "maderera sur" }).returning();
+  await deps.db.insert(cotizacion).values({ lineaId, proveedorId: prov!.id, precioUnitario: 3, incluyeIgv: true, registradoPor: "usuario-compras" });
+  montar(`/pedidos/${pedidoId}`);
+  await screen.findByRole("heading", { name: "Pedido" });
+  const texto = document.body.textContent ?? "";
+  for (const palabra of [/cotiz/i, /Maderera/i, /historial de precios/i]) expect(texto).not.toMatch(palabra);
 });
