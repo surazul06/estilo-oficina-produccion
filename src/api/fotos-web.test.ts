@@ -41,3 +41,8 @@ test("sin GOOGLE_CSE_KEY y GOOGLE_CSE_CX se usa Openverse; con ambas, Google", a
   await buscadorDeEntorno({ GOOGLE_CSE_KEY: "k", GOOGLE_CSE_CX: "c" }).buscar("x");
   expect(pedidos.map((p) => new URL(p).host)).toEqual(["api.openverse.org", "api.openverse.org", "www.googleapis.com"]);
 });
+
+test("si Google rechaza la clave, el error dice qué respondió Google", async () => {
+  globalThis.fetch = (async (_u: RequestInfo | URL) => Response.json({ error: { message: "Custom Search API has not been used in project 123 before or it is disabled." } }, { status: 403 })) as typeof fetch;
+  await expect(buscadorGoogle("CLAVE", "CX").buscar("x")).rejects.toThrow(/Google respondió 403: Custom Search API has not been used/);
+});

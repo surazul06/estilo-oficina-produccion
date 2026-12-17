@@ -93,7 +93,11 @@ export function rutasMateriales({ db, almacen, fotos = buscadorOpenverse() }: De
     if (!m) throw new ErrorDominio("Material no encontrado", "no_encontrado");
     const consulta = (c.req.query("q") ?? "").trim() || m.nombre;
     try { return c.json({ consulta, opciones: await fotos.buscar(consulta) }); }
-    catch { throw new ErrorDominio("No pude buscar fotos ahora. Prueba de nuevo en un momento o sube una foto propia", "conflicto"); }
+    catch (e) {
+      console.error("Búsqueda de fotos:", e);
+      const detalle = e instanceof Error && e.message ? ` (${e.message})` : "";
+      throw new ErrorDominio(`No pude buscar fotos ahora${detalle}. Prueba de nuevo en un momento o sube una foto propia`, "conflicto");
+    }
   });
 
   /** Guarda como foto del material la opción elegida: la API la descarga y la guarda en el almacén (no queda enlazada a internet). */

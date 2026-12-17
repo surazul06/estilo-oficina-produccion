@@ -1,4 +1,4 @@
-// huella: f0a78d4800d73d97
+// huella: 72e98232e24c8de8
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -66278,8 +66278,10 @@ function buscadorGoogle(clave, cx) {
   return {
     async buscar(consulta) {
       const r = await fetch(`https://www.googleapis.com/customsearch/v1?${new URLSearchParams({ key: clave, cx, q: consulta, searchType: "image", num: "8", safe: "active", gl: "pe", hl: "es" })}`, { headers: UA, signal: AbortSignal.timeout(1e4) });
-      if (!r.ok)
-        throw new Error(`Google respondió ${r.status}`);
+      if (!r.ok) {
+        const e = await r.json().catch(() => null);
+        throw new Error(`Google respondió ${r.status}${e?.error?.message ? `: ${e.error.message}`.slice(0, 220) : ""}`);
+      }
       const d = await r.json();
       return (d.items ?? []).map((x) => ({ url: x.image?.thumbnailLink ?? "", titulo: x.title ?? "", fuente: x.displayLink ?? "" })).filter((x) => urlDeFotoValida(x.url));
     },
@@ -66378,8 +66380,10 @@ function rutasMateriales({ db, almacen, fotos = buscadorOpenverse() }) {
     const consulta = (c.req.query("q") ?? "").trim() || m.nombre;
     try {
       return c.json({ consulta, opciones: await fotos.buscar(consulta) });
-    } catch {
-      throw new ErrorDominio("No pude buscar fotos ahora. Prueba de nuevo en un momento o sube una foto propia", "conflicto");
+    } catch (e) {
+      console.error("Búsqueda de fotos:", e);
+      const detalle = e instanceof Error && e.message ? ` (${e.message})` : "";
+      throw new ErrorDominio(`No pude buscar fotos ahora${detalle}. Prueba de nuevo en un momento o sube una foto propia`, "conflicto");
     }
   });
   r.post("/:id/foto-web", guardia("stock.editar"), async (c) => {

@@ -38,7 +38,10 @@ export function buscadorGoogle(clave: string, cx: string): BuscadorFotos {
   return {
     async buscar(consulta) {
       const r = await fetch(`https://www.googleapis.com/customsearch/v1?${new URLSearchParams({ key: clave, cx, q: consulta, searchType: "image", num: "8", safe: "active", gl: "pe", hl: "es" })}`, { headers: UA, signal: AbortSignal.timeout(10_000) });
-      if (!r.ok) throw new Error(`Google respondió ${r.status}`);
+      if (!r.ok) {
+        const e = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
+        throw new Error(`Google respondió ${r.status}${e?.error?.message ? `: ${e.error.message}`.slice(0, 220) : ""}`);
+      }
       const d = (await r.json()) as { items?: { title?: string; displayLink?: string; image?: { thumbnailLink?: string } }[] };
       return (d.items ?? [])
         .map((x) => ({ url: x.image?.thumbnailLink ?? "", titulo: x.title ?? "", fuente: x.displayLink ?? "" }))
