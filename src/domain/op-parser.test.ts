@@ -107,3 +107,13 @@ test("una cantidad 0 se trata como no legible: se avisa y no se manda al servido
   expect(r.items[1]!.cantidad).toBeNull();
   expect(r.avisos.some((a) => /ítem 2.*cantidad/i.test(a))).toBe(true);
 });
+
+test("lee el código del mueble de la columna «Cód.» y deja null si la celda está vacía", () => {
+  const frag = [
+    ...opDePrueba(),
+    { texto: "S-B1", x: 112, y: opDePrueba().find((x) => x.texto === "1" && x.x < 80 && x.pagina === 1)!.y, ancho: 20, pagina: 1 },
+  ];
+  const r = leerOrdenDePedido(frag);
+  expect(r.items[0]!.codigo).toBe("S-B1");
+  expect(r.items[1]!.codigo).toBeNull();
+});

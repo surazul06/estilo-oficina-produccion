@@ -19,6 +19,7 @@ import type { ProyectoFila } from "./Proyectos";
 interface ItemDato {
   id: string; proyectoId: string; descripcion: string; cantidad: number; estado: EstadoItem; revision: number;
   versionModeloId: string | null; versionCongeladaId: string | null; colores: Record<string, string>;
+  codigo: string | null; material: string | null; tubo: string | null; medida: string | null;
   archivoFuenteId: string | null; paginaFuente: number | null;
 }
 interface PiezaDato { id: string; nombre: string; area: "melamina" | "metal" | "tercero"; materialId: string | null; cantidadPorUnidad: number; largoMm: number | null; anchoMm: number | null }
@@ -107,10 +108,6 @@ export function Item() {
   const resumenDesp = despachos.datos?.resumen;
   const disponiblesParaDespachar = resumenDesp ? Math.max(0, Math.min(resumenDesp.pendientes, resumenDesp.listas === null ? resumenDesp.pendientes : resumenDesp.listas - resumenDesp.despachadas)) : 0;
   const ultimaRevision = historial.datos?.revisiones.at(-1);
-  const versionesValidadas = (modelos.datos ?? []).flatMap((m) => {
-    const v = [...m.versiones].filter((x) => x.estado === "validada").sort((a, b) => b.numero - a.numero)[0];
-    return v ? [{ valor: v.id, texto: `${m.codigo} · ${m.nombre} (v${v.numero})` }] : [];
-  });
 
   async function transicionar(hacia: EstadoItem, texto: string, conChecklist: boolean) {
     setError(null);
@@ -190,14 +187,23 @@ export function Item() {
     }
   }
 
+  // Cada mueble muestra solo los colores que usa: una silla de polipropileno no pide color de melamina.
+  const contexto = `${it.descripcion} ${it.material ?? ""}`.toLowerCase();
+  const colorVisible = (c: (typeof CLAVES_COLOR)[number]) => {
+    if (it.colores[c]) return true;
+    if (c === "asiento" || c === "respaldo") return /silla|taburete|banca|butaca/.test(contexto);
+    if (c === "melamina" || c === "canto") return /melamina|madera|mdf|escritorio|mesa|anaquel|estante|casillero/.test(contexto);
+    return true;
+  };
+
   async function guardarDatos(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const campos = e.currentTarget.elements;
-    const leer = (n: string) => (campos.namedItem(n) as HTMLInputElement | HTMLSelectElement).value.trim();
+    const leer = (n: string) => (campos.namedItem(n) as HTMLInputElement | HTMLSelectElement | null)?.value.trim() ?? "";
     const colores = Object.fromEntries(CLAVES_COLOR.map((c) => [c, leer(`color-${c}`)]).filter(([, v]) => v !== ""));
     setErrorDatos(null);
     try {
-      await api(`/api/items/${it.id}`, { method: "PATCH", body: JSON.stringify({ cantidad: Number(leer("cantidad")), versionModeloId: leer("modelo") || undefined, colores }) });
+      await api(`/api/items/${it.id}`, { method: "PATCH", body: JSON.stringify({ cantidad: Number(leer("cantidad")), codigo: leer("codigo"), material: leer("material"), tubo: leer("tubo"), medida: leer("medida"), colores }) });
       recargarTodo();
     } catch (err) {
       setErrorDatos(mensajeDe(err));
@@ -237,12 +243,6 @@ export function Item() {
           <Link className={BOTON_ENLACE} to={`/proyectos/${id}/items/${it.id}/despiece${consulta.size > 0 ? `?${consulta.toString()}` : ""}`}>Despiece</Link>
           <Link className={BOTON_ENLACE} to={`/proyectos/${id}/optimizacion`}>Optimización</Link>
         </nav>
-        <section aria-label="Datos del ítem" className="grid gap-x-8 gap-y-4 border-t border-gray-200 p-5 sm:grid-cols-2 lg:grid-cols-4">
-          <Dato etiqueta="Cantidad">{it.cantidad}</Dato>
-          <Dato etiqueta="Modelo">{version.datos ? `${d?.modeloNombre ?? "—"} (v${version.datos.numero})` : "Sin modelo enlazado todavía"}</Dato>
-          <Dato etiqueta="Revisión">{it.revision}</Dato>
-          {Object.entries(it.colores).map(([clave, valor]) => <Dato key={clave} etiqueta={ETIQUETA_COLOR[clave as keyof typeof ETIQUETA_COLOR] ?? clave}>{valor}</Dato>)}
-        </section>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -307,18 +307,60 @@ export function Item() {
             </Tarjeta>
           )}
 
-          {puedeEditarDatos && (
-            <Tarjeta>
-              <h2 className="mb-2 text-lg font-semibold">Datos del ítem</h2>
-              <form onSubmit={guardarDatos} className="grid gap-3 sm:grid-cols-2">
-                <Campo etiqueta="Cantidad" id="cantidad" name="cantidad" type="number" min={1} step={1} defaultValue={it.cantidad} required />
-                <Selector etiqueta="Modelo" id="modelo" name="modelo" defaultValue={it.versionModeloId ?? ""} opciones={[{ valor: "", texto: "Sin modelo todavía" }, ...versionesValidadas]} />
-                {CLAVES_COLOR.map((c) => <Campo key={c} etiqueta={CAMPO_COLOR[c]} id={`color-${c}`} name={`color-${c}`} defaultValue={it.colores[c] ?? ""} />)}
-                {errorDatos && <div className="sm:col-span-2"><Mensaje>{errorDatos}</Mensaje></div>}
-                <div className="sm:col-span-2"><Boton type="submit">Guardar cambios</Boton></div>
-              </form>
-            </Tarjeta>
-          )}
+          <Tarjeta>
+            <section aria-label="Datos del ítem">
+            <h2 className="mb-3 text-lg font-semibold">Datos del ítem</h2>
+            {puedeEditarDatos
+              ? (
+                <form onSubmit={guardarDatos} className="flex flex-col gap-4">
+                  <fieldset className="grid gap-3 sm:grid-cols-2">
+                    <legend className="mb-1 text-sm font-semibold text-gray-700">Identificación</legend>
+                    <Campo etiqueta="Código (el de la ficha o plano)" id="codigo" name="codigo" defaultValue={it.codigo ?? ""} placeholder="S-B1" />
+                    <Campo etiqueta="Cantidad" id="cantidad" name="cantidad" type="number" min={1} step={1} defaultValue={it.cantidad} required />
+                  </fieldset>
+                  <fieldset className="grid gap-3 sm:grid-cols-2">
+                    <legend className="mb-1 text-sm font-semibold text-gray-700">Materiales</legend>
+                    <Campo etiqueta="Material" id="material" name="material" defaultValue={it.material ?? ""} placeholder="Polipropileno" />
+                    <Campo etiqueta="Medida" id="medida" name="medida" defaultValue={it.medida ?? ""} placeholder="40x40, h=86 cm" />
+                    <div className="sm:col-span-2"><Campo etiqueta="Tipo de tubo" id="tubo" name="tubo" defaultValue={it.tubo ?? ""} placeholder='Redondo Ø 1"x1.2 mm' /></div>
+                  </fieldset>
+                  <fieldset className="grid gap-3 sm:grid-cols-2">
+                    <legend className="mb-1 text-sm font-semibold text-gray-700">Colores</legend>
+                    {CLAVES_COLOR.filter(colorVisible).map((c) => <Campo key={c} etiqueta={CAMPO_COLOR[c]} id={`color-${c}`} name={`color-${c}`} defaultValue={it.colores[c] ?? ""} />)}
+                  </fieldset>
+                  {errorDatos && <Mensaje>{errorDatos}</Mensaje>}
+                  <div><Boton type="submit">Guardar cambios</Boton></div>
+                </form>
+              )
+              : (
+                <div className="flex flex-col gap-4">
+                  <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                    <Dato etiqueta="Código">{it.codigo ?? "—"}</Dato>
+                    <Dato etiqueta="Cantidad">{it.cantidad}</Dato>
+                    <Dato etiqueta="Material">{it.material ?? "—"}</Dato>
+                    <Dato etiqueta="Medida">{it.medida ?? "—"}</Dato>
+                    <Dato etiqueta="Tipo de tubo">{it.tubo ?? "—"}</Dato>
+                    <Dato etiqueta="Revisión">{it.revision}</Dato>
+                  </div>
+                  <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                    {CLAVES_COLOR.filter(colorVisible).map((c) => <Dato key={c} etiqueta={ETIQUETA_COLOR[c]}>{it.colores[c] ?? "—"}</Dato>)}
+                  </div>
+                </div>
+              )}
+            <div className="mt-4 border-t border-gray-100 pt-3 text-sm" aria-label="Despiece del ítem">
+              {version.datos
+                ? <p className="text-gray-700">{`Despiece: ${d?.modeloNombre ?? "modelo"} (v${version.datos.numero})`}</p>
+                : it.codigo
+                  ? (
+                    <p className="text-amber-900">
+                      {`Aún no hay despiece para ${it.codigo}. `}
+                      {puede(rol, "biblioteca.editar") && <Link className="font-semibold text-blue-700 hover:underline" to={`/modelos?codigo=${encodeURIComponent(it.codigo)}&nombre=${encodeURIComponent(it.descripcion)}`}>Crear modelo con este código</Link>}
+                    </p>
+                  )
+                  : <p className="text-gray-600">Escribe el código de la ficha para enlazar el despiece de este mueble.</p>}
+            </div>
+            </section>
+          </Tarjeta>
 
           {d?.aprobado && (
             <Tarjeta>

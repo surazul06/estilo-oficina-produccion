@@ -14,7 +14,7 @@ import { guardia, requiereSesion } from "../auth-middleware";
 import type { Deps, VariablesApp } from "../tipos";
 import { leerCuerpo } from "../validar";
 import { prepararRevision } from "./checklists";
-import { ItemCambio, verificarVersion } from "./proyectos";
+import { ItemCambio, verificarVersion, versionPorCodigo } from "./proyectos";
 
 const Transicion = z.object({
   hacia: z.enum(ESTADOS_ITEM),
@@ -149,6 +149,11 @@ export function rutasItems({ db, config }: Deps) {
       throw new ErrorDominio("Un ítem aprobado no se edita: reábrelo con un motivo y vuelve a revisarlo", "conflicto");
     }
     const cambios = await leerCuerpo(c, ItemCambio);
+    // Al escribir o cambiar el código, el ítem se enlaza solo con el modelo de ese código (si existe y está validado).
+    if (cambios.codigo !== undefined && cambios.versionModeloId === undefined && (cambios.codigo ?? "").trim().toLowerCase() !== (it.codigo ?? "").trim().toLowerCase()) {
+      const v = await versionPorCodigo(db, cambios.codigo, cambios.descripcion ?? it.descripcion);
+      if (v) cambios.versionModeloId = v;
+    }
     // Si cambia el modelo o la descripción, el modelo resultante debe ser del mismo tipo de mueble que el ítem.
     if (cambios.versionModeloId !== undefined || cambios.descripcion !== undefined) {
       await verificarVersion(db, cambios.versionModeloId !== undefined ? cambios.versionModeloId : it.versionModeloId, cambios.descripcion ?? it.descripcion);

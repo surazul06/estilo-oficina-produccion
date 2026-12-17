@@ -15,14 +15,13 @@ export const ICONOS = {
   checklists: <Icono><path d="M9 6h11M9 12h11M9 18h11" /><path d="M3.5 6l1.2 1.2L6.8 5M3.5 12l1.2 1.2L6.8 11M3.5 18l1.2 1.2L6.8 17" /></Icono>,
 };
 
-export interface Modulo { a: string; texto: string; icono: ReactNode; descripcion: string; color: string; ver: (rol: RolSesion) => boolean }
+export interface Modulo { a: string; /** Rutas donde el menú marca este módulo como activo (además de su enlace). */ rutas?: string[]; texto: string; icono: ReactNode; descripcion: string; color: string; ver: (rol: RolSesion) => boolean }
 
 /** Los módulos de la app: el menú de arriba y la pantalla de Inicio salen de esta misma lista. */
 export const MODULOS: Modulo[] = [
   { a: "/pendientes", texto: "Pendientes", icono: ICONOS.pendientes, descripcion: "Lo que te toca hacer ahora, lo urgente primero.", color: "bg-red-100 text-red-700", ver: () => true },
-  { a: "/proyectos", texto: "Proyectos", icono: ICONOS.proyectos, descripcion: "Obras, ítems, avance y fichas de fabricación.", color: "bg-blue-100 text-blue-700", ver: () => true },
-  { a: "/modelos", texto: "Modelos", icono: ICONOS.modelos, descripcion: "Muebles tipo y su despiece (qué piezas lleva cada uno).", color: "bg-violet-100 text-violet-700", ver: () => true },
+  { a: "/proyectos", rutas: ["/proyectos", "/modelos"], texto: "Proyectos", icono: ICONOS.proyectos, descripcion: "Obras, ítems, avance y fichas de fabricación. Incluye el catálogo de modelos.", color: "bg-blue-100 text-blue-700", ver: () => true },
   { a: "/compras", texto: "Compras", icono: ICONOS.pedidos, descripcion: "Pedidos, proveedores, precios y comprobantes.", color: "bg-emerald-100 text-emerald-700", ver: () => true },
-  { a: "/materiales", texto: "Materiales", icono: ICONOS.materiales, descripcion: "Insumos que se compran: ubicación, fotos y stock por color.", color: "bg-amber-100 text-amber-800", ver: (rol) => rol !== "ventas" },
+  { a: "/almacen", rutas: ["/almacen"], texto: "Almacén", icono: ICONOS.materiales, descripcion: "Materiales, ubicación y stock; carga de stock desde Excel.", color: "bg-amber-100 text-amber-800", ver: (rol) => rol !== "ventas" },
   { a: "/checklists", texto: "Checklists", icono: ICONOS.checklists, descripcion: "Listas de verificación de calidad por tipo de mueble.", color: "bg-slate-200 text-slate-700", ver: (rol) => puede(rol, "checklist.editar") },
 ];

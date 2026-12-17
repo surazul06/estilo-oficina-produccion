@@ -1,4 +1,4 @@
-// huella: 1fa9b27069347585
+// huella: 70231609ea018983
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -62746,6 +62746,10 @@ var itemProyecto = sqliteTable("item_proyecto", {
   proyectoId: text("proyecto_id").notNull().references(() => proyecto.id),
   descripcion: text("descripcion").notNull(),
   cantidad: integer("cantidad").notNull(),
+  codigo: text("codigo"),
+  material: text("material"),
+  tubo: text("tubo"),
+  medida: text("medida"),
   versionModeloId: text("version_modelo_id").references(() => versionModelo.id),
   versionCongeladaId: text("version_congelada_id").references(() => versionModelo.id),
   estado: text("estado", { enum: ESTADOS_ITEM }).notNull().default("por_revisar"),
@@ -65879,6 +65883,10 @@ var ItemBase = object({
   descripcion: string2().trim().min(1),
   cantidad: number2().int().positive(),
   versionModeloId: string2().min(1).nullish(),
+  codigo: string2().trim().max(60).nullish(),
+  material: string2().trim().max(120).nullish(),
+  tubo: string2().trim().max(120).nullish(),
+  medida: string2().trim().max(120).nullish(),
   colores: partialRecord(_enum(CLAVES_COLOR), string2().trim().min(1)).optional(),
   archivoFuenteId: string2().min(1).nullish(),
   paginaFuente: number2().int().positive().nullish()
@@ -65891,6 +65899,21 @@ var ImportarProyecto = object({
   archivoFuenteId: string2().min(1).nullish()
 });
 var ItemCambio = ItemBase.partial();
+async function versionPorCodigo(db, codigo, descripcion) {
+  const limpio = (codigo ?? "").trim().toLowerCase();
+  if (limpio === "")
+    return null;
+  const filas = await db.select({ id: versionModelo.id, numero: versionModelo.numero, estado: versionModelo.estado, codigo: modelo.codigo }).from(versionModelo).innerJoin(modelo, eq(modelo.id, versionModelo.modeloId));
+  const id = filas.filter((v) => v.estado === "validada" && v.codigo.trim().toLowerCase() === limpio).sort((a, b) => b.numero - a.numero)[0]?.id ?? null;
+  if (!id)
+    return null;
+  try {
+    await verificarVersion(db, id, descripcion);
+  } catch {
+    return null;
+  }
+  return id;
+}
 async function verificarVersion(db, versionModeloId, descripcion) {
   if (!versionModeloId)
     return;
@@ -65909,7 +65932,9 @@ function rutasProyectos({ db, almacen }) {
   });
   r.get("/", requiereSesion, async (c) => c.json(await db.select().from(proyecto).where(eq(proyecto.estado, c.req.query("estado") === "archivado" ? "archivado" : "activo"))));
   r.post("/importar", guardia("proyecto.crear"), async (c) => {
-    const { proyecto: datos, items, archivoFuenteId } = await leerCuerpo(c, ImportarProyecto);
+    const cuerpo = await leerCuerpo(c, ImportarProyecto);
+    const { proyecto: datos, archivoFuenteId } = cuerpo;
+    const items = await Promise.all(cuerpo.items.map(async (i) => ({ ...i, versionModeloId: i.versionModeloId ?? await versionPorCodigo(db, i.codigo, i.descripcion) })));
     if (datos.codigoOp) {
       const [igual] = await db.select({ id: proyecto.id }).from(proyecto).where(eq(proyecto.codigoOp, datos.codigoOp));
       if (igual)
@@ -66019,8 +66044,9 @@ function rutasProyectos({ db, almacen }) {
     if (!p)
       throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
     const datos = await leerCuerpo(c, ItemNuevo);
-    await verificarVersion(db, datos.versionModeloId, datos.descripcion);
-    const [it] = await db.insert(itemProyecto).values({ ...datos, colores: datos.colores ?? {}, proyectoId }).returning();
+    const versionModeloId = datos.versionModeloId ?? await versionPorCodigo(db, datos.codigo, datos.descripcion);
+    await verificarVersion(db, versionModeloId, datos.descripcion);
+    const [it] = await db.insert(itemProyecto).values({ ...datos, versionModeloId, colores: datos.colores ?? {}, proyectoId }).returning();
     return c.json(it, 201);
   });
   return r;
@@ -66138,6 +66164,11 @@ function rutasItems({ db, config }) {
       throw new ErrorDominio("Un ítem aprobado no se edita: reábrelo con un motivo y vuelve a revisarlo", "conflicto");
     }
     const cambios = await leerCuerpo(c, ItemCambio);
+    if (cambios.codigo !== undefined && cambios.versionModeloId === undefined && (cambios.codigo ?? "").trim().toLowerCase() !== (it.codigo ?? "").trim().toLowerCase()) {
+      const v = await versionPorCodigo(db, cambios.codigo, cambios.descripcion ?? it.descripcion);
+      if (v)
+        cambios.versionModeloId = v;
+    }
     if (cambios.versionModeloId !== undefined || cambios.descripcion !== undefined) {
       await verificarVersion(db, cambios.versionModeloId !== undefined ? cambios.versionModeloId : it.versionModeloId, cambios.descripcion ?? it.descripcion);
     }

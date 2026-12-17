@@ -26,7 +26,7 @@ export function Layout() {
     ...MODULOS.filter((m) => m.ver(usuario.rol)).map((m) => ({
       a: m.a, texto: m.texto, icono: m.icono, fin: false,
       cuenta: m.a === "/pendientes" ? cuantos : 0,
-      activa: m.a === "/compras" ? enCompras(lugar.pathname) : undefined,
+      activa: m.a === "/compras" ? enCompras(lugar.pathname) : m.rutas ? m.rutas.some((r) => lugar.pathname === r || lugar.pathname.startsWith(`${r}/`)) : undefined,
     })),
   ];
 

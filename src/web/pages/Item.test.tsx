@@ -16,12 +16,13 @@ async function ficha(rol: Rol, cual: "aprobado" | "porRevisar" = "porRevisar", o
   return { deps, ...f, itemId };
 }
 
-test("la ficha muestra la descripción, cantidad, estado, modelo y colores del ítem", async () => {
-  await ficha("diseno");
+test("la ficha muestra el título arriba y los datos, el despiece y los colores en «Datos del ítem»", async () => {
+  await ficha("planta");
   await screen.findByRole("heading", { name: "Mesa CPU aula 2" });
   expect(screen.getByText("Por revisar")).toBeTruthy();
   const datos = within(screen.getByRole("region", { name: "Datos del ítem" }));
-  await waitFor(() => expect(datos.getByText("Modelo").nextElementSibling!.textContent).toBe("Mesa CPU 650 (v1)"));
+  await waitFor(() => expect(datos.getByText("Despiece: Mesa CPU 650 (v1)")).toBeTruthy());
+  expect(datos.queryByText("Modelo")).toBeNull();
   expect(datos.getByText("Melamina").nextElementSibling!.textContent).toBe("Haya");
   expect(datos.getByText("Cantidad").nextElementSibling!.textContent).toBe("5");
 });
@@ -157,12 +158,12 @@ test("la ficha del ítem no mezcla los materiales: eso vive en la sección Optim
 });
 
 test("Ventas corrige los colores de un ítem por revisar", async () => {
-  await ficha("ventas");
+  const { deps, itemId } = await ficha("ventas");
   const campo = await screen.findByLabelText("Color del metal");
   expect((campo as HTMLInputElement).value).toBe("Negro");
   fireEvent.change(campo, { target: { value: "Blanco" } });
   fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
-  await waitFor(() => expect(within(screen.getByRole("region", { name: "Datos del ítem" })).getByText("Metal").nextElementSibling!.textContent).toBe("Blanco"));
+  await waitFor(async () => expect((await deps.db.select().from(itemProyecto).where(eq(itemProyecto.id, itemId)))[0]!.colores.metal).toBe("Blanco"));
 });
 
 test("un ítem aprobado no se edita: no hay formulario de datos", async () => {
@@ -308,4 +309,13 @@ test("un ítem abierto con el proyecto equivocado en la dirección no mezcla dat
   montar(`/proyectos/${b!.id}/items/${a.porRevisar}`);
   expect(await screen.findByText(/no pertenece a este proyecto/i)).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Mesa CPU aula 2" })).toBeNull();
+});
+
+test("sin despiece, la ficha pide el código; con código y sin modelo ofrece crear el modelo, y al guardar el código lo enlaza si existe", async () => {
+  const { deps, itemId } = await ficha("diseno");
+  await deps.db.update(itemProyecto).set({ versionModeloId: null, codigo: "S-B1" }).where(eq(itemProyecto.id, itemId));
+  await screen.findByRole("heading", { name: "Mesa CPU aula 2" });
+  await waitFor(() => expect(screen.getByText(/Aún no hay despiece para S-B1/)).toBeTruthy());
+  const enlace = screen.getByRole("link", { name: "Crear modelo con este código" });
+  expect(enlace.getAttribute("href")).toContain("/modelos?codigo=S-B1");
 });

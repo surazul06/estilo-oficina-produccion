@@ -82,7 +82,10 @@ export function Materiales() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">Materiales</h1>
+      <div>
+        <h1 className="text-2xl font-bold">Almacén</h1>
+        <p className="text-sm text-gray-600">Materiales, ubicación y stock por color.</p>
+      </div>
 
       {editor && <CargaStock alAplicar={recargar} />}
 

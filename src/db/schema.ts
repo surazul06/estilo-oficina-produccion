@@ -130,6 +130,12 @@ export const itemProyecto = sqliteTable("item_proyecto", {
   proyectoId: text("proyecto_id").notNull().references(() => proyecto.id),
   descripcion: text("descripcion").notNull(),
   cantidad: integer("cantidad").notNull(),
+  /** Código del mueble tal como viene en la ficha o plano (S-B1): enlaza el ítem con su modelo de la biblioteca. */
+  codigo: text("codigo"),
+  /** Material principal (polipropileno), tipo de tubo (redondo Ø 1"x1.2 mm) y medida (40x40, h=86 cm): salen de la ficha y se pueden corregir. */
+  material: text("material"),
+  tubo: text("tubo"),
+  medida: text("medida"),
   versionModeloId: text("version_modelo_id").references(() => versionModelo.id),
   versionCongeladaId: text("version_congelada_id").references(() => versionModelo.id),
   estado: text("estado", { enum: ESTADOS_ITEM }).notNull().default("por_revisar"),
