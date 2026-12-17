@@ -1,4 +1,4 @@
-// huella: 72e98232e24c8de8
+// huella: 6e75d3cdc55ceed8
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -66274,22 +66274,27 @@ async function descargar(url) {
     throw new Error("La imagen es demasiado grande");
   return b;
 }
-function buscadorGoogle(clave, cx) {
+function buscadorSerper(clave) {
   return {
     async buscar(consulta) {
-      const r = await fetch(`https://www.googleapis.com/customsearch/v1?${new URLSearchParams({ key: clave, cx, q: consulta, searchType: "image", num: "8", safe: "active", gl: "pe", hl: "es" })}`, { headers: UA, signal: AbortSignal.timeout(1e4) });
+      const r = await fetch("https://google.serper.dev/images", {
+        method: "POST",
+        headers: { ...UA, "x-api-key": clave, "content-type": "application/json" },
+        body: JSON.stringify({ q: consulta, gl: "pe", hl: "es", num: 8 }),
+        signal: AbortSignal.timeout(1e4)
+      });
       if (!r.ok) {
         const e = await r.json().catch(() => null);
-        throw new Error(`Google respondió ${r.status}${e?.error?.message ? `: ${e.error.message}`.slice(0, 220) : ""}`);
+        throw new Error(`Serper respondió ${r.status}${e?.message ? `: ${e.message}`.slice(0, 220) : ""}`);
       }
       const d = await r.json();
-      return (d.items ?? []).map((x) => ({ url: x.image?.thumbnailLink ?? "", titulo: x.title ?? "", fuente: x.displayLink ?? "" })).filter((x) => urlDeFotoValida(x.url));
+      return (d.images ?? []).map((x) => ({ url: x.thumbnailUrl ?? "", titulo: x.title ?? "", fuente: x.domain ?? x.source ?? "" })).filter((x) => urlDeFotoValida(x.url)).slice(0, 8);
     },
     descargar
   };
 }
 function buscadorDeEntorno(env) {
-  return env.GOOGLE_CSE_KEY && env.GOOGLE_CSE_CX ? buscadorGoogle(env.GOOGLE_CSE_KEY, env.GOOGLE_CSE_CX) : buscadorOpenverse();
+  return env.SERPER_API_KEY ? buscadorSerper(env.SERPER_API_KEY) : buscadorOpenverse();
 }
 function buscadorOpenverse() {
   return {
