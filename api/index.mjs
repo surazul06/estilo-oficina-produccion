@@ -1,4 +1,4 @@
-// huella: 235f658fe4d94dee
+// huella: 1fa9b27069347585
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -58709,7 +58709,7 @@ var PERMITIDOS = {
   "checklist.editar": ["diseno"],
   "item.revisar": ["diseno"],
   "item.liberar": ["coordinacion", "gerencia"],
-  "stock.editar": ["almacen"],
+  "stock.editar": ["almacen", "compras"],
   "optimizado.registrar": ["planta"],
   "avance.registrar": ["planta", "coordinacion"],
   "proyecto.fecha": ["ventas", "coordinacion", "gerencia"],
@@ -65603,7 +65603,7 @@ var MaterialCambioSchema = Base.partial();
 var OBLIGATORIAS = ["nombre", "tipo", "unidadCompra", "unidadConsumo", "factorConversion"];
 var NUMERICAS = new Set(["espesorMm", "factorConversion", "merma", "planchaLargoMm", "planchaAnchoMm"]);
 var mensajeZod = (e) => e.issues.map((i) => `${i.path.join(".") || "valor"}: ${i.message}`).join("; ");
-function filasCsv(texto) {
+function filasCsv(texto, delimitador = ",") {
   const filas = [];
   let fila = [];
   let celda = "";
@@ -65629,7 +65629,7 @@ function filasCsv(texto) {
         celda += ch;
     } else if (ch === '"')
       entreComillas = true;
-    else if (ch === ",")
+    else if (ch === delimitador)
       cierraCelda();
     else if (ch === `
 `)
@@ -67033,6 +67033,130 @@ function rutasPagos({ db }) {
   return r;
 }
 
+// src/domain/carga-stock.ts
+function detectarDelimitador(texto) {
+  const primera = texto.replace(/^﻿/, "").split(/\r?\n/, 1)[0] ?? "";
+  if (primera.includes("\t"))
+    return "\t";
+  const puntoComa = primera.split(";").length, comas = primera.split(",").length;
+  return puntoComa > comas ? ";" : ",";
+}
+var ALIAS = {
+  material: "material",
+  nombre: "material",
+  articulo: "material",
+  producto: "material",
+  cantidad: "cantidad",
+  stock: "cantidad",
+  cant: "cantidad",
+  color: "color",
+  unidad: "unidad",
+  ubicacion: "ubicacion"
+};
+function numero(valor, delimitador) {
+  const v = valor.trim().replace(/\s/g, "");
+  if (v === "")
+    return NaN;
+  const normal = delimitador === "," ? v : v.includes(",") && !v.includes(".") ? v.replace(",", ".") : v.replace(/,/g, "");
+  return /^\d+(\.\d+)?$/.test(normal) ? Number(normal) : NaN;
+}
+var parecidosA = (nombre, conocidos) => {
+  const n = normalizarTexto(nombre);
+  const palabras = n.split(/\s+/).filter((p) => p.length >= 3);
+  return conocidos.filter((m) => {
+    const k = normalizarTexto(m.nombre);
+    return k.includes(n) || n.includes(k) || palabras.some((p) => k.includes(p));
+  }).slice(0, 3).map((m) => m.nombre);
+};
+function analizarCargaStock(texto, conocidos) {
+  const delimitador = detectarDelimitador(texto);
+  const filas = filasCsv(texto.replace(/^﻿/, ""), delimitador);
+  const cabecera = (filas[0] ?? []).map((c) => ALIAS[normalizarTexto(c)] ?? null);
+  if (!cabecera.includes("material") || !cabecera.includes("cantidad")) {
+    return { filas: [], errorGeneral: "Faltan las columnas «material» y «cantidad» en la primera fila" };
+  }
+  const porNombre = new Map(conocidos.map((m) => [normalizarTexto(m.nombre), m]));
+  const vistos = new Set;
+  const salida = [];
+  filas.slice(1).forEach((celdas, i) => {
+    if (celdas.every((c) => c.trim() === ""))
+      return;
+    const dato = (col) => {
+      const j = cabecera.indexOf(col);
+      return j < 0 ? "" : (celdas[j] ?? "").trim();
+    };
+    const base = { fila: i + 2, material: dato("material"), color: dato("color") === "" ? null : dato("color") };
+    const falla = (mensaje, accion = "error", extra = {}) => {
+      salida.push({ ...base, cantidad: null, accion, mensaje, ...extra });
+    };
+    if (base.material === "")
+      return falla("Falta el nombre del material");
+    const cantidad = numero(dato("cantidad"), delimitador);
+    if (Number.isNaN(cantidad))
+      return falla("La cantidad debe ser un número, 0 o mayor");
+    const m = porNombre.get(normalizarTexto(base.material));
+    if (!m)
+      return falla("No existe en la biblioteca de materiales: no se crea desde aquí", "no_encontrado", { parecidos: parecidosA(base.material, conocidos) });
+    const unidad = dato("unidad");
+    if (unidad !== "" && normalizarTexto(unidad) !== normalizarTexto(m.unidadCompra))
+      return falla(`${m.nombre} se cuenta en ${m.unidadCompra}, no en ${unidad}`);
+    if (esUnidadEntera(m.unidadCompra) && !Number.isInteger(cantidad))
+      return falla(`${m.nombre} se cuenta en ${m.unidadCompra}s completas: la cantidad debe ser entera`);
+    const clave = `${m.id}|${normalizarTexto(base.color ?? "")}`;
+    if (vistos.has(clave))
+      return falla("Ese material y color ya aparecen antes en el archivo: no se aplica esta fila");
+    vistos.add(clave);
+    const previo = m.stock.find((s) => normalizarTexto(s.color ?? "") === normalizarTexto(base.color ?? ""));
+    const ubicacion = dato("ubicacion") === "" ? null : dato("ubicacion");
+    const cambiaUbicacion = ubicacion !== null && ubicacion !== m.ubicacion;
+    const accion = !previo ? "crea" : previo.cantidad === cantidad && !cambiaUbicacion ? "sin_cambio" : "actualiza";
+    salida.push({ ...base, material: m.nombre, materialId: m.id, unidad: m.unidadCompra, cantidad, antes: previo?.cantidad ?? null, accion, ubicacion, ubicacionAntes: m.ubicacion });
+  });
+  return { filas: salida };
+}
+
+// src/api/rutas/stock.ts
+var MAXIMO_CARACTERES = 1e6;
+function rutasStock({ db }) {
+  const r = new Hono2;
+  r.post("/stock/carga", guardia("stock.editar"), async (c) => {
+    const texto = await c.req.text();
+    if (texto.trim() === "")
+      throw new ErrorDominio("El archivo está vacío");
+    if (texto.length > MAXIMO_CARACTERES)
+      throw new ErrorDominio("El archivo es demasiado grande: divídelo en partes");
+    const aplicar = c.req.query("aplicar") === "1";
+    const [materiales, filasStock] = await Promise.all([db.select().from(material), db.select().from(stock)]);
+    const conocidos = materiales.map((m) => ({
+      id: m.id,
+      nombre: m.nombre,
+      unidadCompra: m.unidadCompra,
+      ubicacion: m.ubicacion,
+      stock: filasStock.filter((s) => s.materialId === m.id).map((s) => ({ color: s.color, cantidad: s.cantidad }))
+    }));
+    const { filas, errorGeneral } = analizarCargaStock(texto, conocidos);
+    const resumen = { crea: 0, actualiza: 0, sin_cambio: 0, no_encontrado: 0, error: 0 };
+    for (const f of filas)
+      resumen[f.accion]++;
+    if (!aplicar || errorGeneral)
+      return c.json({ aplicado: false, errorGeneral: errorGeneral ?? null, resumen, filas });
+    const ahora = new Date;
+    const operaciones = filas.flatMap((f) => {
+      if (f.accion !== "crea" && f.accion !== "actualiza")
+        return [];
+      const previo = filasStock.find((s) => s.materialId === f.materialId && normalizarTexto(s.color ?? "") === normalizarTexto(f.color ?? ""));
+      const ops = [previo ? db.update(stock).set({ cantidad: f.cantidad, actualizadoEn: ahora }).where(eq(stock.id, previo.id)) : db.insert(stock).values({ materialId: f.materialId, color: f.color, cantidad: f.cantidad, actualizadoEn: ahora })];
+      if (f.ubicacion && f.ubicacion !== f.ubicacionAntes)
+        ops.push(db.update(material).set({ ubicacion: f.ubicacion }).where(eq(material.id, f.materialId)));
+      return ops;
+    });
+    if (operaciones.length > 0)
+      await db.batch(operaciones);
+    return c.json({ aplicado: true, errorGeneral: null, resumen, filas });
+  });
+  return r;
+}
+
 // src/api/rutas/resumen.ts
 function rutasResumen({ db }) {
   const r = new Hono2;
@@ -67192,6 +67316,27 @@ function rutasPrecios({ db }) {
     ].map((x) => ({ ...x, precioConIgv: precioConIgv(x.precioUnitario, x.incluyeIgv) })).sort((a, b) => b.fecha.getTime() - a.fecha.getTime());
     return c.json({ material: m, filas });
   });
+  r.get("/materiales-precios", requiereSesion, async (c) => {
+    verPrecios2(c);
+    const base = { materialId: material.id, material: material.nombre, unidad: material.unidadCompra, proveedorId: proveedor.id, proveedor: proveedor.nombre };
+    const compras = await db.select({ ...base, precio: compra.precioUnitario, igv: compra.incluyeIgv, fecha: compra.fecha }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).where(isNull(compra.anuladaEn));
+    const cotizadas = await db.select({ ...base, precio: cotizacion.precioUnitario, igv: cotizacion.incluyeIgv, fecha: cotizacion.fecha }).from(cotizacion).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id)).where(isNull(cotizacion.anuladaEn));
+    const porMaterial = new Map;
+    for (const x of [...compras, ...cotizadas].sort((a, b) => a.fecha.getTime() - b.fecha.getTime())) {
+      const precio = precioConIgv(x.precio, x.igv);
+      const g = porMaterial.get(x.materialId);
+      if (!g) {
+        porMaterial.set(x.materialId, { materialId: x.materialId, material: x.material, unidad: x.unidad, ultimo: { precio, proveedor: x.proveedor, fecha: x.fecha }, masBajo: { precio, proveedor: x.proveedor }, proveedores: new Set([x.proveedorId]), registros: 1 });
+        continue;
+      }
+      g.ultimo = { precio, proveedor: x.proveedor, fecha: x.fecha };
+      if (precio < g.masBajo.precio)
+        g.masBajo = { precio, proveedor: x.proveedor };
+      g.proveedores.add(x.proveedorId);
+      g.registros++;
+    }
+    return c.json([...porMaterial.values()].sort((a, b) => a.material.localeCompare(b.material, "es")).map(({ proveedores, ...g }) => ({ ...g, proveedores: proveedores.size })));
+  });
   r.get("/proveedores/resumen", requiereSesion, async (c) => {
     verPrecios2(c);
     const filas = await db.select({
@@ -67295,7 +67440,7 @@ function etiquetasDeItem(item, nombreMaterial) {
 // src/domain/compras.ts
 var EPSILON = 0.000000001;
 var redondear = (n) => Math.round(n * 100) / 100;
-var numero = (n) => String(redondear(n));
+var numero2 = (n) => String(redondear(n));
 function listaDeCompras(lineas) {
   const comprar = [];
   const confirmarStock = [];
@@ -67317,13 +67462,13 @@ ${filas.map((f) => `- ${f}`).join(`
   return [
     `Lista de compras · ${proyecto}`,
     lista.comprar.length > 0 ? bloque("Comprar:", lista.comprar.map((l) => `${etiqueta(l.materialNombre, l.color)}: ${l.comprar} ${l.unidad}`)) : "Nada que comprar con el stock que hay registrado",
-    ...lista.confirmarStock.length > 0 ? [bloque("Confirmar stock con Almacén:", lista.confirmarStock.map((l) => `${l.materialNombre}${l.color ? ` (${l.color})` : ""}: necesita ${numero(l.requerido)} ${l.unidad}`))] : []
+    ...lista.confirmarStock.length > 0 ? [bloque("Confirmar stock con Almacén:", lista.confirmarStock.map((l) => `${l.materialNombre}${l.color ? ` (${l.color})` : ""}: necesita ${numero2(l.requerido)} ${l.unidad}`))] : []
   ].join(`
 `);
 }
 var celda2 = (s) => /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 function aCsvCompras(lista) {
-  const filas = lista.comprar.map((l) => [celda2(l.materialNombre), celda2(l.color ?? ""), celda2(l.unidad), numero(l.faltante), l.comprar].join(","));
+  const filas = lista.comprar.map((l) => [celda2(l.materialNombre), celda2(l.color ?? ""), celda2(l.unidad), numero2(l.faltante), l.comprar].join(","));
   return ["material,color,unidad,faltante,comprar", ...filas].join(`
 `) + `
 `;
@@ -67515,6 +67660,7 @@ function crearApp(deps) {
   app.route("/api", rutasPrecios(deps));
   app.route("/api", rutasPagos(deps));
   app.route("/api", rutasResumen(deps));
+  app.route("/api", rutasStock(deps));
   return app;
 }
 // node_modules/@better-auth/core/dist/db/index.mjs

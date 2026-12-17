@@ -14,7 +14,8 @@ const PERMITIDOS: Record<Accion, readonly Rol[]> = {
   "checklist.editar": ["diseno"],
   "item.revisar": ["diseno"],
   "item.liberar": ["coordinacion", "gerencia"],
-  "stock.editar": ["almacen"],
+  /** Almacén cuenta y registra el stock; Compras también lo maneja (ver y corregir, o cargarlo desde un Excel). */
+  "stock.editar": ["almacen", "compras"],
   "optimizado.registrar": ["planta"],
   "avance.registrar": ["planta", "coordinacion"],
   "proyecto.fecha": ["ventas", "coordinacion", "gerencia"],

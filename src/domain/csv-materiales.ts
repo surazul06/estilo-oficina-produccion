@@ -23,7 +23,7 @@ export const mensajeZod = (e: z.ZodError): string =>
   e.issues.map((i) => `${i.path.join(".") || "valor"}: ${i.message}`).join("; ");
 
 /** CSV mínimo: comillas, comillas escapadas (""), comas y saltos de línea dentro de comillas, CRLF. */
-function filasCsv(texto: string): string[][] {
+export function filasCsv(texto: string, delimitador = ","): string[][] {
   const filas: string[][] = [];
   let fila: string[] = [];
   let celda = "";
@@ -37,7 +37,7 @@ function filasCsv(texto: string): string[][] {
       else if (ch === '"') entreComillas = false;
       else celda += ch;
     } else if (ch === '"') entreComillas = true;
-    else if (ch === ",") cierraCelda();
+    else if (ch === delimitador) cierraCelda();
     else if (ch === "\n") cierraFila();
     else if (ch !== "\r") celda += ch;
   }

@@ -37,7 +37,7 @@ test("cada acción la pueden exactamente los roles del spec", () => {
     "item.revisar": ["diseno"],
     "item.liberar": ["coordinacion", "gerencia"],
     "proyecto.eliminar": ["coordinacion", "gerencia"],
-    "stock.editar": ["almacen"],
+    "stock.editar": ["almacen", "compras"],
     "optimizado.registrar": ["planta"],
     "avance.registrar": ["planta", "coordinacion"],
     "proyecto.fecha": ["ventas", "coordinacion", "gerencia"],

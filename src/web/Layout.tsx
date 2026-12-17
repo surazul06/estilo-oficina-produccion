@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { puede, puedeVerPrecios } from "../domain/permisos";
+import { puede } from "../domain/permisos";
 import type { Rol } from "../domain/tipos";
 import { Boton, Mensaje } from "./ui";
+import { enCompras } from "./pages/Compras";
 import { useSesion } from "./sesion";
 import { useCarga } from "./useApi";
 
@@ -20,8 +21,6 @@ const ICONOS = {
   modelos: <Icono><path d="M3 9l9-5 9 5-9 5-9-5z" /><path d="M3 14l9 5 9-5" /></Icono>,
   materiales: <Icono><path d="M4 7l8-4 8 4v10l-8 4-8-4V7z" /><path d="M4 7l8 4 8-4M12 11v10" /></Icono>,
   pedidos: <Icono><path d="M6 6h15l-1.5 9H8L6 3H3" /><circle cx="9" cy="20" r="1" /><circle cx="18" cy="20" r="1" /></Icono>,
-  facturas: <Icono><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z" /><path d="M9 8h6M9 12h6" /></Icono>,
-  resumen: <Icono><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></Icono>,
   checklists: <Icono><path d="M9 6h11M9 12h11M9 18h11" /><path d="M3.5 6l1.2 1.2L6.8 5M3.5 12l1.2 1.2L6.8 11M3.5 18l1.2 1.2L6.8 17" /></Icono>,
 };
 
@@ -39,9 +38,7 @@ export function Layout() {
     { a: "/pendientes", texto: "Pendientes", icono: ICONOS.pendientes, ver: true, cuenta: cuantos },
     { a: "/proyectos", texto: "Proyectos", icono: ICONOS.proyectos, ver: true },
     { a: "/modelos", texto: "Modelos", icono: ICONOS.modelos, ver: true },
-    { a: "/pedidos", texto: "Pedidos", icono: ICONOS.pedidos, ver: true },
-    { a: "/resumen", texto: "Resumen", icono: ICONOS.resumen, ver: puede(usuario.rol, "resumen.ver") },
-    { a: "/facturas", texto: "Facturas", icono: ICONOS.facturas, ver: puedeVerPrecios(usuario.rol) },
+    { a: "/compras", texto: "Compras", icono: ICONOS.pedidos, ver: true, activa: enCompras(lugar.pathname) },
     { a: "/materiales", texto: "Materiales", icono: ICONOS.materiales, ver: usuario.rol !== "ventas" },
     { a: "/checklists", texto: "Checklists", icono: ICONOS.checklists, ver: puede(usuario.rol, "checklist.editar") },
   ].filter((e) => e.ver);
@@ -57,7 +54,7 @@ export function Layout() {
           <nav className="order-last -mx-4 flex w-full overflow-x-auto px-4 md:order-none md:mx-0 md:w-auto md:px-0" aria-label="Principal">
             {enlaces.map((e) => (
               <NavLink key={e.a} to={e.a}
-                className={({ isActive }) => `flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold md:py-4 ${isActive ? "border-blue-600 text-blue-700" : "border-transparent text-gray-600 hover:text-gray-900"}`}>
+                className={({ isActive }) => `flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold md:py-4 ${(e.activa ?? isActive) ? "border-blue-600 text-blue-700" : "border-transparent text-gray-600 hover:text-gray-900"}`}>
                 {e.icono}{e.texto}{(e.cuenta ?? 0) > 0 && <span className="ml-1 rounded-full bg-red-600 px-1.5 text-xs font-bold text-white" aria-label={`${e.cuenta} pendientes`}>{e.cuenta}</span>}
               </NavLink>
             ))}
