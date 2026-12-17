@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { puede } from "../domain/permisos";
+import { puede, puedeVerPrecios } from "../domain/permisos";
 import type { Rol } from "../domain/tipos";
 import { Boton, Mensaje } from "./ui";
 import { useSesion } from "./sesion";
@@ -20,6 +20,7 @@ const ICONOS = {
   modelos: <Icono><path d="M3 9l9-5 9 5-9 5-9-5z" /><path d="M3 14l9 5 9-5" /></Icono>,
   materiales: <Icono><path d="M4 7l8-4 8 4v10l-8 4-8-4V7z" /><path d="M4 7l8 4 8-4M12 11v10" /></Icono>,
   pedidos: <Icono><path d="M6 6h15l-1.5 9H8L6 3H3" /><circle cx="9" cy="20" r="1" /><circle cx="18" cy="20" r="1" /></Icono>,
+  facturas: <Icono><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z" /><path d="M9 8h6M9 12h6" /></Icono>,
   checklists: <Icono><path d="M9 6h11M9 12h11M9 18h11" /><path d="M3.5 6l1.2 1.2L6.8 5M3.5 12l1.2 1.2L6.8 11M3.5 18l1.2 1.2L6.8 17" /></Icono>,
 };
 
@@ -38,6 +39,7 @@ export function Layout() {
     { a: "/proyectos", texto: "Proyectos", icono: ICONOS.proyectos, ver: true },
     { a: "/modelos", texto: "Modelos", icono: ICONOS.modelos, ver: true },
     { a: "/pedidos", texto: "Pedidos", icono: ICONOS.pedidos, ver: true },
+    { a: "/facturas", texto: "Facturas", icono: ICONOS.facturas, ver: puedeVerPrecios(usuario.rol) },
     { a: "/materiales", texto: "Materiales", icono: ICONOS.materiales, ver: usuario.rol !== "ventas" },
     { a: "/checklists", texto: "Checklists", icono: ICONOS.checklists, ver: puede(usuario.rol, "checklist.editar") },
   ].filter((e) => e.ver);

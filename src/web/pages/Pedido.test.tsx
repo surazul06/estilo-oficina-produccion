@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { eq } from "drizzle-orm";
-import { compra, cotizacion, lineaPedido, material, pedido, proveedor, recepcion, stock } from "../../db/schema";
+import { compra, comprobante, cotizacion, pago, lineaPedido, material, pedido, proveedor, recepcion, stock } from "../../db/schema";
 import { proyectoConItems } from "../fixturas";
 import { entornoWeb, montar, screen, usarDom } from "../prueba";
 
@@ -288,4 +288,41 @@ test("ventas no ve nada de cotizaciones", async () => {
   await screen.findByRole("heading", { name: "Pedido" });
   const texto = document.body.textContent ?? "";
   for (const palabra of [/cotiz/i, /Maderera/i, /historial de precios/i]) expect(texto).not.toMatch(palabra);
+});
+
+test("compras registra un pago parcial y el pedido muestra total, pagado y «Pagado en parte»", async () => {
+  const { deps, pedidoId } = await conPedido("compras", true); // 20 × S/ 3.5 con IGV = S/ 70.00
+  montar(`/pedidos/${pedidoId}`);
+  await screen.findByText(/Total S\/ 70\.00 · Pagado S\/ 0\.00/);
+  expect(screen.getByText("Sin pagar")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Registrar pago" }));
+  fireEvent.input(screen.getByLabelText("Monto pagado (S/)"), { target: { value: "25" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar pago" }));
+  await waitFor(async () => expect(await deps.db.select().from(pago)).toHaveLength(1));
+  await screen.findByText("Pagado en parte");
+  expect(screen.getByText(/Total S\/ 70\.00 · Pagado S\/ 25\.00/)).toBeTruthy();
+  window.confirm = () => true;
+  fireEvent.click(screen.getByRole("button", { name: "Anular pago de S/ 25.00" }));
+  await screen.findByText("Sin pagar");
+});
+
+test("almacén sube un comprobante a una compra y queda «Por controlar»; no ve «Registrar pago»", async () => {
+  const { deps, pedidoId } = await conPedido("almacen", true);
+  montar(`/pedidos/${pedidoId}`);
+  await screen.findByText("Sin comprobante");
+  expect(screen.queryByRole("button", { name: "Registrar pago" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Subir comprobante" }));
+  fireEvent.input(screen.getByLabelText("Número del comprobante"), { target: { value: "F001-55" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar comprobante" }));
+  await waitFor(async () => expect(await deps.db.select().from(comprobante)).toHaveLength(1));
+  await screen.findByText("Por controlar");
+  expect(screen.getByText(/Factura F001-55/)).toBeTruthy();
+});
+
+test("ventas no ve pagos, comprobantes ni totales de la compra", async () => {
+  const { pedidoId } = await conPedido("ventas", true);
+  montar(`/pedidos/${pedidoId}`);
+  await screen.findByRole("heading", { name: "Pedido" });
+  const texto = document.body.textContent ?? "";
+  for (const palabra of [/Pagado/, /comprobante/i, /Total S\//, /Registrar pago/]) expect(texto).not.toMatch(palabra);
 });

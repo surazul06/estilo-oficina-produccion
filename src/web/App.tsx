@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Layout } from "./Layout";
 import { SesionProvider, useSesion } from "./sesion";
 import { Checklists } from "./pages/Checklists";
+import { Facturas } from "./pages/Facturas";
 import { Despiece } from "./pages/Despiece";
 import { Etiquetas } from "./pages/Etiquetas";
 import { Item } from "./pages/Item";
@@ -56,6 +57,7 @@ export function App() {
           <Route path="/modelos/:id" element={<Modelo />} />
           <Route path="/materiales" element={<Materiales />} />
           <Route path="/materiales/:id/precios" element={<PreciosMaterial />} />
+          <Route path="/facturas" element={<Facturas />} />
           <Route path="/proveedores" element={<Proveedores />} />
           <Route path="/checklists" element={<Checklists />} />
           <Route path="*" element={<p className="text-gray-700">Esta página no existe</p>} />

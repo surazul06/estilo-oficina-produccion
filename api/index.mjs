@@ -1,4 +1,4 @@
-// huella: 5be142d93f98cf00
+// huella: ab35b152d95cc579
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -55815,6 +55815,8 @@ __export(exports_schema, {
   cambioEstadoItem: () => cambioEstadoItem,
   checklistNorma: () => checklistNorma,
   compra: () => compra,
+  comprobante: () => comprobante,
+  comprobanteCompra: () => comprobanteCompra,
   cotizacion: () => cotizacion,
   despacho: () => despacho,
   itemProyecto: () => itemProyecto,
@@ -55822,6 +55824,7 @@ __export(exports_schema, {
   material: () => material,
   modelo: () => modelo,
   optimizado: () => optimizado,
+  pago: () => pago,
   pedido: () => pedido,
   pieza: () => pieza,
   proveedor: () => proveedor,
@@ -58717,7 +58720,10 @@ var PERMITIDOS = {
   "pedido.corregir": ["almacen", "planta", "coordinacion", "gerencia", "compras"],
   "cotizacion.registrar": ["compras"],
   "compra.registrar": ["compras"],
-  "recepcion.registrar": ["almacen"]
+  "recepcion.registrar": ["almacen"],
+  "comprobante.subir": ["almacen", "planta", "compras"],
+  "comprobante.controlar": ["contabilidad"],
+  "pago.registrar": ["compras"]
 };
 var puede = (rol, accion) => rol === "admin" || rol !== "visor" && PERMITIDOS[accion].includes(rol);
 var VEN_PRECIOS = ["compras", "contabilidad", "gerencia", "almacen", "planta", "admin"];
@@ -60725,6 +60731,41 @@ class Index {
 }
 function uniqueIndex(name) {
   return new IndexBuilderOn(name, true);
+}
+
+// node_modules/drizzle-orm/sqlite-core/primary-keys.js
+function primaryKey(...config) {
+  if (config[0].columns) {
+    return new PrimaryKeyBuilder2(config[0].columns, config[0].name);
+  }
+  return new PrimaryKeyBuilder2(config);
+}
+
+class PrimaryKeyBuilder2 {
+  static [entityKind] = "SQLitePrimaryKeyBuilder";
+  columns;
+  name;
+  constructor(columns, name) {
+    this.columns = columns;
+    this.name = name;
+  }
+  build(table) {
+    return new PrimaryKey2(table, this.columns, this.name);
+  }
+}
+
+class PrimaryKey2 {
+  constructor(table, columns, name) {
+    this.table = table;
+    this.columns = columns;
+    this.name = name;
+  }
+  static [entityKind] = "SQLitePrimaryKey";
+  columns;
+  name;
+  getName() {
+    return this.name ?? `${this.table[SQLiteTable.Symbol.Name]}_${this.columns.map((column) => column.name).join("_")}_pk`;
+  }
 }
 
 // node_modules/drizzle-orm/sqlite-core/utils.js
@@ -62903,6 +62944,39 @@ var recepcion = sqliteTable("recepcion", {
   anuladaPor: text("anulada_por").references(() => usuario.id),
   creadoEn: creadoEn()
 }, (t) => [check("recepcion_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+var comprobante = sqliteTable("comprobante", {
+  id: id(),
+  tipo: text("tipo", { enum: ["factura", "boleta"] }).notNull(),
+  numero: text("numero").notNull(),
+  numeroNormalizado: text("numero_normalizado").notNull(),
+  proveedorId: text("proveedor_id").notNull().references(() => proveedor.id),
+  monto: real("monto").notNull(),
+  fecha: fecha("fecha").notNull().$defaultFn(() => new Date),
+  archivoId: text("archivo_id").references(() => archivo.id),
+  estado: text("estado", { enum: ["pendiente", "controlado", "en_revision"] }).notNull().default("pendiente"),
+  subidoPor: text("subido_por").notNull().references(() => usuario.id),
+  controladoPor: text("controlado_por").references(() => usuario.id),
+  controladoEn: fecha("controlado_en"),
+  anuladoEn: fecha("anulado_en"),
+  anuladoPor: text("anulado_por").references(() => usuario.id),
+  creadoEn: creadoEn()
+}, (t) => [check("comprobante_monto_positivo", sql`${t.monto} > 0`)]);
+var comprobanteCompra = sqliteTable("comprobante_compra", {
+  comprobanteId: text("comprobante_id").notNull().references(() => comprobante.id),
+  compraId: text("compra_id").notNull().references(() => compra.id)
+}, (t) => [primaryKey({ columns: [t.comprobanteId, t.compraId] })]);
+var pago = sqliteTable("pago", {
+  id: id(),
+  compraId: text("compra_id").notNull().references(() => compra.id),
+  monto: real("monto").notNull(),
+  fecha: fecha("fecha").notNull().$defaultFn(() => new Date),
+  medio: text("medio", { enum: ["transferencia", "efectivo", "tarjeta", "otro"] }).notNull(),
+  nota: text("nota"),
+  registradoPor: text("registrado_por").notNull().references(() => usuario.id),
+  anuladoEn: fecha("anulado_en"),
+  anuladoPor: text("anulado_por").references(() => usuario.id),
+  creadoEn: creadoEn()
+}, (t) => [check("pago_monto_positivo", sql`${t.monto} > 0`)]);
 
 // src/domain/pedidos.ts
 var TOLERANCIA = 0.000000001;
@@ -66458,6 +66532,19 @@ function masBarata(cotizaciones) {
   return mejor;
 }
 
+// src/domain/pagos.ts
+var TOLERANCIA_SOLES = 0.1;
+var redondear2 = (n) => Math.round(n * 100) / 100;
+var totalCompra = (cantidad, precioUnitario, incluyeIgv) => redondear2(cantidad * precioConIgv(precioUnitario, incluyeIgv));
+function estadoPago(total, pagado) {
+  if (pagado <= 0.000000001)
+    return total <= TOLERANCIA_SOLES ? "pagado" : "sin_pagar";
+  return pagado + TOLERANCIA_SOLES >= total ? "pagado" : "parcial";
+}
+function estadoInicialComprobante(monto, esperado) {
+  return Math.abs(monto - esperado) <= TOLERANCIA_SOLES ? "pendiente" : "en_revision";
+}
+
 // src/api/rutas/pedidos.ts
 var Linea = object({
   materialId: string2().min(1),
@@ -66579,6 +66666,7 @@ function rutasPedidos({ db }) {
     const compras = await db.select({
       id: compra.id,
       lineaId: compra.lineaId,
+      proveedorId: proveedor.id,
       proveedor: proveedor.nombre,
       cantidad: compra.cantidad,
       precioUnitario: compra.precioUnitario,
@@ -66599,6 +66687,9 @@ function rutasPedidos({ db }) {
       fecha: cotizacion.fecha
     }).from(cotizacion).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id)).where(and(eq(lineaPedido.pedidoId, p.id), isNull(cotizacion.anuladaEn))).orderBy(sql`cotizacion.rowid`) : [];
     const recepciones = compras.length === 0 ? [] : await db.select({ id: recepcion.id, compraId: recepcion.compraId, cantidad: recepcion.cantidad, fecha: recepcion.fecha, anuladaEn: recepcion.anuladaEn }).from(recepcion).where(inArray(recepcion.compraId, compras.map((k) => k.id))).orderBy(sql`recepcion.rowid`);
+    const idsCompra = compras.map((k) => k.id);
+    const pagos = verPrecios && idsCompra.length > 0 ? await db.select({ id: pago.id, compraId: pago.compraId, monto: pago.monto, fecha: pago.fecha, medio: pago.medio, nota: pago.nota }).from(pago).where(and(inArray(pago.compraId, idsCompra), isNull(pago.anuladoEn))).orderBy(sql`pago.rowid`) : [];
+    const comprobantes = verPrecios && idsCompra.length > 0 ? await db.select({ compraId: comprobanteCompra.compraId, id: comprobante.id, tipo: comprobante.tipo, numero: comprobante.numero, monto: comprobante.monto, estado: comprobante.estado, archivoId: comprobante.archivoId }).from(comprobanteCompra).innerJoin(comprobante, eq(comprobanteCompra.comprobanteId, comprobante.id)).where(and(inArray(comprobanteCompra.compraId, idsCompra), isNull(comprobante.anuladoEn))) : [];
     const salida = lineas.map((l) => {
       const suyas = compras.filter((k) => k.lineaId === l.id);
       const vigentes = suyas.filter((k) => k.anuladaEn === null);
@@ -66621,17 +66712,28 @@ function rutasPedidos({ db }) {
           fecha: q.fecha,
           masBarata: i === mejor && cotizadas.length > 1
         })),
-        compras: suyas.map((k) => ({
-          id: k.id,
-          anulada: k.anuladaEn !== null,
-          proveedor: k.proveedor,
-          cantidad: k.cantidad,
-          precioUnitario: k.precioUnitario,
-          incluyeIgv: k.incluyeIgv,
-          fecha: k.fecha,
-          recibido: recibidas.get(k.id) ?? 0,
-          recepciones: recepciones.filter((x) => x.compraId === k.id).map((x) => ({ id: x.id, cantidad: x.cantidad, fecha: x.fecha, anulada: x.anuladaEn !== null }))
-        }))
+        compras: suyas.map((k) => {
+          const suyosPagos = pagos.filter((x) => x.compraId === k.id);
+          const total = totalCompra(k.cantidad, k.precioUnitario, k.incluyeIgv);
+          const pagado = redondear2(suyosPagos.reduce((s, x) => s + x.monto, 0));
+          return {
+            total,
+            pagado,
+            estadoPago: estadoPago(total, pagado),
+            pagos: suyosPagos.map(({ compraId: _c, ...x }) => x),
+            comprobantes: comprobantes.filter((x) => x.compraId === k.id).map(({ compraId: _c, ...x }) => x),
+            id: k.id,
+            anulada: k.anuladaEn !== null,
+            proveedorId: k.proveedorId,
+            proveedor: k.proveedor,
+            cantidad: k.cantidad,
+            precioUnitario: k.precioUnitario,
+            incluyeIgv: k.incluyeIgv,
+            fecha: k.fecha,
+            recibido: recibidas.get(k.id) ?? 0,
+            recepciones: recepciones.filter((x) => x.compraId === k.id).map((x) => ({ id: x.id, cantidad: x.cantidad, fecha: x.fecha, anulada: x.anuladaEn !== null }))
+          };
+        })
       } : base;
     });
     const { anuladoEn, ...cabecera } = p;
@@ -66791,15 +66893,141 @@ function rutasPedidos({ db }) {
       throw new ErrorDominio("Compra no encontrada", "no_encontrado");
     if (k.anuladaEn)
       throw new ErrorDominio("Esta compra ya estaba anulada", "conflicto");
-    const [hecha] = await db.batch([db.update(compra).set({ anuladaEn: new Date, anuladaPor: c.get("usuario").id }).where(and(eq(compra.id, k.id), isNull(compra.anuladaEn), sql`not exists (select 1 from recepcion where compra_id = ${k.id} and anulada_en is null)`)).returning({ id: compra.id })]);
+    const [hecha] = await db.batch([db.update(compra).set({ anuladaEn: new Date, anuladaPor: c.get("usuario").id }).where(and(eq(compra.id, k.id), isNull(compra.anuladaEn), sql`not exists (select 1 from recepcion where compra_id = ${k.id} and anulada_en is null)`, sql`not exists (select 1 from pago where compra_id = ${k.id} and anulado_en is null)`)).returning({ id: compra.id })]);
     if (hecha.length === 0)
-      throw new ErrorDominio("La compra ya tiene mercadería recibida. Almacén debe anular primero la recepción.", "conflicto");
+      throw new ErrorDominio("La compra ya tiene mercadería recibida o pagos registrados. Anula primero la recepción y los pagos.", "conflicto");
     return c.json({ id: k.id, anulada: true });
   });
   r.get("/proveedores", requiereSesion, async (c) => {
     if (!puedeVerPrecios(c.get("usuario").rol))
       throw new ErrorDominio("No tienes permiso para ver proveedores", "prohibido");
     return c.json(await db.select().from(proveedor).orderBy(proveedor.nombreNormalizado));
+  });
+  return r;
+}
+
+// src/api/rutas/pagos.ts
+init_zod();
+var NuevoComprobante = object({
+  tipo: _enum(["factura", "boleta"]),
+  numero: string2().trim().min(1, "Escribe el número del comprobante").max(40),
+  proveedorId: string2().min(1),
+  monto: number2().positive("El monto debe ser mayor que 0"),
+  fecha: exports_coerce.date().nullish(),
+  archivoId: string2().min(1).nullish(),
+  compraIds: array(string2().min(1)).min(1, "Indica qué compra cubre el comprobante")
+});
+var NuevoPago = object({
+  monto: number2().positive("El monto debe ser mayor que 0"),
+  medio: _enum(["transferencia", "efectivo", "tarjeta", "otro"]),
+  fecha: exports_coerce.date().nullish(),
+  nota: string2().trim().min(1).max(300).nullish()
+});
+var Filtros2 = object({ estado: _enum(["pendiente", "controlado", "en_revision"]).optional() });
+var verPrecios = (c) => {
+  if (!c.get("usuario") || !puedeVerPrecios(c.get("usuario").rol))
+    throw new ErrorDominio("No tienes permiso para ver comprobantes ni pagos", "prohibido");
+};
+function rutasPagos({ db }) {
+  const r = new Hono2;
+  r.post("/comprobantes", guardia("comprobante.subir"), async (c) => {
+    const datos = await leerCuerpo(c, NuevoComprobante);
+    const ids = [...new Set(datos.compraIds)];
+    const compras = await db.select({ id: compra.id, proveedorId: compra.proveedorId, cantidad: compra.cantidad, precio: compra.precioUnitario, igv: compra.incluyeIgv, anuladaEn: compra.anuladaEn }).from(compra).where(inArray(compra.id, ids));
+    if (compras.length !== ids.length)
+      throw new ErrorDominio("Una de las compras no existe", "no_encontrado");
+    if (compras.some((k) => k.anuladaEn))
+      throw new ErrorDominio("Una de las compras está anulada");
+    if (compras.some((k) => k.proveedorId !== datos.proveedorId))
+      throw new ErrorDominio("El comprobante es de un proveedor y cubre compras de otro");
+    const [p] = await db.select({ id: proveedor.id }).from(proveedor).where(eq(proveedor.id, datos.proveedorId));
+    if (!p)
+      throw new ErrorDominio("Proveedor no encontrado", "no_encontrado");
+    if (datos.archivoId) {
+      const [a] = await db.select({ id: archivo.id }).from(archivo).where(eq(archivo.id, datos.archivoId));
+      if (!a)
+        throw new ErrorDominio("Archivo no encontrado", "no_encontrado");
+    }
+    const clave = normalizarTexto(datos.numero);
+    const [repetido] = await db.select({ id: comprobante.id }).from(comprobante).where(and(eq(comprobante.proveedorId, datos.proveedorId), eq(comprobante.tipo, datos.tipo), eq(comprobante.numeroNormalizado, clave), isNull(comprobante.anuladoEn)));
+    if (repetido)
+      throw new ErrorDominio("Ya hay un comprobante de ese proveedor con ese número", "conflicto");
+    const esperado = redondear2(compras.reduce((s, k) => s + totalCompra(k.cantidad, k.precio, k.igv), 0));
+    const estado = estadoInicialComprobante(datos.monto, esperado);
+    const id = crypto.randomUUID();
+    await db.batch([
+      db.insert(comprobante).values({ id, tipo: datos.tipo, numero: datos.numero, numeroNormalizado: clave, proveedorId: datos.proveedorId, monto: datos.monto, fecha: datos.fecha ?? new Date, archivoId: datos.archivoId ?? null, estado, subidoPor: c.get("usuario").id }),
+      db.insert(comprobanteCompra).values(ids.map((compraId) => ({ comprobanteId: id, compraId })))
+    ]);
+    return c.json({ id, estado, esperado }, 201);
+  });
+  r.get("/comprobantes", requiereSesion, async (c) => {
+    verPrecios(c);
+    const { estado } = Filtros2.parse(c.req.query());
+    const filas = await db.select({
+      id: comprobante.id,
+      tipo: comprobante.tipo,
+      numero: comprobante.numero,
+      proveedor: proveedor.nombre,
+      monto: comprobante.monto,
+      fecha: comprobante.fecha,
+      estado: comprobante.estado,
+      archivoId: comprobante.archivoId,
+      subidoPor: usuario.nombre,
+      controladoEn: comprobante.controladoEn
+    }).from(comprobante).innerJoin(proveedor, eq(comprobante.proveedorId, proveedor.id)).innerJoin(usuario, eq(comprobante.subidoPor, usuario.id)).where(and(isNull(comprobante.anuladoEn), estado ? eq(comprobante.estado, estado) : undefined)).orderBy(sql`comprobante.rowid desc`);
+    if (filas.length === 0)
+      return c.json([]);
+    const enlaces = await db.select({ comprobanteId: comprobanteCompra.comprobanteId, cantidad: compra.cantidad, precio: compra.precioUnitario, igv: compra.incluyeIgv, pedidoId: lineaPedido.pedidoId }).from(comprobanteCompra).innerJoin(compra, eq(comprobanteCompra.compraId, compra.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(inArray(comprobanteCompra.comprobanteId, filas.map((f) => f.id)));
+    return c.json(filas.map((f) => {
+      const suyas = enlaces.filter((e) => e.comprobanteId === f.id);
+      return { ...f, esperado: redondear2(suyas.reduce((s, e) => s + totalCompra(e.cantidad, e.precio, e.igv), 0)), pedidos: [...new Set(suyas.map((e) => e.pedidoId))] };
+    }));
+  });
+  r.post("/comprobantes/:id/controlar", guardia("comprobante.controlar"), async (c) => {
+    const [f] = await db.select({ id: comprobante.id, estado: comprobante.estado, anuladoEn: comprobante.anuladoEn }).from(comprobante).where(eq(comprobante.id, c.req.param("id")));
+    if (!f || f.anuladoEn)
+      throw new ErrorDominio("Comprobante no encontrado", "no_encontrado");
+    const [hecho] = await db.batch([db.update(comprobante).set({ estado: "controlado", controladoPor: c.get("usuario").id, controladoEn: new Date }).where(and(eq(comprobante.id, f.id), isNull(comprobante.anuladoEn), sql`${comprobante.estado} <> 'controlado'`)).returning({ id: comprobante.id })]);
+    if (hecho.length === 0)
+      throw new ErrorDominio("Este comprobante ya estaba controlado", "conflicto");
+    return c.json({ id: f.id, estado: "controlado" });
+  });
+  r.delete("/comprobantes/:id", guardia("comprobante.subir"), async (c) => {
+    const [f] = await db.select({ id: comprobante.id, anuladoEn: comprobante.anuladoEn }).from(comprobante).where(eq(comprobante.id, c.req.param("id")));
+    if (!f)
+      throw new ErrorDominio("Comprobante no encontrado", "no_encontrado");
+    if (f.anuladoEn)
+      throw new ErrorDominio("Este comprobante ya estaba anulado", "conflicto");
+    const [hecho] = await db.batch([db.update(comprobante).set({ anuladoEn: new Date, anuladoPor: c.get("usuario").id }).where(and(eq(comprobante.id, f.id), isNull(comprobante.anuladoEn), sql`${comprobante.estado} <> 'controlado'`)).returning({ id: comprobante.id })]);
+    if (hecho.length === 0)
+      throw new ErrorDominio("Contabilidad ya controló este comprobante: no se puede anular", "conflicto");
+    return c.json({ id: f.id, anulado: true });
+  });
+  r.post("/compras/:compraId/pagos", guardia("pago.registrar"), async (c) => {
+    const datos = await leerCuerpo(c, NuevoPago);
+    const [k] = await db.select({ id: compra.id, cantidad: compra.cantidad, precio: compra.precioUnitario, igv: compra.incluyeIgv, anuladaEn: compra.anuladaEn }).from(compra).where(eq(compra.id, c.req.param("compraId")));
+    if (!k)
+      throw new ErrorDominio("Compra no encontrada", "no_encontrado");
+    if (k.anuladaEn)
+      throw new ErrorDominio("Esta compra está anulada");
+    const total = totalCompra(k.cantidad, k.precio, k.igv);
+    const cabe = sql`(select coalesce(sum(monto), 0) from pago where compra_id = ${k.id} and anulado_en is null) + ${datos.monto} <= ${total + TOLERANCIA_SOLES}`;
+    const id = crypto.randomUUID();
+    const [creado] = await db.batch([db.insert(pago).select(sql`select ${id}, ${k.id}, ${datos.monto}, ${(datos.fecha ?? new Date).getTime()}, ${datos.medio}, ${datos.nota ?? null}, ${c.get("usuario").id}, null, null, ${Date.now()}
+      where ${cabe} and exists (select 1 from compra where id = ${k.id} and anulada_en is null)`).returning({ id: pago.id })]);
+    if (creado.length === 0)
+      throw new ErrorDominio("Ese pago pasaría de lo que cuesta la compra. Revisa los pagos ya registrados.", "conflicto");
+    return c.json({ id }, 201);
+  });
+  r.delete("/pagos/:id", guardia("pago.registrar"), async (c) => {
+    const [f] = await db.select({ id: pago.id, anuladoEn: pago.anuladoEn }).from(pago).where(eq(pago.id, c.req.param("id")));
+    if (!f)
+      throw new ErrorDominio("Pago no encontrado", "no_encontrado");
+    if (f.anuladoEn)
+      throw new ErrorDominio("Este pago ya estaba anulado", "conflicto");
+    await db.update(pago).set({ anuladoEn: new Date, anuladoPor: c.get("usuario").id }).where(and(eq(pago.id, f.id), isNull(pago.anuladoEn)));
+    return c.json({ id: f.id, anulado: true });
   });
   return r;
 }
@@ -66819,7 +67047,7 @@ var NuevaCotizacion = object({
   referencia: texto2(300),
   fecha: exports_coerce.date().nullish()
 });
-var verPrecios = (c) => {
+var verPrecios2 = (c) => {
   if (!c.get("usuario") || !puedeVerPrecios(c.get("usuario").rol))
     throw new ErrorDominio("No tienes permiso para ver precios ni proveedores", "prohibido");
 };
@@ -66868,7 +67096,7 @@ function rutasPrecios({ db }) {
     return c.json({ id: k.id, anulada: true });
   });
   r.get("/materiales/:id/historial-precios", requiereSesion, async (c) => {
-    verPrecios(c);
+    verPrecios2(c);
     const [m] = await db.select({ id: material.id, nombre: material.nombre, unidad: material.unidadCompra }).from(material).where(eq(material.id, c.req.param("id")));
     if (!m)
       throw new ErrorDominio("Material no encontrado", "no_encontrado");
@@ -66909,7 +67137,7 @@ function rutasPrecios({ db }) {
     return c.json({ material: m, filas });
   });
   r.get("/proveedores/resumen", requiereSesion, async (c) => {
-    verPrecios(c);
+    verPrecios2(c);
     const filas = await db.select({
       id: proveedor.id,
       nombre: proveedor.nombre,
@@ -67070,7 +67298,7 @@ var Optimizado = object({
   cantidad: number2().positive(),
   archivoId: string2().min(1).nullish()
 });
-var redondear2 = (n) => String(Math.round(n * 100) / 100);
+var redondear3 = (n) => String(Math.round(n * 100) / 100);
 function rutasRequerimiento({ db, config, almacen }) {
   const r = new Hono2;
   r.get("/:id/avance", requiereSesion, async (c) => c.json(await calcularAvance(db, almacen, config, c.req.param("id"))));
@@ -67179,7 +67407,7 @@ function rutasRequerimiento({ db, config, almacen }) {
     const calculo = await cargarCalculo(db, c.req.param("id"));
     const { lineas } = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, c.req.param("id")));
     const etiqueta = (l) => `${l.materialNombre}${l.color ? ` (${l.color})` : ""}`;
-    const faltantes = lineas.filter((l) => (l.faltante ?? 0) > 0).map((l) => `${etiqueta(l)}: ${redondear2(l.faltante)}`);
+    const faltantes = lineas.filter((l) => (l.faltante ?? 0) > 0).map((l) => `${etiqueta(l)}: ${redondear3(l.faltante)}`);
     const sinDatoStock = lineas.filter((l) => l.stock === null || l.stockDesactualizado).map(etiqueta);
     const optimizadosPorRevisar = lineas.filter((l) => l.optimizadoDesactualizado || l.aviso === "por_debajo_del_minimo" || l.aviso === "muy_ajustado").map(etiqueta);
     const itemsAprobados = calculo.items.filter((i) => i.estado === "aprobado_tecnico" || i.estado === "liberado").length;
@@ -67229,6 +67457,7 @@ function crearApp(deps) {
   app.route("/api", rutasDespachos(deps));
   app.route("/api", rutasPedidos(deps));
   app.route("/api", rutasPrecios(deps));
+  app.route("/api", rutasPagos(deps));
   return app;
 }
 // node_modules/@better-auth/core/dist/db/index.mjs
