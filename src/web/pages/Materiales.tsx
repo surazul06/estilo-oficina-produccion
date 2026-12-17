@@ -1,15 +1,15 @@
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
 import { CargaExcelAlmacen } from "../componentes/CargaExcelAlmacen";
-import { CargaStock } from "../componentes/CargaStock";
 import { NuevoMaterial } from "../componentes/NuevoMaterial";
 import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { useSesion } from "../sesion";
 import { esUnidadEntera } from "../../domain/unidades";
 import { SubirArchivo } from "../componentes/SubirArchivo";
-import { Boton, Campo, Celda, Etiqueta, Fila, Mensaje, Tabla, Tarjeta } from "../ui";
-import { leerTexto, mensajeDe, useCarga } from "../useApi";
+import { normalizarTexto } from "../../domain/texto";
+import { Boton, Campo, Etiqueta, Mensaje, Tarjeta } from "../ui";
+import { mensajeDe, useCarga } from "../useApi";
 
 /** Mismo plazo que usa el cálculo del requerimiento: un stock de más de 30 días ya no es confiable. */
 const DIAS_VIGENTE = 30;
@@ -20,7 +20,14 @@ interface MaterialLista {
   id: string; nombre: string; tipo: string; espesorMm: number | null; unidadCompra: string; unidadConsumo: string;
   factorConversion: number; merma: number; stock: StockFila[]; imagenUrl: string | null; ubicacion: string | null;
 }
-interface ResultadoImportacion { importados: number; errores: { fila: number; mensaje: string }[] }
+
+/** Cómo se llama cada tipo en la lista, y en qué orden salen los grupos. */
+const GRUPOS: { tipo: string; titulo: string }[] = [
+  { tipo: "tablero", titulo: "Tableros" }, { tipo: "tubo", titulo: "Tubos y perfiles" },
+  { tipo: "accesorio", titulo: "Accesorios" }, { tipo: "insumo", titulo: "Insumos" }, { tipo: "pintura", titulo: "Pinturas" }, { tipo: "electrico", titulo: "Eléctricos" },
+  { tipo: "embalaje", titulo: "Embalaje" }, { tipo: "herramienta", titulo: "Herramientas" }, { tipo: "otro", titulo: "Vidrios y otros" },
+];
+const iniciales = (nombre: string) => nombre.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("");
 
 const vencido = (s: StockFila) => Date.now() - new Date(s.actualizadoEn).getTime() > DIAS_VIGENTE * DIA_MS;
 const formato = (n: number) => new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 }).format(n);
@@ -31,10 +38,13 @@ export function Materiales() {
   const [registrando, setRegistrando] = useState<string | null>(null);
   const [ubicando, setUbicando] = useState<string | null>(null);
   const [errorForm, setErrorForm] = useState<string | null>(null);
-  const [importacion, setImportacion] = useState<ResultadoImportacion | null>(null);
-  const [errorImport, setErrorImport] = useState<string | null>(null);
+  const [busqueda, setBusqueda] = useState("");
+  const [tipoFiltro, setTipoFiltro] = useState<string | null>(null);
   const editor = usuario ? puede(usuario.rol, "stock.editar") : false;
   const materiales = [...(datos ?? [])].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  const visibles = materiales.filter((m) => (tipoFiltro === null || m.tipo === tipoFiltro) && normalizarTexto(m.nombre).includes(normalizarTexto(busqueda)));
+  const grupos = GRUPOS.map((g) => ({ ...g, items: visibles.filter((m) => m.tipo === g.tipo) })).filter((g) => g.items.length > 0);
+  const tiposPresentes = GRUPOS.filter((g) => materiales.some((m) => m.tipo === g.tipo));
   const elegido = materiales.find((m) => m.id === registrando) ?? null;
   const conUbicacion = materiales.find((m) => m.id === ubicando) ?? null;
 
@@ -69,97 +79,83 @@ export function Materiales() {
     }
   }
 
-  async function importar(e: ChangeEvent<HTMLInputElement>) {
-    const archivo = e.target.files?.[0];
-    if (!archivo) return;
-    setErrorImport(null); setImportacion(null);
-    try {
-      const texto = await leerTexto(archivo);
-      setImportacion(await api<ResultadoImportacion>("/api/materiales/importar", { method: "POST", headers: { "content-type": "text/csv" }, body: texto }));
-      recargar();
-    } catch (err) {
-      setErrorImport(mensajeDe(err));
-    }
-  }
-
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-bold">Almacén</h1>
-        <p className="text-sm text-gray-600">Materiales, ubicación y stock por color.</p>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold">Almacén</h1>
+          <p className="text-sm text-gray-600">{materiales.length > 0 ? `${materiales.length} materiales · stock actual y ubicación` : "Materiales, ubicación y stock."}</p>
+        </div>
       </div>
 
-      {editor && <CargaExcelAlmacen alAplicar={recargar} />}
-
-      {editor && <NuevoMaterial alCrear={recargar} />}
-
-      {editor && <CargaStock alAplicar={recargar} />}
-
       {editor && (
-        <Tarjeta>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="csv" className="text-sm font-medium text-gray-700">Importar materiales nuevos (archivo CSV)</label>
-            <input id="csv" type="file" accept=".csv,text/csv" onChange={(e) => void importar(e)} className="text-sm" />
-            <p className="text-xs text-gray-600">Columnas obligatorias: nombre, tipo, unidadCompra, unidadConsumo, factorConversion. Las filas válidas se importan; las demás se listan abajo para corregirlas.</p>
-          </div>
-          {errorImport && <div className="mt-3"><Mensaje>{errorImport}</Mensaje></div>}
-          {importacion && (
-            <div className="mt-3 flex flex-col gap-2">
-              <Mensaje tono="aviso">{`Importados: ${importacion.importados}`}</Mensaje>
-              {importacion.errores.length > 0 && (
-                <ul className="flex flex-col gap-1 text-sm text-red-800">
-                  {importacion.errores.map((er) => <li key={er.fila}>{`Fila ${er.fila}: ${er.mensaje}`}</li>)}
-                </ul>
-              )}
-            </div>
-          )}
-        </Tarjeta>
+        <div className="grid gap-3 md:grid-cols-2">
+          <CargaExcelAlmacen alAplicar={recargar} />
+          <NuevoMaterial alCrear={recargar} />
+        </div>
       )}
 
       {error && <Mensaje>{error}</Mensaje>}
       {cargando && !datos && <p className="text-gray-600">Cargando…</p>}
-      {datos && materiales.length === 0 && <p className="text-gray-600">Todavía no hay materiales.{editor ? " Importa un CSV para empezar." : ""}</p>}
+      {datos && materiales.length === 0 && <p className="text-gray-600">Todavía no hay materiales.{editor ? " Sube el Excel de Almacén o agrega uno a mano." : ""}</p>}
+
       {materiales.length > 0 && (
-        <Tabla columnas={["Foto", "Material", "Se compra en", "Ubicación", "Stock por color", ""]}>
-          {materiales.map((m) => (
-            <Fila key={m.id}>
-              <Celda etiqueta="Foto">
-                <span className="flex flex-col gap-1">
-                  {m.imagenUrl
-                    ? <ImagenAmpliable src={m.imagenUrl} alt={`Imagen de ${m.nombre}`} className="h-14 w-14 rounded-lg border border-gray-200 object-cover" />
-                    : <span className="grid h-14 w-14 place-items-center rounded-lg border border-dashed border-gray-300 text-[10px] text-gray-500">Sin foto</span>}
-                  {editor && (
-                    <SubirArchivo etiqueta={`Foto de ${m.nombre}`} tipos="imagen" id={`foto-${m.id}`}
-                      alSubir={async (archivoId) => { await api(`/api/materiales/${m.id}/imagen`, { method: "PUT", body: JSON.stringify({ archivoId }) }); recargar(); }} />
-                  )}
-                </span>
-              </Celda>
-              <Celda etiqueta="Material">{m.nombre}</Celda>
-              <Celda etiqueta="Se compra en">{m.unidadCompra}</Celda>
-              <Celda etiqueta="Ubicación">
-                <span className="flex flex-col gap-1">
-                  <span>{m.ubicacion ?? "—"}</span>
-                  {editor && <Boton variante="suave" onClick={() => { setUbicando(m.id); setRegistrando(null); setErrorForm(null); }}>Editar ubicación</Boton>}
-                </span>
-              </Celda>
-              <Celda etiqueta="Stock por color">
-                {m.stock.length === 0
-                  ? <Etiqueta>Sin dato</Etiqueta>
-                  : (
-                    <span className="flex flex-col gap-1">
-                      {m.stock.map((s) => (
-                        <span key={s.color ?? "_"} className="flex flex-wrap items-center gap-2">
-                          <span>{`${s.color ?? "Sin color"}: ${formato(s.cantidad)} ${m.unidadCompra}`}</span>
-                          {vencido(s) && <Etiqueta tono="aviso">Desactualizado</Etiqueta>}
-                        </span>
-                      ))}
-                    </span>
-                  )}
-              </Celda>
-              <Celda etiqueta="">{editor && <Boton variante="suave" onClick={() => { setRegistrando(m.id); setUbicando(null); setErrorForm(null); }}>Registrar stock</Boton>}</Celda>
-            </Fila>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="search" aria-label="Buscar material" placeholder="Buscar material…" defaultValue="" onInput={(e) => setBusqueda(e.currentTarget.value)}
+              className="w-full max-w-xs rounded-md border border-gray-300 px-3 py-2 text-sm" />
+            <div className="flex flex-wrap gap-1.5">
+              {[{ tipo: null, titulo: "Todos" }, ...tiposPresentes].map((g) => (
+                <button key={g.tipo ?? "todos"} type="button" aria-pressed={tipoFiltro === g.tipo} onClick={() => setTipoFiltro(g.tipo)}
+                  className={`rounded-full border px-3 py-1 text-sm ${tipoFiltro === g.tipo ? "border-blue-600 bg-blue-600 text-white" : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"}`}>{g.titulo}</button>
+              ))}
+            </div>
+          </div>
+
+          {grupos.length === 0 && <p className="text-sm text-gray-600">Ningún material coincide con la búsqueda.</p>}
+          {grupos.map((g) => (
+            <section key={g.tipo} aria-label={g.titulo} className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+              <h2 className="border-b border-gray-100 bg-gray-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500">{`${g.titulo} · ${g.items.length}`}</h2>
+              <ul className="divide-y divide-gray-100">
+                {g.items.map((m) => (
+                  <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+                    <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto sm:flex-1">
+                      {m.imagenUrl
+                        ? <ImagenAmpliable src={m.imagenUrl} alt={`Imagen de ${m.nombre}`} className="h-11 w-11 shrink-0 rounded-md border border-gray-200 object-cover" />
+                        : <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-gray-100 text-xs font-semibold text-gray-400">{iniciales(m.nombre)}</span>}
+                      <div className="min-w-0">
+                        <p className="font-medium text-gray-900">{m.nombre}</p>
+                        <p className="text-xs text-gray-500">{m.unidadCompra}{m.ubicacion ? <> · <span>{m.ubicacion}</span></> : null}</p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                      {m.stock.length === 0
+                        ? <Etiqueta>Sin dato</Etiqueta>
+                        : m.stock.map((s) => (
+                          <span key={s.color ?? "_"} className="flex items-center gap-1.5">
+                            <span className="text-gray-600">{s.color ? `${s.color}:` : ""}</span>
+                            <span className="text-base font-semibold text-gray-900">{formato(s.cantidad)}</span>
+                            {vencido(s) && <Etiqueta tono="aviso">Desactualizado</Etiqueta>}
+                          </span>
+                        ))}
+                    </div>
+                    {editor && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Boton variante="suave" onClick={() => { setRegistrando(m.id); setUbicando(null); setErrorForm(null); }}>Registrar stock</Boton>
+                        <Boton variante="suave" onClick={() => { setUbicando(m.id); setRegistrando(null); setErrorForm(null); }}>Editar ubicación</Boton>
+                        <details className="text-xs text-gray-600">
+                          <summary className="cursor-pointer px-1 py-1.5">Foto</summary>
+                          <SubirArchivo etiqueta={`Foto de ${m.nombre}`} tipos="imagen" id={`foto-${m.id}`}
+                            alSubir={async (archivoId) => { await api(`/api/materiales/${m.id}/imagen`, { method: "PUT", body: JSON.stringify({ archivoId }) }); recargar(); }} />
+                        </details>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </Tabla>
+        </div>
       )}
 
       {conUbicacion && (

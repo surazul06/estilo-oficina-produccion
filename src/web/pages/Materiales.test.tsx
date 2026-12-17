@@ -63,24 +63,12 @@ test("almacén registra stock y queda guardado con la cantidad", async () => {
   expect(lista.find((m) => m.id === mel)!.stock).toMatchObject([{ color: "Negro", cantidad: 5 }]);
 });
 
-test("planta ve el stock pero no puede registrarlo ni importar materiales", async () => {
+test("planta ve el stock pero no puede registrarlo ni cargar el Excel", async () => {
   await conMateriales("planta");
   montar("/materiales");
   await screen.findByText("Melamina 18 mm");
   expect(screen.queryByRole("button", { name: "Registrar stock" })).toBeNull();
-  expect(screen.queryByLabelText("Importar materiales nuevos (archivo CSV)")).toBeNull();
-});
-
-test("la importación CSV muestra las filas con error", async () => {
-  await conMateriales();
-  montar("/materiales");
-  await screen.findByText("Melamina 18 mm");
-  const csv = "nombre,tipo,unidadCompra,unidadConsumo,factorConversion\nPlancha Haya,tablero,plancha,m2,5.2\nMala,tablero,plancha,m2,-1\nOtra,raro,plancha,m2,2\n";
-  const archivo = new File([csv], "materiales.csv", { type: "text/csv" });
-  fireEvent.change(screen.getByLabelText("Importar materiales nuevos (archivo CSV)"), { target: { files: [archivo] } });
-  await screen.findByText(/fila 3/i);
-  expect(screen.getByText(/fila 4/i)).toBeTruthy();
-  await waitFor(() => expect(screen.getByText("Plancha Haya")).toBeTruthy());
+  expect(screen.queryByLabelText("Archivo Excel (.xlsx)")).toBeNull();
 });
 
 test("Almacén sube la foto de un accesorio y se ve en la tabla", async () => {
@@ -93,12 +81,26 @@ test("Almacén sube la foto de un accesorio y se ve en la tabla", async () => {
   expect((img as HTMLImageElement).src).toContain("https://almacen.falso/");
 });
 
-test("Planta ve 'Sin foto' pero no puede subirla", async () => {
+test("Planta no puede subir fotos", async () => {
   await conMateriales("planta");
   montar("/materiales");
   await screen.findByText("Melamina 18 mm");
-  expect(screen.getAllByText("Sin foto").length).toBe(2);
   expect(screen.queryByLabelText("Foto de Melamina 18 mm")).toBeNull();
+});
+
+test("la lista se agrupa por tipo y se puede buscar y filtrar", async () => {
+  await conMateriales("almacen");
+  montar("/almacen");
+  await screen.findByText("Melamina 18 mm");
+  expect(screen.getByRole("region", { name: "Tableros" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Tubos y perfiles" })).toBeTruthy();
+  fireEvent.input(screen.getByLabelText("Buscar material"), { target: { value: "tubo" } });
+  await waitFor(() => expect(screen.queryByText("Melamina 18 mm")).toBeNull());
+  expect(screen.getByText("Tubo 2x2")).toBeTruthy();
+  fireEvent.input(screen.getByLabelText("Buscar material"), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Tableros" }));
+  await waitFor(() => expect(screen.queryByText("Tubo 2x2")).toBeNull());
+  expect(screen.getByText("Melamina 18 mm")).toBeTruthy();
 });
 
 test("la lista muestra la ubicación y Almacén la edita", async () => {
