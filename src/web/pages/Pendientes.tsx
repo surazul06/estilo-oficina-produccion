@@ -24,7 +24,7 @@ export function Pendientes({ soloPedidos = false }: { soloPedidos?: boolean } = 
   }
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">{soloPedidos ? "Por atender en Compras" : "Pendientes"}</h1>
+      <h1 className="text-2xl font-bold">{soloPedidos ? "Pendientes de compra" : "Pendientes"}</h1>
       <p className="text-sm text-gray-600">Lo que te toca hacer ahora, de lo más urgente a lo menos. Se actualiza al abrir esta pantalla.</p>
       {error && <p className="text-red-700">{error}</p>}
       {cargando && !datos && <p className="text-gray-600">Cargando…</p>}

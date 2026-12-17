@@ -35,7 +35,7 @@ export function Facturas() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">Facturas</h1>
+      <h1 className="text-2xl font-bold">Comprobantes</h1>
       <p className="text-sm text-gray-600">Las facturas y boletas de venta de las compras. Contabilidad las controla; si el monto no cuadra con lo comprado quedan «en revisión», sin frenar la compra ni el pago.</p>
       <Pestanas etiqueta="Estado del comprobante" valor={vista} opciones={PESTANAS} alCambiar={setVista} />
       {(error ?? errorCarga) && <Mensaje>{error ?? errorCarga}</Mensaje>}

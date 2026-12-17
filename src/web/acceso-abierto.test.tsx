@@ -5,12 +5,12 @@ import { entornoWeb, montar, respuesta, screen, usarDom } from "./prueba";
 
 usarDom();
 
-test("con el acceso abierto, el enlace se abre directo en los proyectos, sin pedir entrar", async () => {
+test("con el acceso abierto, el enlace se abre directo en el inicio, sin pedir entrar", async () => {
   const { deps } = await entornoWeb(null, { accesoAbierto: true });
   await proyectoConItems(deps);
   montar("/");
-  await screen.findByRole("heading", { name: "Proyectos" });
-  await screen.findByText("Equipamiento CETPRO");
+  await screen.findByRole("heading", { name: "Inicio" });
+  expect(screen.getAllByRole("link", { name: /Proyectos/ }).length).toBeGreaterThan(1);
   expect(screen.queryByRole("button", { name: "Entrar" })).toBeNull();
 });
 
