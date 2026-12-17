@@ -1,4 +1,4 @@
-// huella: e17dadc6aad9622e
+// huella: b25ace4a7afdaf1a
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -40095,31 +40095,31 @@ class DeleteQueryBuilder {
     this.#props = freeze(props);
   }
   where(...args) {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       queryNode: QueryNode.cloneWithWhere(this.#props.queryNode, parseValueBinaryOperationOrExpression(args))
     });
   }
   whereRef(lhs, op, rhs) {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       queryNode: QueryNode.cloneWithWhere(this.#props.queryNode, parseReferentialBinaryOperation(lhs, op, rhs))
     });
   }
   clearWhere() {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       queryNode: QueryNode.cloneWithoutWhere(this.#props.queryNode)
     });
   }
   top(expression, modifiers) {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       queryNode: QueryNode.cloneWithTop(this.#props.queryNode, parseTop(expression, modifiers))
     });
   }
   using(tables) {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       queryNode: DeleteQueryNode.cloneWithUsing(this.#props.queryNode, parseTableExpressionOrList(tables))
     });
@@ -40137,67 +40137,67 @@ class DeleteQueryBuilder {
     return this.#join("FullJoin", args);
   }
   #join(joinType, args) {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       queryNode: QueryNode.cloneWithJoin(this.#props.queryNode, parseJoin(joinType, args))
     });
   }
   returning(selection) {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       queryNode: QueryNode.cloneWithReturning(this.#props.queryNode, parseSelectArg(selection))
     });
   }
   returningAll(table) {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       queryNode: QueryNode.cloneWithReturning(this.#props.queryNode, parseSelectAll(table))
     });
   }
   output(args) {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       queryNode: QueryNode.cloneWithOutput(this.#props.queryNode, parseSelectArg(args))
     });
   }
   outputAll(table) {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       queryNode: QueryNode.cloneWithOutput(this.#props.queryNode, parseSelectAll(table))
     });
   }
   clearReturning() {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       queryNode: QueryNode.cloneWithoutReturning(this.#props.queryNode)
     });
   }
   clearLimit() {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       queryNode: DeleteQueryNode.cloneWithoutLimit(this.#props.queryNode)
     });
   }
   orderBy(...args) {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       queryNode: QueryNode.cloneWithOrderByItems(this.#props.queryNode, parseOrderBy(args))
     });
   }
   clearOrderBy() {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       queryNode: QueryNode.cloneWithoutOrderBy(this.#props.queryNode)
     });
   }
   limit(limit) {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       queryNode: DeleteQueryNode.cloneWithLimit(this.#props.queryNode, LimitNode.create(parseValueExpression(limit)))
     });
   }
   modifyEnd(modifier) {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       queryNode: QueryNode.cloneWithEndModifier(this.#props.queryNode, modifier.toOperationNode())
     });
@@ -40209,21 +40209,21 @@ class DeleteQueryBuilder {
     if (condition) {
       return func(this);
     }
-    return new _a4({
+    return new _a5({
       ...this.#props
     });
   }
   $castTo() {
-    return new _a4(this.#props);
+    return new _a5(this.#props);
   }
   $narrowType() {
-    return new _a4(this.#props);
+    return new _a5(this.#props);
   }
   $assertType() {
-    return new _a4(this.#props);
+    return new _a5(this.#props);
   }
   withPlugin(plugin) {
-    return new _a4({
+    return new _a5({
       ...this.#props,
       executor: this.#props.executor.withPlugin(plugin)
     });
@@ -40275,14 +40275,14 @@ class DeleteQueryBuilder {
     }
   }
   async explain(format, options) {
-    const builder = new _a4({
+    const builder = new _a5({
       ...this.#props,
       queryNode: QueryNode.cloneWithExplain(this.#props.queryNode, format, options)
     });
     return await builder.execute();
   }
 }
-var _a4;
+var _a5;
 var init_delete_query_builder = __esm(() => {
   init_join_parser();
   init_table_parser();
@@ -40296,7 +40296,7 @@ var init_delete_query_builder = __esm(() => {
   init_binary_operation_parser();
   init_value_parser();
   init_top_parser();
-  _a4 = DeleteQueryBuilder;
+  _a5 = DeleteQueryBuilder;
 });
 
 // node_modules/kysely/dist/query-builder/update-result.js
@@ -40316,31 +40316,31 @@ class UpdateQueryBuilder {
     this.#props = freeze(props);
   }
   where(...args) {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       queryNode: QueryNode.cloneWithWhere(this.#props.queryNode, parseValueBinaryOperationOrExpression(args))
     });
   }
   whereRef(lhs, op, rhs) {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       queryNode: QueryNode.cloneWithWhere(this.#props.queryNode, parseReferentialBinaryOperation(lhs, op, rhs))
     });
   }
   clearWhere() {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       queryNode: QueryNode.cloneWithoutWhere(this.#props.queryNode)
     });
   }
   top(expression, modifiers) {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       queryNode: QueryNode.cloneWithTop(this.#props.queryNode, parseTop(expression, modifiers))
     });
   }
   from(from) {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       queryNode: UpdateQueryNode.cloneWithFromItems(this.#props.queryNode, parseTableExpressionOrList(from))
     });
@@ -40358,67 +40358,67 @@ class UpdateQueryBuilder {
     return this.#join("FullJoin", args);
   }
   #join(joinType, args) {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       queryNode: QueryNode.cloneWithJoin(this.#props.queryNode, parseJoin(joinType, args))
     });
   }
   orderBy(...args) {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       queryNode: QueryNode.cloneWithOrderByItems(this.#props.queryNode, parseOrderBy(args))
     });
   }
   clearOrderBy() {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       queryNode: QueryNode.cloneWithoutOrderBy(this.#props.queryNode)
     });
   }
   limit(limit) {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       queryNode: UpdateQueryNode.cloneWithLimit(this.#props.queryNode, LimitNode.create(parseValueExpression(limit)))
     });
   }
   set(...args) {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       queryNode: UpdateQueryNode.cloneWithUpdates(this.#props.queryNode, parseUpdate(...args))
     });
   }
   returning(selection) {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       queryNode: QueryNode.cloneWithReturning(this.#props.queryNode, parseSelectArg(selection))
     });
   }
   returningAll(table) {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       queryNode: QueryNode.cloneWithReturning(this.#props.queryNode, parseSelectAll(table))
     });
   }
   output(args) {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       queryNode: QueryNode.cloneWithOutput(this.#props.queryNode, parseSelectArg(args))
     });
   }
   outputAll(table) {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       queryNode: QueryNode.cloneWithOutput(this.#props.queryNode, parseSelectAll(table))
     });
   }
   modifyEnd(modifier) {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       queryNode: QueryNode.cloneWithEndModifier(this.#props.queryNode, modifier.toOperationNode())
     });
   }
   clearReturning() {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       queryNode: QueryNode.cloneWithoutReturning(this.#props.queryNode)
     });
@@ -40430,21 +40430,21 @@ class UpdateQueryBuilder {
     if (condition) {
       return func(this);
     }
-    return new _a5({
+    return new _a6({
       ...this.#props
     });
   }
   $castTo() {
-    return new _a5(this.#props);
+    return new _a6(this.#props);
   }
   $narrowType() {
-    return new _a5(this.#props);
+    return new _a6(this.#props);
   }
   $assertType() {
-    return new _a5(this.#props);
+    return new _a6(this.#props);
   }
   withPlugin(plugin) {
-    return new _a5({
+    return new _a6({
       ...this.#props,
       executor: this.#props.executor.withPlugin(plugin)
     });
@@ -40498,14 +40498,14 @@ class UpdateQueryBuilder {
     }
   }
   async explain(format, options) {
-    const builder = new _a5({
+    const builder = new _a6({
       ...this.#props,
       queryNode: QueryNode.cloneWithExplain(this.#props.queryNode, format, options)
     });
     return await builder.execute();
   }
 }
-var _a5;
+var _a6;
 var init_update_query_builder = __esm(() => {
   init_join_parser();
   init_table_parser();
@@ -40520,7 +40520,7 @@ var init_update_query_builder = __esm(() => {
   init_limit_node();
   init_top_parser();
   init_order_by_parser();
-  _a5 = UpdateQueryBuilder;
+  _a6 = UpdateQueryBuilder;
 });
 
 // node_modules/kysely/dist/operation-node/common-table-expression-name-node.js
@@ -42898,97 +42898,97 @@ class SelectQueryBuilderImpl {
     return true;
   }
   where(...args) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: QueryNode.cloneWithWhere(this.#props.queryNode, parseValueBinaryOperationOrExpression(args))
     });
   }
   whereRef(lhs, op, rhs) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: QueryNode.cloneWithWhere(this.#props.queryNode, parseReferentialBinaryOperation(lhs, op, rhs))
     });
   }
   having(...args) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithHaving(this.#props.queryNode, parseValueBinaryOperationOrExpression(args))
     });
   }
   havingRef(lhs, op, rhs) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithHaving(this.#props.queryNode, parseReferentialBinaryOperation(lhs, op, rhs))
     });
   }
   select(selection) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithSelections(this.#props.queryNode, parseSelectArg(selection))
     });
   }
   distinctOn(selection) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithDistinctOn(this.#props.queryNode, parseReferenceExpressionOrList(selection))
     });
   }
   modifyFront(modifier) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithFrontModifier(this.#props.queryNode, SelectModifierNode.createWithExpression(modifier.toOperationNode()))
     });
   }
   modifyEnd(modifier) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: QueryNode.cloneWithEndModifier(this.#props.queryNode, SelectModifierNode.createWithExpression(modifier.toOperationNode()))
     });
   }
   distinct() {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithFrontModifier(this.#props.queryNode, SelectModifierNode.create("Distinct"))
     });
   }
   forUpdate(of) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: QueryNode.cloneWithEndModifier(this.#props.queryNode, SelectModifierNode.create("ForUpdate", of ? asArray(of).map(parseTable) : undefined))
     });
   }
   forShare(of) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: QueryNode.cloneWithEndModifier(this.#props.queryNode, SelectModifierNode.create("ForShare", of ? asArray(of).map(parseTable) : undefined))
     });
   }
   forKeyShare(of) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: QueryNode.cloneWithEndModifier(this.#props.queryNode, SelectModifierNode.create("ForKeyShare", of ? asArray(of).map(parseTable) : undefined))
     });
   }
   forNoKeyUpdate(of) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: QueryNode.cloneWithEndModifier(this.#props.queryNode, SelectModifierNode.create("ForNoKeyUpdate", of ? asArray(of).map(parseTable) : undefined))
     });
   }
   skipLocked() {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: QueryNode.cloneWithEndModifier(this.#props.queryNode, SelectModifierNode.create("SkipLocked"))
     });
   }
   noWait() {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: QueryNode.cloneWithEndModifier(this.#props.queryNode, SelectModifierNode.create("NoWait"))
     });
   }
   selectAll(table) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithSelections(this.#props.queryNode, parseSelectAll(table))
     });
@@ -43024,79 +43024,79 @@ class SelectQueryBuilderImpl {
     return this.#join("OuterApply", args);
   }
   #join(joinType, args) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: QueryNode.cloneWithJoin(this.#props.queryNode, parseJoin(joinType, args))
     });
   }
   orderBy(...args) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: QueryNode.cloneWithOrderByItems(this.#props.queryNode, parseOrderBy(args))
     });
   }
   groupBy(groupBy) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithGroupByItems(this.#props.queryNode, parseGroupBy(groupBy))
     });
   }
   limit(limit) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithLimit(this.#props.queryNode, LimitNode.create(parseValueExpression(limit)))
     });
   }
   offset(offset) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithOffset(this.#props.queryNode, OffsetNode.create(parseValueExpression(offset)))
     });
   }
   fetch(rowCount, modifier = "only") {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithFetch(this.#props.queryNode, parseFetch(rowCount, modifier))
     });
   }
   top(expression, modifiers) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: QueryNode.cloneWithTop(this.#props.queryNode, parseTop(expression, modifiers))
     });
   }
   union(expression) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithSetOperations(this.#props.queryNode, parseSetOperations("union", expression, false))
     });
   }
   unionAll(expression) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithSetOperations(this.#props.queryNode, parseSetOperations("union", expression, true))
     });
   }
   intersect(expression) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithSetOperations(this.#props.queryNode, parseSetOperations("intersect", expression, false))
     });
   }
   intersectAll(expression) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithSetOperations(this.#props.queryNode, parseSetOperations("intersect", expression, true))
     });
   }
   except(expression) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithSetOperations(this.#props.queryNode, parseSetOperations("except", expression, false))
     });
   }
   exceptAll(expression) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithSetOperations(this.#props.queryNode, parseSetOperations("except", expression, true))
     });
@@ -43105,37 +43105,37 @@ class SelectQueryBuilderImpl {
     return new AliasedSelectQueryBuilderImpl(this, alias);
   }
   clearSelect() {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithoutSelections(this.#props.queryNode)
     });
   }
   clearWhere() {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: QueryNode.cloneWithoutWhere(this.#props.queryNode)
     });
   }
   clearLimit() {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithoutLimit(this.#props.queryNode)
     });
   }
   clearOffset() {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithoutOffset(this.#props.queryNode)
     });
   }
   clearOrderBy() {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: QueryNode.cloneWithoutOrderBy(this.#props.queryNode)
     });
   }
   clearGroupBy() {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       queryNode: SelectQueryNode.cloneWithoutGroupBy(this.#props.queryNode)
     });
@@ -43147,18 +43147,18 @@ class SelectQueryBuilderImpl {
     if (condition) {
       return func(this);
     }
-    return new _a6({
+    return new _a7({
       ...this.#props
     });
   }
   $castTo() {
-    return new _a6(this.#props);
+    return new _a7(this.#props);
   }
   $narrowType() {
-    return new _a6(this.#props);
+    return new _a7(this.#props);
   }
   $assertType() {
-    return new _a6(this.#props);
+    return new _a7(this.#props);
   }
   $asTuple() {
     return new ExpressionWrapper(this.toOperationNode());
@@ -43167,7 +43167,7 @@ class SelectQueryBuilderImpl {
     return new ExpressionWrapper(this.toOperationNode());
   }
   withPlugin(plugin) {
-    return new _a6({
+    return new _a7({
       ...this.#props,
       executor: this.#props.executor.withPlugin(plugin)
     });
@@ -43214,7 +43214,7 @@ class SelectQueryBuilderImpl {
     }
   }
   async explain(format, options) {
-    const builder = new _a6({
+    const builder = new _a7({
       ...this.#props,
       queryNode: QueryNode.cloneWithExplain(this.#props.queryNode, format, options)
     });
@@ -43245,7 +43245,7 @@ class AliasedSelectQueryBuilderImpl {
     return AliasNode.create(this.#queryBuilder.toOperationNode(), IdentifierNode.create(this.#alias));
   }
 }
-var _a6;
+var _a7;
 var init_select_query_builder = __esm(() => {
   init_alias_node();
   init_select_modifier_node();
@@ -43268,7 +43268,7 @@ var init_select_query_builder = __esm(() => {
   init_value_parser();
   init_fetch_parser();
   init_top_parser();
-  _a6 = SelectQueryBuilderImpl;
+  _a7 = SelectQueryBuilderImpl;
 });
 
 // node_modules/kysely/dist/operation-node/aggregate-function-node.js
@@ -46206,7 +46206,7 @@ var init_query_finalizer = __esm(() => {
 });
 
 // node_modules/kysely/dist/schema/alter-type-add-value-builder.js
-var _a7, AlterTypeAddValueBuilder;
+var _a8, AlterTypeAddValueBuilder;
 var init_alter_type_add_value_builder = __esm(() => {
   init_add_value_node();
   init_value_node();
@@ -46219,7 +46219,7 @@ var init_alter_type_add_value_builder = __esm(() => {
       this.#props = props;
     }
     ifNotExists() {
-      return new _a7({
+      return new _a8({
         ...this.#props,
         node: AlterTypeNode.cloneWith(this.#props.node, {
           addValue: AddValueNode.cloneWith(this.#props.node.addValue, {
@@ -46235,7 +46235,7 @@ var init_alter_type_add_value_builder = __esm(() => {
       return this.#setNeighbor(neighborValue, false);
     }
     #setNeighbor(neighborValue, isBefore) {
-      return new _a7({
+      return new _a8({
         ...this.#props,
         node: AlterTypeNode.cloneWith(this.#props.node, {
           addValue: AddValueNode.cloneWith(this.#props.node.addValue, {
@@ -46246,7 +46246,7 @@ var init_alter_type_add_value_builder = __esm(() => {
       });
     }
   };
-  _a7 = AlterTypeAddValueBuilder;
+  _a8 = AlterTypeAddValueBuilder;
 });
 
 // node_modules/kysely/dist/operation-node/rename-value-node.js
@@ -67064,6 +67064,3801 @@ function rutasPagos({ db }) {
   return r;
 }
 
+// node_modules/read-excel-file/modules/xml/saxen/parser.js
+function _typeof(o) {
+  "@babel/helpers - typeof";
+  return _typeof = typeof Symbol == "function" && typeof Symbol.iterator == "symbol" ? function(o) {
+    return typeof o;
+  } : function(o) {
+    return o && typeof Symbol == "function" && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o;
+  }, _typeof(o);
+}
+function Parser_(options) {
+  var fromCodePoint = String.fromCodePoint;
+  var hasOwnProperty = Object.prototype.hasOwnProperty;
+  var ENTITY_PATTERN = /&#(\d+);|&#x([0-9a-fA-F]+);|&(\w+);/g;
+  var ENTITY_MAPPING = {
+    amp: "&",
+    apos: "'",
+    gt: ">",
+    lt: "<",
+    quot: '"'
+  };
+  Object.keys(ENTITY_MAPPING).forEach(function(k) {
+    ENTITY_MAPPING[k.toUpperCase()] = ENTITY_MAPPING[k];
+  });
+  function replaceEntities(_, d, x, z) {
+    if (z) {
+      if (hasOwnProperty.call(ENTITY_MAPPING, z)) {
+        return ENTITY_MAPPING[z];
+      } else {
+        return "&" + z + ";";
+      }
+    }
+    if (d) {
+      return fromCodePoint(d);
+    }
+    return fromCodePoint(parseInt(x, 16));
+  }
+  function decodeEntities(s) {
+    if (s.length > 3 && s.indexOf("&") !== -1) {
+      return s.replace(ENTITY_PATTERN, replaceEntities);
+    }
+    return s;
+  }
+  var NON_WHITESPACE_OUTSIDE_ROOT_NODE = "non-whitespace outside of root node";
+  function error(msg) {
+    return new Error(msg);
+  }
+  function missingNamespaceForPrefix(prefix) {
+    return "missing namespace for prefix <" + prefix + ">";
+  }
+  function getter(getFn) {
+    return {
+      get: getFn,
+      enumerable: true
+    };
+  }
+  function setNsEntry(nsMatrix, changes, key, value) {
+    if (!(key in changes)) {
+      changes[key] = key in nsMatrix ? nsMatrix[key] : null;
+    }
+    nsMatrix[key] = value;
+  }
+  function restoreNsMatrix(nsMatrix, changes) {
+    var key, value;
+    for (key in changes) {
+      value = changes[key];
+      if (value === null) {
+        delete nsMatrix[key];
+      } else {
+        nsMatrix[key] = value;
+      }
+    }
+  }
+  function uriPrefix(prefix) {
+    return prefix + "$uri";
+  }
+  function buildNsMatrix(nsUriToPrefix) {
+    var nsMatrix = Object.create(null), uri, prefix;
+    for (uri in nsUriToPrefix) {
+      prefix = nsUriToPrefix[uri];
+      nsMatrix[prefix] = prefix;
+      nsMatrix[uriPrefix(prefix)] = uri;
+    }
+    return nsMatrix;
+  }
+  function isValidCharRef(s, start) {
+    var hex = s.charCodeAt(start + 2) === 120, i = start + (hex ? 3 : 2), first = i, code = 0, digit;
+    for (;i < s.length; i++) {
+      digit = s.charCodeAt(i);
+      if (digit === 59) {
+        return i !== first && (code === 9 || code === 10 || code === 13 || code >= 32 && code <= 55295 || code >= 57344 && code <= 65533 || code >= 65536 && code <= 1114111);
+      }
+      if (digit >= 48 && digit <= 57) {
+        digit -= 48;
+      } else if (hex && digit >= 65 && digit <= 70) {
+        digit -= 55;
+      } else if (hex && digit >= 97 && digit <= 102) {
+        digit -= 87;
+      } else {
+        return false;
+      }
+      code = code * (hex ? 16 : 10) + digit;
+    }
+    return false;
+  }
+  function indexOfInvalidCharRef(s, start) {
+    var index = s.indexOf("&#", start);
+    while (index !== -1) {
+      if (!isValidCharRef(s, index)) {
+        return index;
+      }
+      index = s.indexOf("&#", index + 2);
+    }
+    return -1;
+  }
+  function isNonAsciiNameStartChar(w) {
+    return w > 191 && w < 215 || w > 215 && w < 247 || w > 247 && w < 768 || w > 879 && w < 894 || w > 894 && w < 8192 || w > 8203 && w < 8206 || w > 8303 && w < 8592 || w > 11263 && w < 12272 || w > 12288 && w < 55296 || w > 55295 && w < 56192 || w > 63743 && w < 64976 || w > 65007 && w < 65534;
+  }
+  function isNonAsciiNameChar(w) {
+    return isNonAsciiNameStartChar(w) || w === 183 || w > 767 && w < 880 || w > 8254 && w < 8257 || w > 56319 && w < 57344;
+  }
+  function noopGetContext() {
+    return {
+      line: 0,
+      column: 0
+    };
+  }
+  function throwFunc(err) {
+    throw err;
+  }
+  function Parser(options) {
+    if (!this) {
+      return new Parser(options);
+    }
+    var proxy = options && options["proxy"];
+    var onText, onOpenTag, onCloseTag, onCDATA, onError = throwFunc, onWarning, onComment, onQuestion, onAttention;
+    var getContext2 = noopGetContext;
+    var streaming = false;
+    var rootTagFound = false;
+    var leftoverXml = "";
+    var maybeNS = false;
+    var isNamespace = false;
+    var returnError = null;
+    var parseStop = false;
+    var nsChangesStack, nsMatrix, nodeStack;
+    var nsUriToPrefix;
+    function handleError(err) {
+      if (!(err instanceof Error)) {
+        err = error(err);
+      }
+      returnError = err;
+      onError(err, getContext2);
+    }
+    function handleWarning(err) {
+      if (!onWarning) {
+        return;
+      }
+      if (!(err instanceof Error)) {
+        err = error(err);
+      }
+      onWarning(err, getContext2);
+    }
+    this["on"] = function(name, cb) {
+      if (typeof cb !== "function") {
+        throw error("required args <name, cb>");
+      }
+      switch (name) {
+        case "openTag":
+          onOpenTag = cb;
+          break;
+        case "text":
+          onText = cb;
+          break;
+        case "closeTag":
+          onCloseTag = cb;
+          break;
+        case "error":
+          onError = cb;
+          break;
+        case "warn":
+          onWarning = cb;
+          break;
+        case "cdata":
+          onCDATA = cb;
+          break;
+        case "attention":
+          onAttention = cb;
+          break;
+        case "question":
+          onQuestion = cb;
+          break;
+        case "comment":
+          onComment = cb;
+          break;
+        default:
+          throw error("unsupported event: " + name);
+      }
+      return this;
+    };
+    this["ns"] = function(nsMap) {
+      if (typeof nsMap === "undefined") {
+        nsMap = {};
+      }
+      if (_typeof(nsMap) !== "object") {
+        throw error("required args <nsMap={}>");
+      }
+      var _nsUriToPrefix = Object.create(null), k;
+      for (k in nsMap) {
+        _nsUriToPrefix[k] = nsMap[k];
+      }
+      isNamespace = true;
+      nsUriToPrefix = _nsUriToPrefix;
+      return this;
+    };
+    function resetState() {
+      nsChangesStack = isNamespace ? [] : null;
+      nsMatrix = isNamespace ? buildNsMatrix(nsUriToPrefix) : null;
+      nodeStack = [];
+      getContext2 = noopGetContext;
+      parseStop = false;
+      returnError = null;
+      rootTagFound = false;
+      leftoverXml = "";
+    }
+    this["parse"] = function(xml) {
+      if (typeof xml !== "string") {
+        throw error("required args <xml=string>");
+      }
+      if (streaming) {
+        throw error("parse during stream; call end() first");
+      }
+      resetState();
+      parse(xml);
+      getContext2 = noopGetContext;
+      parseStop = false;
+      return returnError;
+    };
+    this["write"] = function(xml) {
+      if (typeof xml !== "string") {
+        throw error("required args <xml=string>");
+      }
+      if (!streaming) {
+        resetState();
+        streaming = true;
+      }
+      if (!returnError) {
+        leftoverXml = parse(leftoverXml + xml, true) || "";
+      }
+      return this;
+    };
+    this["end"] = function() {
+      if (!streaming) {
+        resetState();
+      }
+      streaming = false;
+      if (!returnError) {
+        parse(leftoverXml);
+      }
+      leftoverXml = "";
+      getContext2 = noopGetContext;
+      parseStop = false;
+      return returnError;
+    };
+    this["stop"] = function() {
+      parseStop = true;
+    };
+    function parse(xml) {
+      var streaming = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : false;
+      var elNameCache = null;
+      var nsChanges, nsSnapshot, anonymousNsCount = 0, tagStart = false, tagEnd = false, i = 0, j = 0, x, y, q, w, v, xmlns, elementName, _elementName, elementProxy, text;
+      var attrsString = "", attrsStart = 0, cachedAttrs;
+      function normalizeAttrName(name, defaultAlias) {
+        var w = name.indexOf(":");
+        if (w === -1) {
+          return name;
+        }
+        var nsName = nsMatrix[name.substring(0, w)];
+        if (!nsName) {
+          handleWarning(missingNamespaceForPrefix(name.substring(0, w)));
+          return null;
+        }
+        return defaultAlias === nsName ? name.substr(w + 1) : nsName + name.substr(w);
+      }
+      function getAttrs() {
+        if (cachedAttrs !== null) {
+          return cachedAttrs;
+        }
+        var nsUri, nsUriPrefix, defaultAlias = isNamespace && nsMatrix["xmlns"], attrList = isNamespace && maybeNS ? [] : null, i = attrsStart, s = attrsString, l = s.length, newalias, value, alias, name, attrs = {}, seenAttrs = new Set, skipAttr, w, j;
+        parseAttr:
+          for (;i < l; i++) {
+            skipAttr = false;
+            w = s.charCodeAt(i);
+            if (w === 32 || w < 14 && w > 8) {
+              continue;
+            }
+            if (w < 65 || w > 122 || w > 90 && w < 97) {
+              if (w !== 95 && w !== 58 && !(w > 127 && isNonAsciiNameStartChar(w))) {
+                handleWarning("illegal first char attribute name");
+                skipAttr = true;
+              }
+            }
+            for (j = i + 1;j < l; j++) {
+              w = s.charCodeAt(j);
+              if (w > 96 && w < 123 || w > 64 && w < 91 || w > 47 && w < 59 || w === 46 || w === 45 || w === 95 || w > 127 && isNonAsciiNameChar(w)) {
+                continue;
+              }
+              if (w === 32 || w < 14 && w > 8) {
+                handleWarning("missing attribute value");
+                i = j;
+                continue parseAttr;
+              }
+              if (w === 61) {
+                break;
+              }
+              handleWarning("illegal attribute name char");
+              skipAttr = true;
+            }
+            name = s.substring(i, j);
+            if (name === "xmlns:xmlns") {
+              handleWarning("illegal declaration of xmlns");
+              skipAttr = true;
+            }
+            w = s.charCodeAt(j + 1);
+            if (w === 34) {
+              j = s.indexOf('"', i = j + 2);
+              if (j === -1) {
+                j = s.indexOf("'", i);
+                if (j !== -1) {
+                  handleWarning("attribute value quote missmatch");
+                  skipAttr = true;
+                }
+              }
+            } else if (w === 39) {
+              j = s.indexOf("'", i = j + 2);
+              if (j === -1) {
+                j = s.indexOf('"', i);
+                if (j !== -1) {
+                  handleWarning("attribute value quote missmatch");
+                  skipAttr = true;
+                }
+              }
+            } else {
+              handleWarning("missing attribute value quotes");
+              skipAttr = true;
+              for (j = j + 1;j < l; j++) {
+                w = s.charCodeAt(j + 1);
+                if (w === 32 || w < 14 && w > 8) {
+                  break;
+                }
+              }
+            }
+            if (j === -1) {
+              handleWarning("missing closing quotes");
+              j = l;
+              skipAttr = true;
+            }
+            if (!skipAttr) {
+              value = s.substring(i, j);
+            }
+            if (name === "xmlns:xml" && value !== "http://www.w3.org/XML/1998/namespace") {
+              handleError("illegal value of xmlns:xml");
+            }
+            i = j;
+            for (;j + 1 < l; j++) {
+              w = s.charCodeAt(j + 1);
+              if (w === 32 || w < 14 && w > 8) {
+                break;
+              }
+              if (i === j) {
+                handleWarning("illegal character after attribute end");
+                skipAttr = true;
+              }
+            }
+            i = j + 1;
+            if (skipAttr) {
+              continue parseAttr;
+            }
+            if (seenAttrs.has(name)) {
+              handleWarning("attribute <" + name + "> already defined");
+              continue;
+            }
+            seenAttrs.add(name);
+            if (!isNamespace) {
+              attrs[name] = value;
+              continue;
+            }
+            if (maybeNS) {
+              newalias = name === "xmlns" ? "xmlns" : name.charCodeAt(0) === 120 && name.substr(0, 6) === "xmlns:" ? name.substr(6) : null;
+              if (newalias !== null) {
+                nsUri = decodeEntities(value);
+                nsUriPrefix = uriPrefix(newalias);
+                alias = nsUriToPrefix[nsUri];
+                if (!alias) {
+                  if (newalias === "xmlns" || nsUriPrefix in nsMatrix && nsMatrix[nsUriPrefix] !== nsUri) {
+                    do {
+                      alias = "ns" + anonymousNsCount++;
+                    } while (typeof nsMatrix[alias] !== "undefined");
+                  } else {
+                    alias = newalias;
+                  }
+                  nsUriToPrefix[nsUri] = alias;
+                }
+                if (nsMatrix[newalias] !== alias) {
+                  if (!nsChanges) {
+                    nsChanges = Object.create(null);
+                  }
+                  elNameCache = null;
+                  nsSnapshot = null;
+                  setNsEntry(nsMatrix, nsChanges, newalias, alias);
+                  if (newalias === "xmlns") {
+                    setNsEntry(nsMatrix, nsChanges, uriPrefix(alias), nsUri);
+                    defaultAlias = alias;
+                  }
+                  setNsEntry(nsMatrix, nsChanges, nsUriPrefix, nsUri);
+                }
+                attrs[name] = value;
+                continue;
+              }
+              attrList.push(name, value);
+              continue;
+            }
+            name = normalizeAttrName(name, defaultAlias);
+            if (name === null) {
+              continue;
+            }
+            attrs[name] = value;
+          }
+        if (maybeNS) {
+          for (i = 0, l = attrList.length;i < l; i++) {
+            name = normalizeAttrName(attrList[i++], defaultAlias);
+            value = attrList[i];
+            if (name === null) {
+              continue;
+            }
+            attrs[name] = value;
+          }
+        }
+        return cachedAttrs = attrs;
+      }
+      function getParseContext() {
+        var splitsRe = /(\r\n|\r|\n)/g;
+        var line = 0;
+        var column = 0;
+        var startOfLine = 0;
+        var endOfLine = j;
+        var match;
+        var data;
+        while (i >= startOfLine) {
+          match = splitsRe.exec(xml);
+          if (!match) {
+            break;
+          }
+          endOfLine = match[0].length + match.index;
+          if (endOfLine > i) {
+            break;
+          }
+          line += 1;
+          startOfLine = endOfLine;
+        }
+        if (i == -1) {
+          column = endOfLine;
+          data = xml.substring(j);
+        } else if (j === 0) {
+          data = xml.substring(j, i);
+        } else {
+          column = i - startOfLine;
+          data = j == -1 ? xml.substring(i) : xml.substring(i, j + 1);
+        }
+        return {
+          data,
+          line,
+          column
+        };
+      }
+      getContext2 = getParseContext;
+      if (proxy) {
+        elementProxy = Object.create({}, {
+          name: getter(function() {
+            return elementName;
+          }),
+          originalName: getter(function() {
+            return _elementName;
+          }),
+          attrs: getter(getAttrs),
+          ns: getter(function() {
+            if (!nsSnapshot) {
+              nsSnapshot = Object.assign(Object.create(null), nsMatrix);
+            }
+            return nsSnapshot;
+          })
+        });
+      }
+      while (j !== -1) {
+        if (xml.charCodeAt(j) === 60) {
+          i = j;
+        } else {
+          i = xml.indexOf("<", j);
+        }
+        if (i === -1) {
+          if (streaming) {
+            return xml.substring(j);
+          }
+          if (nodeStack.length) {
+            return handleError("unexpected end of file");
+          }
+          if (!rootTagFound) {
+            return handleError("missing start tag");
+          }
+          if (j < xml.length) {
+            if (xml.substring(j).trim()) {
+              handleWarning(NON_WHITESPACE_OUTSIDE_ROOT_NODE);
+            }
+          }
+          return;
+        }
+        if (!rootTagFound) {
+          rootTagFound = true;
+        }
+        if (j !== i) {
+          if (nodeStack.length) {
+            text = xml.substring(j, i);
+            x = indexOfInvalidCharRef(text, 0);
+            if (x !== -1) {
+              i = j + x;
+              return handleError("invalid character reference");
+            }
+            if (onText) {
+              onText(text, decodeEntities, getContext2);
+              if (parseStop) {
+                return;
+              }
+            }
+          } else {
+            if (xml.substring(j, i).trim()) {
+              handleWarning(NON_WHITESPACE_OUTSIDE_ROOT_NODE);
+              if (parseStop) {
+                return;
+              }
+            }
+          }
+        }
+        w = xml.charCodeAt(i + 1);
+        if (w === 33) {
+          q = xml.charCodeAt(i + 2);
+          if (q === 91 && xml.substr(i + 3, 6) === "CDATA[") {
+            j = xml.indexOf("]]>", i);
+            if (j === -1) {
+              if (streaming) {
+                return xml.substring(i);
+              }
+              return handleError("unclosed cdata");
+            }
+            if (onCDATA) {
+              onCDATA(xml.substring(i + 9, j), getContext2);
+              if (parseStop) {
+                return;
+              }
+            }
+            j += 3;
+            continue;
+          }
+          if (q === 45 && xml.charCodeAt(i + 3) === 45) {
+            j = xml.indexOf("-->", i);
+            if (j === -1) {
+              if (streaming) {
+                return xml.substring(i);
+              }
+              return handleError("unclosed comment");
+            }
+            if (onComment) {
+              onComment(xml.substring(i + 4, j), decodeEntities, getContext2);
+              if (parseStop) {
+                return;
+              }
+            }
+            j += 3;
+            continue;
+          }
+        }
+        if (w === 63) {
+          j = xml.indexOf("?>", i);
+          if (j === -1) {
+            if (streaming) {
+              return xml.substring(i);
+            }
+            return handleError("unclosed question");
+          }
+          if (onQuestion) {
+            onQuestion(xml.substring(i, j + 2), getContext2);
+            if (parseStop) {
+              return;
+            }
+          }
+          j += 2;
+          continue;
+        }
+        for (x = i + 1;; x++) {
+          v = xml.charCodeAt(x);
+          if (isNaN(v)) {
+            if (streaming) {
+              return xml.substring(i);
+            }
+            j = -1;
+            return handleError("unclosed tag");
+          }
+          if (v === 34) {
+            q = xml.indexOf('"', x + 1);
+            if (q === -1 && streaming) {
+              return xml.substring(i);
+            }
+            x = q !== -1 ? q : x;
+          } else if (v === 39) {
+            q = xml.indexOf("'", x + 1);
+            if (q === -1 && streaming) {
+              return xml.substring(i);
+            }
+            x = q !== -1 ? q : x;
+          } else if (v === 62) {
+            j = x;
+            break;
+          }
+        }
+        if (w === 33) {
+          if (onAttention) {
+            onAttention(xml.substring(i, j + 1), decodeEntities, getContext2);
+            if (parseStop) {
+              return;
+            }
+          }
+          j += 1;
+          continue;
+        }
+        cachedAttrs = {};
+        if (w === 47) {
+          tagStart = false;
+          tagEnd = true;
+          if (!nodeStack.length) {
+            return handleError("missing open tag");
+          }
+          x = elementName = nodeStack.pop();
+          q = i + 2 + x.length;
+          if (xml.substring(i + 2, q) !== x) {
+            return handleError("closing tag mismatch");
+          }
+          for (;q < j; q++) {
+            w = xml.charCodeAt(q);
+            if (w === 32 || w > 8 && w < 14) {
+              continue;
+            }
+            return handleError("close tag");
+          }
+        } else {
+          if (xml.charCodeAt(j - 1) === 47) {
+            x = elementName = xml.substring(i + 1, j - 1);
+            tagStart = true;
+            tagEnd = true;
+          } else {
+            x = elementName = xml.substring(i + 1, j);
+            tagStart = true;
+            tagEnd = false;
+          }
+          if (!(w > 96 && w < 123 || w > 64 && w < 91 || w === 95 || w === 58 || w > 127 && isNonAsciiNameStartChar(w))) {
+            return handleError("illegal first char nodeName");
+          }
+          for (q = 1, y = x.length;q < y; q++) {
+            w = x.charCodeAt(q);
+            if (w > 96 && w < 123 || w > 64 && w < 91 || w > 47 && w < 59 || w === 45 || w === 95 || w == 46 || w > 127 && isNonAsciiNameChar(w)) {
+              continue;
+            }
+            if (w === 32 || w < 14 && w > 8) {
+              elementName = x.substring(0, q);
+              cachedAttrs = null;
+              break;
+            }
+            return handleError("invalid nodeName");
+          }
+          y = indexOfInvalidCharRef(x, q);
+          if (y !== -1) {
+            i += y + 1;
+            return handleError("invalid character reference");
+          }
+          if (!tagEnd) {
+            nodeStack.push(elementName);
+          }
+        }
+        if (isNamespace) {
+          if (tagStart) {
+            nsChanges = null;
+            if (cachedAttrs === null) {
+              if (maybeNS = x.indexOf("xmlns", q) !== -1) {
+                attrsStart = q;
+                attrsString = x;
+                getAttrs();
+                maybeNS = false;
+              }
+            }
+            if (!tagEnd) {
+              nsChangesStack.push(nsChanges);
+            }
+          }
+          _elementName = elementName;
+          if (elNameCache === null) {
+            elNameCache = Object.create(null);
+          }
+          var _cachedName = elNameCache[elementName];
+          if (_cachedName !== undefined) {
+            elementName = _cachedName;
+          } else {
+            w = elementName.indexOf(":");
+            if (w !== -1) {
+              xmlns = nsMatrix[elementName.substring(0, w)];
+              if (!xmlns) {
+                return handleError("missing namespace on <" + _elementName + ">");
+              }
+              elementName = elementName.substr(w + 1);
+            } else {
+              xmlns = nsMatrix["xmlns"];
+            }
+            if (xmlns) {
+              elementName = xmlns + ":" + elementName;
+            }
+            elNameCache[_elementName] = elementName;
+          }
+        }
+        if (tagStart) {
+          attrsStart = q;
+          attrsString = x;
+          if (onOpenTag) {
+            if (proxy) {
+              onOpenTag(elementProxy, decodeEntities, tagEnd, getContext2);
+            } else {
+              onOpenTag(elementName, getAttrs, decodeEntities, tagEnd, getContext2);
+            }
+            if (parseStop) {
+              return;
+            }
+          }
+        }
+        if (tagEnd) {
+          if (onCloseTag) {
+            onCloseTag(proxy ? elementProxy : elementName, decodeEntities, tagStart, getContext2);
+            if (parseStop) {
+              return;
+            }
+          }
+          if (isNamespace) {
+            if (!tagStart) {
+              nsChanges = nsChangesStack.pop();
+            }
+            if (nsChanges) {
+              restoreNsMatrix(nsMatrix, nsChanges);
+              nsChanges = null;
+              elNameCache = null;
+              nsSnapshot = null;
+            }
+          }
+        }
+        j += 1;
+      }
+    }
+  }
+  return new Parser(options);
+}
+
+// node_modules/read-excel-file/modules/xml/parseXmlStream.saxen.js
+function parseXmlStream(state, onOpenTag, onCloseTag, onText) {
+  var errored = false;
+  var mustNotHaveErrored = function mustNotHaveErrored() {
+    if (errored) {
+      throw new Error("Errored");
+    }
+  };
+  var resolvePromise;
+  var parser = new Parser_;
+  var write = function write(xml) {
+    mustNotHaveErrored();
+    parser.write(xml);
+  };
+  var end = function end() {
+    mustNotHaveErrored();
+    parser.end();
+    resolvePromise();
+  };
+  var promise = new Promise(function(resolve, reject) {
+    resolvePromise = resolve;
+    var onerror = function onerror(error) {
+      errored = true;
+      throw error;
+    };
+    var ontext = function ontext(text, decodeEntities) {
+      if (onText) {
+        onText(decodeEntities(text), state);
+      }
+    };
+    var onopentag = function onopentag(elementName, getAttributes, decodeEntities, selfClosing, getContext2) {
+      if (onOpenTag) {
+        var attributes = getAttributes();
+        for (var name in attributes) {
+          attributes[trimXmlnsPrefix(name, true)] = decodeEntities(attributes[name]);
+        }
+        onOpenTag(trimXmlnsPrefix(elementName), attributes, state);
+      }
+    };
+    var onclosetag = function onclosetag(elementName) {
+      if (onCloseTag) {
+        onCloseTag(trimXmlnsPrefix(elementName), state);
+      }
+    };
+    parser.on("error", onerror);
+    parser.on("text", ontext);
+    parser.on("openTag", onopentag);
+    parser.on("closeTag", onclosetag);
+  });
+  return {
+    promise,
+    write,
+    end
+  };
+}
+function trimXmlnsPrefix(string, isAttributeName) {
+  var i = 0;
+  while (i < string.length) {
+    if (string[i] === ":") {
+      if (isAttributeName && i === 5 && string.slice(0, 5) === "xmlns") {} else {
+        return string.slice(i + 1);
+      }
+    }
+    i++;
+  }
+  return string;
+}
+// node_modules/read-excel-file/modules/xlsx/InvalidSpreadsheetError.js
+function _typeof2(o) {
+  "@babel/helpers - typeof";
+  return _typeof2 = typeof Symbol == "function" && typeof Symbol.iterator == "symbol" ? function(o) {
+    return typeof o;
+  } : function(o) {
+    return o && typeof Symbol == "function" && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o;
+  }, _typeof2(o);
+}
+function _defineProperties(target, props) {
+  for (var i = 0;i < props.length; i++) {
+    var descriptor = props[i];
+    descriptor.enumerable = descriptor.enumerable || false;
+    descriptor.configurable = true;
+    if ("value" in descriptor)
+      descriptor.writable = true;
+    Object.defineProperty(target, _toPropertyKey(descriptor.key), descriptor);
+  }
+}
+function _createClass(Constructor, protoProps, staticProps) {
+  if (protoProps)
+    _defineProperties(Constructor.prototype, protoProps);
+  if (staticProps)
+    _defineProperties(Constructor, staticProps);
+  Object.defineProperty(Constructor, "prototype", { writable: false });
+  return Constructor;
+}
+function _toPropertyKey(arg) {
+  var key = _toPrimitive(arg, "string");
+  return _typeof2(key) === "symbol" ? key : String(key);
+}
+function _toPrimitive(input, hint) {
+  if (_typeof2(input) !== "object" || input === null)
+    return input;
+  var prim = input[Symbol.toPrimitive];
+  if (prim !== undefined) {
+    var res = prim.call(input, hint || "default");
+    if (_typeof2(res) !== "object")
+      return res;
+    throw new TypeError("@@toPrimitive must return a primitive value.");
+  }
+  return (hint === "string" ? String : Number)(input);
+}
+function _classCallCheck(instance, Constructor) {
+  if (!(instance instanceof Constructor)) {
+    throw new TypeError("Cannot call a class as a function");
+  }
+}
+function _inherits(subClass, superClass) {
+  if (typeof superClass !== "function" && superClass !== null) {
+    throw new TypeError("Super expression must either be null or a function");
+  }
+  subClass.prototype = Object.create(superClass && superClass.prototype, { constructor: { value: subClass, writable: true, configurable: true } });
+  Object.defineProperty(subClass, "prototype", { writable: false });
+  if (superClass)
+    _setPrototypeOf(subClass, superClass);
+}
+function _createSuper(Derived) {
+  var hasNativeReflectConstruct = _isNativeReflectConstruct();
+  return function _createSuperInternal() {
+    var Super = _getPrototypeOf(Derived), result;
+    if (hasNativeReflectConstruct) {
+      var NewTarget = _getPrototypeOf(this).constructor;
+      result = Reflect.construct(Super, arguments, NewTarget);
+    } else {
+      result = Super.apply(this, arguments);
+    }
+    return _possibleConstructorReturn(this, result);
+  };
+}
+function _possibleConstructorReturn(self, call) {
+  if (call && (_typeof2(call) === "object" || typeof call === "function")) {
+    return call;
+  } else if (call !== undefined) {
+    throw new TypeError("Derived constructors may only return object or undefined");
+  }
+  return _assertThisInitialized(self);
+}
+function _assertThisInitialized(self) {
+  if (self === undefined) {
+    throw new ReferenceError("this hasn't been initialised - super() hasn't been called");
+  }
+  return self;
+}
+function _wrapNativeSuper(Class) {
+  var _cache = typeof Map === "function" ? new Map : undefined;
+  _wrapNativeSuper = function _wrapNativeSuper(Class) {
+    if (Class === null || !_isNativeFunction(Class))
+      return Class;
+    if (typeof Class !== "function") {
+      throw new TypeError("Super expression must either be null or a function");
+    }
+    if (typeof _cache !== "undefined") {
+      if (_cache.has(Class))
+        return _cache.get(Class);
+      _cache.set(Class, Wrapper);
+    }
+    function Wrapper() {
+      return _construct(Class, arguments, _getPrototypeOf(this).constructor);
+    }
+    Wrapper.prototype = Object.create(Class.prototype, { constructor: { value: Wrapper, enumerable: false, writable: true, configurable: true } });
+    return _setPrototypeOf(Wrapper, Class);
+  };
+  return _wrapNativeSuper(Class);
+}
+function _construct(Parent, args, Class) {
+  if (_isNativeReflectConstruct()) {
+    _construct = Reflect.construct.bind();
+  } else {
+    _construct = function _construct(Parent, args, Class) {
+      var a = [null];
+      a.push.apply(a, args);
+      var Constructor = Function.bind.apply(Parent, a);
+      var instance = new Constructor;
+      if (Class)
+        _setPrototypeOf(instance, Class.prototype);
+      return instance;
+    };
+  }
+  return _construct.apply(null, arguments);
+}
+function _isNativeReflectConstruct() {
+  if (typeof Reflect === "undefined" || !Reflect.construct)
+    return false;
+  if (Reflect.construct.sham)
+    return false;
+  if (typeof Proxy === "function")
+    return true;
+  try {
+    Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function() {}));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+function _isNativeFunction(fn) {
+  return Function.toString.call(fn).indexOf("[native code]") !== -1;
+}
+function _setPrototypeOf(o, p) {
+  _setPrototypeOf = Object.setPrototypeOf ? Object.setPrototypeOf.bind() : function _setPrototypeOf(o, p) {
+    o.__proto__ = p;
+    return o;
+  };
+  return _setPrototypeOf(o, p);
+}
+function _getPrototypeOf(o) {
+  _getPrototypeOf = Object.setPrototypeOf ? Object.getPrototypeOf.bind() : function _getPrototypeOf(o) {
+    return o.__proto__ || Object.getPrototypeOf(o);
+  };
+  return _getPrototypeOf(o);
+}
+var InvalidSpreadsheetError = /* @__PURE__ */ function(_Error) {
+  _inherits(InvalidSpreadsheetError, _Error);
+  var _super = _createSuper(InvalidSpreadsheetError);
+  function InvalidSpreadsheetError(message) {
+    var _this;
+    _classCallCheck(this, InvalidSpreadsheetError);
+    _this = _super.call(this, message);
+    _this.name = "InvalidSpreadsheetError";
+    return _this;
+  }
+  return _createClass(InvalidSpreadsheetError);
+}(/* @__PURE__ */ _wrapNativeSuper(Error));
+
+// node_modules/read-excel-file/modules/xml/parseXml.js
+function parseXml(xml, state, onOpenTag, onCloseTag, onText, onProgress) {
+  var parser = parseXmlStream(state, onOpenTag, onCloseTag, onText);
+  if (onProgress) {
+    parseXmlInChunks(parser, xml, onProgress);
+  } else {
+    parser.write(xml);
+    parser.end();
+  }
+  return parser.promise.then(function(result) {
+    return result;
+  }, function(error) {
+    var spreadsheetError = new InvalidSpreadsheetError(error.message);
+    spreadsheetError.stack = error.stack;
+    spreadsheetError.cause = error;
+    throw spreadsheetError;
+  });
+  function parseXmlInChunks(parser, xml, onProgress) {
+    var MAX_CHUNK_PROCESSING_TIME = 7;
+    var INITIAL_CHUNK_SIZE = 64 * 1024;
+    var chunksCount = 0;
+    var chunkSize = INITIAL_CHUNK_SIZE;
+    var parseNextChunk = function parseNextChunk() {
+      chunksCount++;
+      var startedAt = Date.now();
+      if (xml.length > chunkSize) {
+        parser.write(xml.slice(0, chunkSize));
+        if (onProgress) {
+          onProgress(false);
+        }
+        xml = xml.slice(chunkSize);
+        var chunkProcessingTime = Date.now() - startedAt;
+        if (chunkProcessingTime < MAX_CHUNK_PROCESSING_TIME * 0.5) {
+          chunkSize *= 2;
+        } else if (chunkProcessingTime > MAX_CHUNK_PROCESSING_TIME && chunkSize >= 2 * INITIAL_CHUNK_SIZE) {
+          chunkSize /= 2;
+        }
+        return true;
+      } else {
+        parser.write(xml);
+        parser.end();
+        if (onProgress) {
+          onProgress(true);
+        }
+        return false;
+      }
+    };
+    while (parseNextChunk()) {}
+  }
+}
+
+// node_modules/fflate/esm/index.mjs
+import { createRequire as createRequire2 } from "module";
+var require2 = createRequire2("/");
+var _a4;
+var Worker;
+var isMarkedAsUntransferable;
+var workerAdd = ";var __w=require('worker_threads');__w.parentPort.on('message',function(m){onmessage({data:m})}),postMessage=function(m,t){__w.parentPort.postMessage(m,t)},close=process.exit;self=global";
+try {
+  _a4 = require2("worker_threads"), Worker = _a4.Worker, isMarkedAsUntransferable = _a4.isMarkedAsUntransferable;
+} catch (e) {}
+var wk = Worker ? function(c, _, msg, cb) {
+  var done = false;
+  var w = new Worker(c + workerAdd, { eval: true }).on("error", function(e) {
+    return cb(e, null);
+  }).on("message", function(m) {
+    return cb(null, m);
+  }).on("exit", function(c) {
+    if (c && !done)
+      cb(new Error("exited with code " + c), null);
+  });
+  w.postMessage(msg);
+  w.postMessage = function(msg, transfer) {
+    if (isMarkedAsUntransferable && transfer)
+      transfer = transfer.filter(function(t) {
+        return !isMarkedAsUntransferable(t);
+      });
+    Worker.prototype.postMessage.call(w, msg, transfer);
+  };
+  w.terminate = function() {
+    done = true;
+    return Worker.prototype.terminate.call(w);
+  };
+  return w;
+} : function(_, __, ___, cb) {
+  setImmediate(function() {
+    return cb(new Error("async operations unsupported - update to Node 12+ (or Node 10-11 with the --experimental-worker CLI flag)"), null);
+  });
+  var NOP = function() {};
+  return {
+    terminate: NOP,
+    postMessage: NOP
+  };
+};
+var u8 = Uint8Array;
+var u16 = Uint16Array;
+var i32 = Int32Array;
+var fleb = new u8([0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0, 0, 0, 0]);
+var fdeb = new u8([0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 0, 0]);
+var clim = new u8([16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]);
+var freb = function(eb, start) {
+  var b = new u16(31);
+  for (var i = 0;i < 31; ++i) {
+    b[i] = start += 1 << eb[i - 1];
+  }
+  var r = new i32(b[30]);
+  for (var i = 1;i < 30; ++i) {
+    for (var j = b[i];j < b[i + 1]; ++j) {
+      r[j] = j - b[i] << 5 | i;
+    }
+  }
+  return { b, r };
+};
+var _a4 = freb(fleb, 2);
+var fl = _a4.b;
+var revfl = _a4.r;
+fl[28] = 258, revfl[258] = 28;
+var _b2 = freb(fdeb, 0);
+var fd = _b2.b;
+var revfd = _b2.r;
+var rev = new u16(32768);
+for (i = 0;i < 32768; ++i) {
+  x = (i & 43690) >> 1 | (i & 21845) << 1;
+  x = (x & 52428) >> 2 | (x & 13107) << 2;
+  x = (x & 61680) >> 4 | (x & 3855) << 4;
+  rev[i] = ((x & 65280) >> 8 | (x & 255) << 8) >> 1;
+}
+var x;
+var i;
+var hMap = function(cd, mb, r) {
+  var s = cd.length;
+  var i = 0;
+  var l = new u16(mb);
+  for (;i < s; ++i) {
+    if (cd[i])
+      ++l[cd[i] - 1];
+  }
+  var le = new u16(mb);
+  for (i = 1;i < mb; ++i) {
+    le[i] = le[i - 1] + l[i - 1] << 1;
+  }
+  var co;
+  if (r) {
+    co = new u16(1 << mb);
+    var rvb = 15 - mb;
+    for (i = 0;i < s; ++i) {
+      if (cd[i]) {
+        var sv = i << 4 | cd[i];
+        var r_1 = mb - cd[i];
+        var v = le[cd[i] - 1]++ << r_1;
+        for (var m = v | (1 << r_1) - 1;v <= m; ++v) {
+          co[rev[v] >> rvb] = sv;
+        }
+      }
+    }
+  } else {
+    co = new u16(s);
+    for (i = 0;i < s; ++i) {
+      if (cd[i]) {
+        co[i] = rev[le[cd[i] - 1]++] >> 15 - cd[i];
+      }
+    }
+  }
+  return co;
+};
+var flt = new u8(288);
+for (i = 0;i < 144; ++i)
+  flt[i] = 8;
+var i;
+for (i = 144;i < 256; ++i)
+  flt[i] = 9;
+var i;
+for (i = 256;i < 280; ++i)
+  flt[i] = 7;
+var i;
+for (i = 280;i < 288; ++i)
+  flt[i] = 8;
+var i;
+var fdt = new u8(32);
+for (i = 0;i < 32; ++i)
+  fdt[i] = 5;
+var i;
+var flrm = /* @__PURE__ */ hMap(flt, 9, 1);
+var fdrm = /* @__PURE__ */ hMap(fdt, 5, 1);
+var max2 = function(a) {
+  var m = a[0];
+  for (var i = 1;i < a.length; ++i) {
+    if (a[i] > m)
+      m = a[i];
+  }
+  return m;
+};
+var bits = function(d, p, m) {
+  var o = p / 8 | 0;
+  return (d[o] | d[o + 1] << 8) >> (p & 7) & m;
+};
+var bits16 = function(d, p) {
+  var o = p / 8 | 0;
+  return (d[o] | d[o + 1] << 8 | d[o + 2] << 16) >> (p & 7);
+};
+var shft = function(p) {
+  return (p + 7) / 8 | 0;
+};
+var slc = function(v, s, e) {
+  if (s == null || s < 0)
+    s = 0;
+  if (e == null || e > v.length)
+    e = v.length;
+  return new u8(v.subarray(s, e));
+};
+var ec = [
+  "unexpected EOF",
+  "invalid block type",
+  "invalid length/literal",
+  "invalid distance",
+  "stream finished",
+  "no stream handler",
+  ,
+  "no callback",
+  "invalid UTF-8 data",
+  "invalid extra field",
+  "date not in range 1980-2099",
+  "filename too long",
+  "stream finishing",
+  "invalid zip data",
+  "comment too long"
+];
+var err = function(ind, msg, nt) {
+  var e = new Error(msg || ec[ind]);
+  e.code = ind;
+  if (Error.captureStackTrace)
+    Error.captureStackTrace(e, err);
+  if (!nt)
+    throw e;
+  return e;
+};
+var inflt = function(dat, st, buf, dict) {
+  var sl = dat.length, dl = dict ? dict.length : 0, tbts = sl * 8;
+  var noBuf = !buf, fst = st.i;
+  var resize = noBuf || fst != 2;
+  var final = st.f || 0, pos = st.p || 0, bt = st.b || 0, { l: lm, d: dm, m: lbt, n: dbt } = st;
+  if (!sl || final && !lm)
+    return noBuf ? new u8(0) : buf.subarray(0, st.b || 0);
+  if (noBuf)
+    buf = new u8(sl * 3);
+  var cbuf = function(l) {
+    var bl = buf.length;
+    if (l > bl) {
+      var nbuf = new u8(Math.max(bl * 2, l));
+      nbuf.set(buf);
+      buf = nbuf;
+    }
+  };
+  do {
+    if (!lm) {
+      final = bits(dat, pos, 1);
+      var type = bits(dat, pos + 1, 3);
+      pos += 3;
+      if (!type) {
+        var s = shft(pos) + 4, l = dat[s - 4] | dat[s - 3] << 8, t = s + l;
+        if (t > sl) {
+          if (fst)
+            err(0);
+          break;
+        }
+        if (resize)
+          cbuf(bt + l);
+        buf.set(dat.subarray(s, Math.min(t, s + buf.length - bt)), bt);
+        st.b = bt += l, st.p = pos = t * 8, st.f = final;
+        continue;
+      } else if (type == 1)
+        lm = flrm, dm = fdrm, lbt = 9, dbt = 5;
+      else if (type == 2) {
+        var hLit = bits(dat, pos, 31) + 257, hcLen = bits(dat, pos + 10, 15) + 4;
+        var tl = hLit + bits(dat, pos + 5, 31) + 1;
+        pos += 14;
+        var ldt = new u8(tl);
+        var clt = new u8(19);
+        for (var i = 0;i < hcLen; ++i) {
+          clt[clim[i]] = bits(dat, pos + i * 3, 7);
+        }
+        pos += hcLen * 3;
+        var clb = max2(clt), clbmsk = (1 << clb) - 1;
+        var clm = hMap(clt, clb, 1);
+        for (var i = 0;i < tl; ) {
+          var r = clm[bits(dat, pos, clbmsk)];
+          pos += r & 15;
+          var s = r >> 4;
+          if (s < 16) {
+            ldt[i++] = s;
+          } else {
+            var c = 0, n = 0;
+            if (s == 16)
+              n = 3 + bits(dat, pos, 3), pos += 2, c = ldt[i - 1];
+            else if (s == 17)
+              n = 3 + bits(dat, pos, 7), pos += 3;
+            else if (s == 18)
+              n = 11 + bits(dat, pos, 127), pos += 7;
+            while (n--)
+              ldt[i++] = c;
+          }
+        }
+        var lt = ldt.subarray(0, hLit), dt = ldt.subarray(hLit);
+        lbt = max2(lt);
+        dbt = max2(dt);
+        lm = hMap(lt, lbt, 1);
+        dm = hMap(dt, dbt, 1);
+      } else
+        err(1);
+      if (pos > tbts) {
+        if (fst)
+          err(0);
+        break;
+      }
+    }
+    if (resize)
+      cbuf(bt + 131072);
+    var lms = (1 << lbt) - 1, dms = (1 << dbt) - 1;
+    var lpos = pos;
+    for (;; lpos = pos) {
+      var c = lm[bits16(dat, pos) & lms], sym = c >> 4;
+      pos += c & 15;
+      if (pos > tbts) {
+        if (fst)
+          err(0);
+        break;
+      }
+      if (!c)
+        err(2);
+      if (sym < 256)
+        buf[bt++] = sym;
+      else if (sym == 256) {
+        lpos = pos, lm = null;
+        break;
+      } else {
+        var add = sym - 254;
+        if (sym > 264) {
+          var i = sym - 257, b = fleb[i];
+          add = bits(dat, pos, (1 << b) - 1) + fl[i];
+          pos += b;
+        }
+        var d = dm[bits16(dat, pos) & dms], dsym = d >> 4;
+        if (!d)
+          err(3);
+        pos += d & 15;
+        var dt = fd[dsym];
+        if (dsym > 3) {
+          var b = fdeb[dsym];
+          dt += bits16(dat, pos) & (1 << b) - 1, pos += b;
+        }
+        if (pos > tbts) {
+          if (fst)
+            err(0);
+          break;
+        }
+        if (resize)
+          cbuf(bt + 131072);
+        var end = bt + add;
+        if (bt < dt) {
+          var shift = dl - dt, dend = Math.min(dt, end);
+          if (shift + bt < 0)
+            err(3);
+          for (;bt < dend; ++bt)
+            buf[bt] = dict[shift + bt];
+        }
+        for (;bt < end; ++bt)
+          buf[bt] = buf[bt - dt];
+      }
+    }
+    st.l = lm, st.p = lpos, st.b = bt, st.f = final;
+    if (lm)
+      final = 1, st.m = lbt, st.d = dm, st.n = dbt;
+  } while (!final && (resize || bt < buf.length));
+  return bt != buf.length && noBuf ? slc(buf, 0, bt) : buf.subarray(0, bt);
+};
+var et = /* @__PURE__ */ new u8(0);
+var mrg = function(a, b) {
+  var o = {};
+  for (var k in a)
+    o[k] = a[k];
+  for (var k in b)
+    o[k] = b[k];
+  return o;
+};
+var wcln = function(fn, fnStr, td) {
+  var dt = fn();
+  var st = fn.toString();
+  var ks = st.slice(st.indexOf("[") + 1, st.lastIndexOf("]")).replace(/\s+/g, "").split(",");
+  for (var i = 0;i < dt.length; ++i) {
+    var v = dt[i], k = ks[i];
+    if (typeof v == "function") {
+      fnStr += ";" + k + "=";
+      var st_1 = v.toString();
+      if (v.prototype) {
+        if (st_1.indexOf("[native code]") != -1) {
+          var spInd = st_1.indexOf(" ", 8) + 1;
+          fnStr += st_1.slice(spInd, st_1.indexOf("(", spInd));
+        } else {
+          fnStr += st_1;
+          for (var t in v.prototype)
+            fnStr += ";" + k + ".prototype." + t + "=" + v.prototype[t].toString();
+        }
+      } else
+        fnStr += st_1;
+    } else
+      td[k] = v;
+  }
+  return fnStr;
+};
+var ch = [];
+var wrkr = function(fns, init, exec, id, cb) {
+  if (!ch[id]) {
+    var fnStr = "", td_1 = {};
+    for (var i = 0;i < fns.length; ++i)
+      fnStr = wcln(fns[i], fnStr, td_1);
+    ch[id] = { c: fnStr, e: td_1 };
+  }
+  var td = mrg({}, ch[id].e);
+  return wk(ch[id].c + ";$x$=" + exec.toString() + ";onmessage=function(e){for(var k in e.data)self[k]=e.data[k];" + init + "}", id, td, cb);
+};
+var bInflt = function() {
+  return [u8, u16, i32, fleb, fdeb, clim, fl, fd, flrm, fdrm, rev, ec, hMap, max2, bits, bits16, shft, slc, err, inflt, inflateSync, pbf, gopt];
+};
+var pbf = function(msg) {
+  return postMessage(msg, [msg.buffer]);
+};
+var gopt = function(o) {
+  return o && {
+    out: o.size && new u8(o.size),
+    dictionary: o.dictionary
+  };
+};
+var cbify = function(dat, opts, fns, exec, id, cb) {
+  var w = wrkr(fns, "onmessage=$x$", exec, id, function(err, dat) {
+    w.terminate();
+    cb(err, dat);
+  });
+  w.postMessage([dat, opts], opts.consume ? [dat.buffer] : []);
+  return function() {
+    w.terminate();
+  };
+};
+var b2 = function(d, b) {
+  return d[b] | d[b + 1] << 8;
+};
+var b4 = function(d, b) {
+  return (d[b] | d[b + 1] << 8 | d[b + 2] << 16 | d[b + 3] << 24) >>> 0;
+};
+var b8 = function(d, b) {
+  return b4(d, b) + b4(d, b + 4) * 4294967296;
+};
+function inflate(data, opts, cb) {
+  if (!cb)
+    cb = opts, opts = {};
+  if (typeof cb != "function")
+    err(7);
+  return cbify(data, opts, [
+    bInflt
+  ], function(ev) {
+    return pbf(inflateSync(ev.data[0], gopt(ev.data[1])));
+  }, 1, cb);
+}
+function inflateSync(data, opts) {
+  return inflt(data, { i: 2 }, opts && opts.out, opts && opts.dictionary);
+}
+var td = typeof TextDecoder != "undefined" && /* @__PURE__ */ new TextDecoder;
+var tds = 0;
+try {
+  td.decode(et, { stream: true });
+  tds = 1;
+} catch (e) {}
+var dutf8 = function(d) {
+  for (var r = "", i = 0;; ) {
+    var c = d[i++];
+    var eb = (c > 127) + (c > 223) + (c > 239);
+    if (i + eb > d.length)
+      return { s: r, r: slc(d, i - 1) };
+    if (!eb)
+      r += String.fromCharCode(c);
+    else if (eb == 3) {
+      c = ((c & 15) << 18 | (d[i++] & 63) << 12 | (d[i++] & 63) << 6 | d[i++] & 63) - 65536, r += String.fromCharCode(55296 | c >> 10, 56320 | c & 1023);
+    } else if (eb & 1)
+      r += String.fromCharCode((c & 31) << 6 | d[i++] & 63);
+    else
+      r += String.fromCharCode((c & 15) << 12 | (d[i++] & 63) << 6 | d[i++] & 63);
+  }
+};
+function strFromU8(dat, latin1) {
+  if (latin1) {
+    var r = "";
+    for (var i = 0;i < dat.length; i += 16384)
+      r += String.fromCharCode.apply(null, dat.subarray(i, i + 16384));
+    return r;
+  } else if (td) {
+    return td.decode(dat);
+  } else {
+    var _a = dutf8(dat), { s, r } = _a;
+    if (r.length)
+      err(8);
+    return s;
+  }
+}
+var slzh = function(d, b) {
+  return b + 30 + b2(d, b + 26) + b2(d, b + 28);
+};
+var dzs = function(d, u, c) {
+  return u ? strFromU8(d) : c ? c(d) : strFromU8(d, true);
+};
+var rzd = function(e) {
+  return new Date((e >> 25) + 1980, (e >> 21 & 15) - 1, e >> 16 & 31, e >> 11 & 31, e >> 5 & 63, (e & 31) << 1);
+};
+var zh = function(d, b, c) {
+  var fnl = b2(d, b + 28), efl = b2(d, b + 30), fn = dzs(d.subarray(b + 46, b + 46 + fnl), b2(d, b + 8) & 2048, c), es = b + 46 + fnl;
+  var _a = z64hs(d, es, efl, b4(d, b + 20), b4(d, b + 24), b4(d, b + 42)), sc = _a[0], su = _a[1], off = _a[2];
+  return [b2(d, b + 10), rzd(b4(d, b + 12)), sc, su, fn, es + efl + b2(d, b + 32), b4(d, b + 38), off];
+};
+var z64hs = function(d, b, l, sc, su, off) {
+  var nsc = sc == 4294967295, nsu = su == 4294967295, noff = off == 4294967295, e = b + l;
+  var nf = nsc + nsu + noff;
+  if (nf) {
+    for (;b + 4 < e; b += 4 + b2(d, b + 2)) {
+      if (b2(d, b) == 1) {
+        return [
+          nsc ? b8(d, b + 4 + 8 * nsu) : sc,
+          nsu ? b8(d, b + 4) : su,
+          noff ? b8(d, b + 4 + 8 * (nsu + nsc)) : off,
+          1
+        ];
+      }
+    }
+  }
+  return [sc, su, off, 0];
+};
+var mt = typeof queueMicrotask == "function" ? queueMicrotask : typeof setTimeout == "function" ? setTimeout : function(fn) {
+  fn();
+};
+function unzip(data, opts, cb) {
+  if (!cb)
+    cb = opts, opts = {};
+  if (typeof cb != "function")
+    err(7);
+  var term = [];
+  var tAll = function() {
+    for (var i = 0;i < term.length; ++i)
+      term[i]();
+  };
+  var files = Object.create(null);
+  var cbd = function(a, b) {
+    mt(function() {
+      cb(a, b);
+    });
+  };
+  mt(function() {
+    cbd = cb;
+  });
+  var l = data.length;
+  var e = l - 22;
+  for (;b4(data, e) != 101010256; --e) {
+    if (e < 0 || l - e > 65558) {
+      cbd(err(13, 0, 1), null);
+      return tAll;
+    }
+  }
+  var lft = b2(data, e + 8);
+  var o = b4(data, e + 16);
+  if (b4(data, e - 20) == 117853008) {
+    var ze = b8(data, e - 12);
+    if (b4(data, ze) == 101075792) {
+      lft = b4(data, ze + 32);
+      o = b8(data, ze + 48);
+    }
+  }
+  if (lft) {
+    var slft_1 = lft;
+    var fltr = opts && opts.filter;
+    var fnd = opts && opts.filenameDecoder;
+    var _loop_3 = function(i) {
+      var fn;
+      var cbl = function(e, d) {
+        if (e) {
+          i = slft_1;
+          tAll();
+          cbd(e, null);
+        } else {
+          if (d)
+            files[fn] = d;
+          if (!--lft)
+            cbd(null, files);
+        }
+      };
+      try {
+        var _a = zh(data, o, fnd), c = _a[0], mtm = _a[1], sc_2 = _a[2], su_2 = _a[3], tfn = _a[4], no = _a[5], ea = _a[6], off = _a[7], b_1 = slzh(data, off);
+        fn = tfn;
+        o = no;
+        if (o > l || b_1 + sc_2 > l || c == 8 && su_2 > sc_2 * 1032)
+          err(13);
+        if (!fltr || fltr({
+          name: fn,
+          compression: c,
+          mtime: mtm,
+          attrs: ea,
+          size: sc_2,
+          originalSize: su_2
+        })) {
+          if (!c)
+            cbl(null, slc(data, b_1, b_1 + sc_2));
+          else if (c == 8) {
+            if (su_2 < 524288 || sc_2 > 0.8 * su_2)
+              mt(function() {
+                try {
+                  cbl(null, inflateSync(data.subarray(b_1, b_1 + sc_2), { out: new u8(su_2) }));
+                } catch (e) {
+                  cbl(e, null);
+                }
+              });
+            else
+              term.push(inflate(slc(data, b_1, b_1 + sc_2), { size: su_2, consume: true }, cbl));
+          } else
+            err(14, "unknown compression type " + c);
+        } else
+          cbl(null, null);
+      } catch (e) {
+        cbl(e, null);
+      }
+      out_i_2 = i;
+    };
+    var out_i_2;
+    for (var i = 0;i < slft_1; ++i) {
+      _loop_3(i);
+      i = out_i_2;
+    }
+  } else
+    cbd(null, files);
+  return tAll;
+}
+function unzipSync(data, opts) {
+  var files = Object.create(null);
+  var l = data.length;
+  var e = l - 22;
+  for (;b4(data, e) != 101010256; --e) {
+    if (e < 0 || l - e > 65558)
+      err(13);
+  }
+  var c = b2(data, e + 8);
+  var o = b4(data, e + 16);
+  if (b4(data, e - 20) == 117853008) {
+    var ze = b8(data, e - 12);
+    if (b4(data, ze) == 101075792) {
+      c = b4(data, ze + 32);
+      o = b8(data, ze + 48);
+    }
+  }
+  if (!c)
+    return files;
+  var fltr = opts && opts.filter;
+  var fnd = opts && opts.filenameDecoder;
+  for (var i = 0;i < c; ++i) {
+    var _a = zh(data, o, fnd), c_1 = _a[0], mtm = _a[1], sc = _a[2], su = _a[3], fn = _a[4], no = _a[5], ea = _a[6], off = _a[7], b = slzh(data, off);
+    o = no;
+    if (o > l || b + sc > l || c_1 == 8 && su > sc * 1032)
+      err(13);
+    if (!fltr || fltr({
+      name: fn,
+      compression: c_1,
+      mtime: mtm,
+      attrs: ea,
+      size: sc,
+      originalSize: su
+    })) {
+      if (!c_1)
+        files[fn] = slc(data, b, b + sc);
+      else if (c_1 == 8)
+        files[fn] = inflateSync(data.subarray(b, b + sc), { out: new u8(su) });
+      else
+        err(14, "unknown compression type " + c_1);
+    }
+  }
+  return files;
+}
+
+// node_modules/read-excel-file/modules/zip/UnzipError.js
+function _typeof3(o) {
+  "@babel/helpers - typeof";
+  return _typeof3 = typeof Symbol == "function" && typeof Symbol.iterator == "symbol" ? function(o) {
+    return typeof o;
+  } : function(o) {
+    return o && typeof Symbol == "function" && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o;
+  }, _typeof3(o);
+}
+function _defineProperties2(target, props) {
+  for (var i = 0;i < props.length; i++) {
+    var descriptor = props[i];
+    descriptor.enumerable = descriptor.enumerable || false;
+    descriptor.configurable = true;
+    if ("value" in descriptor)
+      descriptor.writable = true;
+    Object.defineProperty(target, _toPropertyKey2(descriptor.key), descriptor);
+  }
+}
+function _createClass2(Constructor, protoProps, staticProps) {
+  if (protoProps)
+    _defineProperties2(Constructor.prototype, protoProps);
+  if (staticProps)
+    _defineProperties2(Constructor, staticProps);
+  Object.defineProperty(Constructor, "prototype", { writable: false });
+  return Constructor;
+}
+function _toPropertyKey2(arg) {
+  var key = _toPrimitive2(arg, "string");
+  return _typeof3(key) === "symbol" ? key : String(key);
+}
+function _toPrimitive2(input, hint) {
+  if (_typeof3(input) !== "object" || input === null)
+    return input;
+  var prim = input[Symbol.toPrimitive];
+  if (prim !== undefined) {
+    var res = prim.call(input, hint || "default");
+    if (_typeof3(res) !== "object")
+      return res;
+    throw new TypeError("@@toPrimitive must return a primitive value.");
+  }
+  return (hint === "string" ? String : Number)(input);
+}
+function _classCallCheck2(instance, Constructor) {
+  if (!(instance instanceof Constructor)) {
+    throw new TypeError("Cannot call a class as a function");
+  }
+}
+function _inherits2(subClass, superClass) {
+  if (typeof superClass !== "function" && superClass !== null) {
+    throw new TypeError("Super expression must either be null or a function");
+  }
+  subClass.prototype = Object.create(superClass && superClass.prototype, { constructor: { value: subClass, writable: true, configurable: true } });
+  Object.defineProperty(subClass, "prototype", { writable: false });
+  if (superClass)
+    _setPrototypeOf2(subClass, superClass);
+}
+function _createSuper2(Derived) {
+  var hasNativeReflectConstruct = _isNativeReflectConstruct2();
+  return function _createSuperInternal() {
+    var Super = _getPrototypeOf2(Derived), result;
+    if (hasNativeReflectConstruct) {
+      var NewTarget = _getPrototypeOf2(this).constructor;
+      result = Reflect.construct(Super, arguments, NewTarget);
+    } else {
+      result = Super.apply(this, arguments);
+    }
+    return _possibleConstructorReturn2(this, result);
+  };
+}
+function _possibleConstructorReturn2(self, call) {
+  if (call && (_typeof3(call) === "object" || typeof call === "function")) {
+    return call;
+  } else if (call !== undefined) {
+    throw new TypeError("Derived constructors may only return object or undefined");
+  }
+  return _assertThisInitialized2(self);
+}
+function _assertThisInitialized2(self) {
+  if (self === undefined) {
+    throw new ReferenceError("this hasn't been initialised - super() hasn't been called");
+  }
+  return self;
+}
+function _wrapNativeSuper2(Class) {
+  var _cache = typeof Map === "function" ? new Map : undefined;
+  _wrapNativeSuper2 = function _wrapNativeSuper(Class) {
+    if (Class === null || !_isNativeFunction2(Class))
+      return Class;
+    if (typeof Class !== "function") {
+      throw new TypeError("Super expression must either be null or a function");
+    }
+    if (typeof _cache !== "undefined") {
+      if (_cache.has(Class))
+        return _cache.get(Class);
+      _cache.set(Class, Wrapper);
+    }
+    function Wrapper() {
+      return _construct2(Class, arguments, _getPrototypeOf2(this).constructor);
+    }
+    Wrapper.prototype = Object.create(Class.prototype, { constructor: { value: Wrapper, enumerable: false, writable: true, configurable: true } });
+    return _setPrototypeOf2(Wrapper, Class);
+  };
+  return _wrapNativeSuper2(Class);
+}
+function _construct2(Parent, args, Class) {
+  if (_isNativeReflectConstruct2()) {
+    _construct2 = Reflect.construct.bind();
+  } else {
+    _construct2 = function _construct(Parent, args, Class) {
+      var a = [null];
+      a.push.apply(a, args);
+      var Constructor = Function.bind.apply(Parent, a);
+      var instance = new Constructor;
+      if (Class)
+        _setPrototypeOf2(instance, Class.prototype);
+      return instance;
+    };
+  }
+  return _construct2.apply(null, arguments);
+}
+function _isNativeReflectConstruct2() {
+  if (typeof Reflect === "undefined" || !Reflect.construct)
+    return false;
+  if (Reflect.construct.sham)
+    return false;
+  if (typeof Proxy === "function")
+    return true;
+  try {
+    Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function() {}));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+function _isNativeFunction2(fn) {
+  return Function.toString.call(fn).indexOf("[native code]") !== -1;
+}
+function _setPrototypeOf2(o, p) {
+  _setPrototypeOf2 = Object.setPrototypeOf ? Object.setPrototypeOf.bind() : function _setPrototypeOf(o, p) {
+    o.__proto__ = p;
+    return o;
+  };
+  return _setPrototypeOf2(o, p);
+}
+function _getPrototypeOf2(o) {
+  _getPrototypeOf2 = Object.setPrototypeOf ? Object.getPrototypeOf.bind() : function _getPrototypeOf(o) {
+    return o.__proto__ || Object.getPrototypeOf(o);
+  };
+  return _getPrototypeOf2(o);
+}
+var UnzipError = /* @__PURE__ */ function(_Error) {
+  _inherits2(UnzipError, _Error);
+  var _super = _createSuper2(UnzipError);
+  function UnzipError() {
+    _classCallCheck2(this, UnzipError);
+    return _super.apply(this, arguments);
+  }
+  return _createClass2(UnzipError);
+}(/* @__PURE__ */ _wrapNativeSuper2(Error));
+function createUnzipError(error) {
+  var unzipError = new UnzipError(error.message);
+  if (error.stack) {
+    unzipError.stack = error.stack;
+  }
+  if (Error.captureStackTrace) {
+    Error.captureStackTrace(unzipError, createUnzipError);
+  }
+  unzipError.cause = error;
+  return unzipError;
+}
+
+// node_modules/read-excel-file/modules/zip/unzipFromUint8Array.js
+function unzipFromUint8Array(input, options) {
+  return unzipPromise(input, options).then(function(result) {
+    return result;
+  }, handleError);
+}
+function unzipPromise(input, options) {
+  return new Promise(function(resolve, reject) {
+    unzip(input, createFlateOptions(options), function(error, files) {
+      if (error) {
+        reject(error);
+      } else {
+        resolve(files);
+      }
+    });
+  });
+}
+function createFlateOptions() {
+  var _ref = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {}, _filter = _ref.filter;
+  return {
+    filter: function filter(file) {
+      if (_filter) {
+        return _filter({
+          path: file.name
+        });
+      }
+      return true;
+    }
+  };
+}
+function handleError(error) {
+  if (typeof error.code === "number") {
+    throw createUnzipError(error);
+  } else {
+    throw error;
+  }
+}
+
+// node_modules/read-excel-file/modules/zip/unzipFromUint8ArraySync.js
+function unzipFromUint8ArraySync(input, options) {
+  try {
+    return unzipSync(input, createFlateOptions2(options));
+  } catch (error) {
+    handleError2(error);
+  }
+}
+function createFlateOptions2() {
+  var _ref = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {}, _filter = _ref.filter;
+  return {
+    filter: function filter(file) {
+      if (_filter) {
+        return _filter({
+          path: file.name
+        });
+      }
+      return true;
+    }
+  };
+}
+function handleError2(error) {
+  if (typeof error.code === "number") {
+    throw createUnzipError(error);
+  } else {
+    throw error;
+  }
+}
+
+// node_modules/read-excel-file/modules/export/filterZipArchiveEntry.js
+function filterZipArchiveEntry(_ref) {
+  var path = _ref.path;
+  return path.endsWith(".xml") || path.endsWith(".xml.rels");
+}
+
+// node_modules/read-excel-file/modules/xlsx/file/InvalidInputError.js
+function _typeof4(o) {
+  "@babel/helpers - typeof";
+  return _typeof4 = typeof Symbol == "function" && typeof Symbol.iterator == "symbol" ? function(o) {
+    return typeof o;
+  } : function(o) {
+    return o && typeof Symbol == "function" && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o;
+  }, _typeof4(o);
+}
+function _defineProperties3(target, props) {
+  for (var i = 0;i < props.length; i++) {
+    var descriptor = props[i];
+    descriptor.enumerable = descriptor.enumerable || false;
+    descriptor.configurable = true;
+    if ("value" in descriptor)
+      descriptor.writable = true;
+    Object.defineProperty(target, _toPropertyKey3(descriptor.key), descriptor);
+  }
+}
+function _createClass3(Constructor, protoProps, staticProps) {
+  if (protoProps)
+    _defineProperties3(Constructor.prototype, protoProps);
+  if (staticProps)
+    _defineProperties3(Constructor, staticProps);
+  Object.defineProperty(Constructor, "prototype", { writable: false });
+  return Constructor;
+}
+function _toPropertyKey3(arg) {
+  var key = _toPrimitive3(arg, "string");
+  return _typeof4(key) === "symbol" ? key : String(key);
+}
+function _toPrimitive3(input, hint) {
+  if (_typeof4(input) !== "object" || input === null)
+    return input;
+  var prim = input[Symbol.toPrimitive];
+  if (prim !== undefined) {
+    var res = prim.call(input, hint || "default");
+    if (_typeof4(res) !== "object")
+      return res;
+    throw new TypeError("@@toPrimitive must return a primitive value.");
+  }
+  return (hint === "string" ? String : Number)(input);
+}
+function _classCallCheck3(instance, Constructor) {
+  if (!(instance instanceof Constructor)) {
+    throw new TypeError("Cannot call a class as a function");
+  }
+}
+function _inherits3(subClass, superClass) {
+  if (typeof superClass !== "function" && superClass !== null) {
+    throw new TypeError("Super expression must either be null or a function");
+  }
+  subClass.prototype = Object.create(superClass && superClass.prototype, { constructor: { value: subClass, writable: true, configurable: true } });
+  Object.defineProperty(subClass, "prototype", { writable: false });
+  if (superClass)
+    _setPrototypeOf3(subClass, superClass);
+}
+function _createSuper3(Derived) {
+  var hasNativeReflectConstruct = _isNativeReflectConstruct3();
+  return function _createSuperInternal() {
+    var Super = _getPrototypeOf3(Derived), result;
+    if (hasNativeReflectConstruct) {
+      var NewTarget = _getPrototypeOf3(this).constructor;
+      result = Reflect.construct(Super, arguments, NewTarget);
+    } else {
+      result = Super.apply(this, arguments);
+    }
+    return _possibleConstructorReturn3(this, result);
+  };
+}
+function _possibleConstructorReturn3(self, call) {
+  if (call && (_typeof4(call) === "object" || typeof call === "function")) {
+    return call;
+  } else if (call !== undefined) {
+    throw new TypeError("Derived constructors may only return object or undefined");
+  }
+  return _assertThisInitialized3(self);
+}
+function _assertThisInitialized3(self) {
+  if (self === undefined) {
+    throw new ReferenceError("this hasn't been initialised - super() hasn't been called");
+  }
+  return self;
+}
+function _wrapNativeSuper3(Class) {
+  var _cache = typeof Map === "function" ? new Map : undefined;
+  _wrapNativeSuper3 = function _wrapNativeSuper(Class) {
+    if (Class === null || !_isNativeFunction3(Class))
+      return Class;
+    if (typeof Class !== "function") {
+      throw new TypeError("Super expression must either be null or a function");
+    }
+    if (typeof _cache !== "undefined") {
+      if (_cache.has(Class))
+        return _cache.get(Class);
+      _cache.set(Class, Wrapper);
+    }
+    function Wrapper() {
+      return _construct3(Class, arguments, _getPrototypeOf3(this).constructor);
+    }
+    Wrapper.prototype = Object.create(Class.prototype, { constructor: { value: Wrapper, enumerable: false, writable: true, configurable: true } });
+    return _setPrototypeOf3(Wrapper, Class);
+  };
+  return _wrapNativeSuper3(Class);
+}
+function _construct3(Parent, args, Class) {
+  if (_isNativeReflectConstruct3()) {
+    _construct3 = Reflect.construct.bind();
+  } else {
+    _construct3 = function _construct(Parent, args, Class) {
+      var a = [null];
+      a.push.apply(a, args);
+      var Constructor = Function.bind.apply(Parent, a);
+      var instance = new Constructor;
+      if (Class)
+        _setPrototypeOf3(instance, Class.prototype);
+      return instance;
+    };
+  }
+  return _construct3.apply(null, arguments);
+}
+function _isNativeReflectConstruct3() {
+  if (typeof Reflect === "undefined" || !Reflect.construct)
+    return false;
+  if (Reflect.construct.sham)
+    return false;
+  if (typeof Proxy === "function")
+    return true;
+  try {
+    Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function() {}));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+function _isNativeFunction3(fn) {
+  return Function.toString.call(fn).indexOf("[native code]") !== -1;
+}
+function _setPrototypeOf3(o, p) {
+  _setPrototypeOf3 = Object.setPrototypeOf ? Object.setPrototypeOf.bind() : function _setPrototypeOf(o, p) {
+    o.__proto__ = p;
+    return o;
+  };
+  return _setPrototypeOf3(o, p);
+}
+function _getPrototypeOf3(o) {
+  _getPrototypeOf3 = Object.setPrototypeOf ? Object.getPrototypeOf.bind() : function _getPrototypeOf(o) {
+    return o.__proto__ || Object.getPrototypeOf(o);
+  };
+  return _getPrototypeOf3(o);
+}
+var MESSAGES = {
+  XLS_FILE_NOT_SUPPORTED: "You passed a legacy `.xls` file. Only `.xlsx` files are supported",
+  FILE_NOT_SUPPORTED: "Doesn't look like an `.xlsx` file",
+  INVALID_ZIP: "Couldn't unzip `.xlsx` file contents",
+  NO_DATA: "No data"
+};
+var InvalidInputError = /* @__PURE__ */ function(_Error) {
+  _inherits3(InvalidInputError, _Error);
+  var _super = _createSuper3(InvalidInputError);
+  function InvalidInputError(code, cause) {
+    var _this;
+    _classCallCheck3(this, InvalidInputError);
+    _this = _super.call(this, MESSAGES[code] || code);
+    _this.code = code;
+    _this.name = "InvalidInputError";
+    _this.cause = cause;
+    return _this;
+  }
+  return _createClass3(InvalidInputError);
+}(/* @__PURE__ */ _wrapNativeSuper3(Error));
+
+// node_modules/read-excel-file/modules/xlsx/file/createFileTypeDetector.js
+var ZIP_FILE_SIGNATURE = [80, 75];
+var XLS_FILE_SIGNATURE = [208, 207, 17, 224];
+var FILE_TYPE_SIGNATURES = [ZIP_FILE_SIGNATURE, XLS_FILE_SIGNATURE];
+var XLSX_FILE_TYPE = FILE_TYPE_SIGNATURES.indexOf(ZIP_FILE_SIGNATURE);
+var XLS_FILE_TYPE = FILE_TYPE_SIGNATURES.indexOf(XLS_FILE_SIGNATURE);
+function createFileTypeDetector() {
+  var type;
+  var possibleTypes = indexesOf(FILE_TYPE_SIGNATURES);
+  var i = 0;
+  return function(_byte) {
+    if (isNaN(type)) {
+      var t;
+      possibleTypes = possibleTypes.filter(function(typeIndex) {
+        if (_byte === FILE_TYPE_SIGNATURES[typeIndex][i]) {
+          if (FILE_TYPE_SIGNATURES[typeIndex].length === i + 1) {
+            t = typeIndex;
+          }
+          return true;
+        }
+      });
+      if (possibleTypes.length === 1) {
+        type = t;
+      } else if (possibleTypes.length === 0) {
+        type = -1;
+      }
+    }
+    i++;
+    return type;
+  };
+}
+function indexesOf(array) {
+  var indexes = [];
+  var i = 0;
+  while (i < array.length) {
+    indexes.push(i);
+    i++;
+  }
+  return indexes;
+}
+
+// node_modules/read-excel-file/modules/xlsx/file/validateLeadingBytes.js
+function _createForOfIteratorHelperLoose(o, allowArrayLike) {
+  var it = typeof Symbol !== "undefined" && o[Symbol.iterator] || o["@@iterator"];
+  if (it)
+    return (it = it.call(o)).next.bind(it);
+  if (Array.isArray(o) || (it = _unsupportedIterableToArray(o)) || allowArrayLike && o && typeof o.length === "number") {
+    if (it)
+      o = it;
+    var i = 0;
+    return function() {
+      if (i >= o.length)
+        return { done: true };
+      return { done: false, value: o[i++] };
+    };
+  }
+  throw new TypeError(`Invalid attempt to iterate non-iterable instance.
+In order to be iterable, non-array objects must have a [Symbol.iterator]() method.`);
+}
+function _unsupportedIterableToArray(o, minLen) {
+  if (!o)
+    return;
+  if (typeof o === "string")
+    return _arrayLikeToArray(o, minLen);
+  var n = Object.prototype.toString.call(o).slice(8, -1);
+  if (n === "Object" && o.constructor)
+    n = o.constructor.name;
+  if (n === "Map" || n === "Set")
+    return Array.from(o);
+  if (n === "Arguments" || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(n))
+    return _arrayLikeToArray(o, minLen);
+}
+function _arrayLikeToArray(arr, len) {
+  if (len == null || len > arr.length)
+    len = arr.length;
+  for (var i = 0, arr2 = new Array(len);i < len; i++)
+    arr2[i] = arr[i];
+  return arr2;
+}
+function validateLeadingBytes(bytes) {
+  var fileTypeDetector = createFileTypeDetector();
+  for (var _iterator = _createForOfIteratorHelperLoose(bytes), _step;!(_step = _iterator()).done; ) {
+    var _byte = _step.value;
+    if (validateByte(_byte, fileTypeDetector)) {
+      return;
+    }
+  }
+  noFileTypeCouldBeDetermined(bytes.length);
+}
+function validateByte(_byte2, fileTypeDetector) {
+  var fileType = fileTypeDetector(_byte2);
+  if (fileType !== undefined) {
+    if (fileType === XLS_FILE_TYPE) {
+      throw new InvalidInputError("XLS_FILE_NOT_SUPPORTED");
+    }
+    if (fileType < 0) {
+      throw new InvalidInputError("FILE_NOT_SUPPORTED");
+    }
+    return true;
+  }
+}
+function noFileTypeCouldBeDetermined(byteCount) {
+  throw new InvalidInputError(byteCount === 0 ? "NO_DATA" : "FILE_NOT_SUPPORTED");
+}
+
+// node_modules/read-excel-file/modules/utility/convertArrayBufferOrArrayBufferViewToUint8Array.js
+function convertArrayBufferOrArrayBufferViewToUint8Array(input) {
+  if (ArrayBuffer.isView(input)) {
+    return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  }
+  return new Uint8Array(input);
+}
+
+// node_modules/read-excel-file/modules/utility/checkpoint.js
+var latestCheckpointTimestamp;
+function checkpoint(name) {
+  var now = Date.now();
+  var shouldOutputLog = typeof global !== "undefined" ? Boolean(global.READ_EXCEL_FILE_CHECKPOINTS) : typeof window !== "undefined" ? Boolean(window.READ_EXCEL_FILE_CHECKPOINTS) : false;
+  if (shouldOutputLog) {
+    if (latestCheckpointTimestamp) {
+      console.log("  -", now - latestCheckpointTimestamp, "ms");
+    }
+    console.log("*", name);
+  }
+  latestCheckpointTimestamp = now;
+}
+function resetCheckpoint() {
+  latestCheckpointTimestamp = undefined;
+}
+
+// node_modules/read-excel-file/modules/export/unpackXlsxFileUniversal.js
+function unpackXlsxFile(input, shouldUseWorker) {
+  resetCheckpoint();
+  checkpoint("unpack files");
+  return getUint8Array(input).then(function(uint8Array) {
+    validateLeadingBytes(uint8Array);
+    return (shouldUseWorker === false ? unzipFromUint8ArraySync : unzipFromUint8Array)(uint8Array, {
+      filter: filterZipArchiveEntry
+    });
+  }).then(function(result) {
+    return result;
+  }, function(error) {
+    if (error instanceof UnzipError) {
+      throw new InvalidInputError("INVALID_ZIP", error.cause);
+    } else {
+      throw error;
+    }
+  });
+}
+function getUint8Array(input) {
+  if (input instanceof Blob) {
+    return input.arrayBuffer().then(convertArrayBufferOrArrayBufferViewToUint8Array);
+  }
+  if (input instanceof ArrayBuffer || ArrayBuffer.isView(input)) {
+    return Promise.resolve(input).then(convertArrayBufferOrArrayBufferViewToUint8Array);
+  }
+  return Promise.reject(new InvalidInputError("INPUT_TYPE_NOT_SUPPORTED"));
+}
+
+// node_modules/read-excel-file/modules/xlsx/unescapeXlsxString.js
+function unescapeXlsxString(string) {
+  if (string.indexOf("_x") < 0) {
+    return string;
+  }
+  return string.replace(/_x([0-9A-Fa-f]{4})_/g, function(_, hex) {
+    return String.fromCharCode(parseInt(hex, 16));
+  });
+}
+
+// node_modules/read-excel-file/modules/xlsx/parseBoolean.js
+function parseBoolean(string) {
+  if (string === "1" || string === "true") {
+    return true;
+  }
+  if (string === "0" || string === "false") {
+    return false;
+  }
+  throw new InvalidSpreadsheetError("Not a boolean: ".concat(string));
+}
+
+// node_modules/read-excel-file/modules/xlsx/parseSpreadsheetInfo.js
+function parseSpreadsheetInfo(content, parseXml) {
+  var state = createInitialState();
+  return parseXml(content, state, onOpenTag, null, null).then(function() {
+    return getResultFromState(state);
+  });
+  function createInitialState() {
+    return {
+      workbookPr: undefined,
+      sheets: []
+    };
+  }
+  function getResultFromState(state) {
+    return {
+      epoch1904: state.workbookPr ? state.workbookPr.epoch1904 : false,
+      sheets: state.sheets
+    };
+  }
+  function onOpenTag(tagName, attributes, state) {
+    if (tagName === "workbookPr") {
+      if (!state.workbookPr) {
+        state.workbookPr = {};
+        if (attributes.date1904) {
+          state.workbookPr.epoch1904 = parseBoolean(attributes.date1904);
+        }
+      }
+    } else if (tagName === "sheet") {
+      if (attributes.name) {
+        state.sheets.push({
+          id: Number(attributes.sheetId),
+          name: unescapeXlsxString(attributes.name),
+          relationId: attributes.id
+        });
+      }
+    }
+  }
+}
+
+// node_modules/read-excel-file/modules/xlsx/parseFilePaths.js
+function parseFilePaths(content, parseXml) {
+  var RELATIONSHIPS_BASE_URL_TRANSITIONAL_STANDARD = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+  var RELATIONSHIPS_BASE_URL_STRICT_STANDARD = "http://purl.oclc.org/ooxml/officeDocument/relationships/";
+  var state = createInitialState();
+  return parseXml(content, state, onOpenTag, null, null).then(function() {
+    return getResultFromState(state);
+  });
+  function createInitialState() {
+    return {
+      sheets: Object.create(null),
+      sharedStrings: undefined,
+      styles: undefined
+    };
+  }
+  function getResultFromState(state) {
+    return state;
+  }
+  function onOpenTag(tagName, attributes, state) {
+    if (tagName === "Relationship") {
+      addFilePathForRelation(state, attributes.Id, attributes.Type, attributes.Target);
+    }
+  }
+  function addFilePathForRelation(state, id, type, target) {
+    switch (type) {
+      case RELATIONSHIPS_BASE_URL_TRANSITIONAL_STANDARD + "styles":
+      case RELATIONSHIPS_BASE_URL_STRICT_STANDARD + "styles":
+        state.styles = getFilePathFromRelationTarget(target);
+        break;
+      case RELATIONSHIPS_BASE_URL_TRANSITIONAL_STANDARD + "sharedStrings":
+      case RELATIONSHIPS_BASE_URL_STRICT_STANDARD + "sharedStrings":
+        state.sharedStrings = getFilePathFromRelationTarget(target);
+        break;
+      case RELATIONSHIPS_BASE_URL_TRANSITIONAL_STANDARD + "worksheet":
+      case RELATIONSHIPS_BASE_URL_STRICT_STANDARD + "worksheet":
+        state.sheets[id] = getFilePathFromRelationTarget(target);
+        break;
+    }
+  }
+  function getFilePathFromRelationTarget(path) {
+    if (path[0] === "/") {
+      return path.slice("/".length);
+    }
+    return "xl/" + path;
+  }
+}
+
+// node_modules/read-excel-file/modules/xlsx/parseStyles.js
+function _typeof5(o) {
+  "@babel/helpers - typeof";
+  return _typeof5 = typeof Symbol == "function" && typeof Symbol.iterator == "symbol" ? function(o) {
+    return typeof o;
+  } : function(o) {
+    return o && typeof Symbol == "function" && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o;
+  }, _typeof5(o);
+}
+var _excluded = ["xfId"];
+function ownKeys(e, r) {
+  var t = Object.keys(e);
+  if (Object.getOwnPropertySymbols) {
+    var o = Object.getOwnPropertySymbols(e);
+    r && (o = o.filter(function(r) {
+      return Object.getOwnPropertyDescriptor(e, r).enumerable;
+    })), t.push.apply(t, o);
+  }
+  return t;
+}
+function _objectSpread(e) {
+  for (var r = 1;r < arguments.length; r++) {
+    var t = arguments[r] != null ? arguments[r] : {};
+    r % 2 ? ownKeys(Object(t), true).forEach(function(r) {
+      _defineProperty(e, r, t[r]);
+    }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys(Object(t)).forEach(function(r) {
+      Object.defineProperty(e, r, Object.getOwnPropertyDescriptor(t, r));
+    });
+  }
+  return e;
+}
+function _defineProperty(obj, key, value) {
+  key = _toPropertyKey4(key);
+  if (key in obj) {
+    Object.defineProperty(obj, key, { value, enumerable: true, configurable: true, writable: true });
+  } else {
+    obj[key] = value;
+  }
+  return obj;
+}
+function _toPropertyKey4(arg) {
+  var key = _toPrimitive4(arg, "string");
+  return _typeof5(key) === "symbol" ? key : String(key);
+}
+function _toPrimitive4(input, hint) {
+  if (_typeof5(input) !== "object" || input === null)
+    return input;
+  var prim = input[Symbol.toPrimitive];
+  if (prim !== undefined) {
+    var res = prim.call(input, hint || "default");
+    if (_typeof5(res) !== "object")
+      return res;
+    throw new TypeError("@@toPrimitive must return a primitive value.");
+  }
+  return (hint === "string" ? String : Number)(input);
+}
+function _objectWithoutProperties(source, excluded) {
+  if (source == null)
+    return {};
+  var target = _objectWithoutPropertiesLoose(source, excluded);
+  var key, i;
+  if (Object.getOwnPropertySymbols) {
+    var sourceSymbolKeys = Object.getOwnPropertySymbols(source);
+    for (i = 0;i < sourceSymbolKeys.length; i++) {
+      key = sourceSymbolKeys[i];
+      if (excluded.indexOf(key) >= 0)
+        continue;
+      if (!Object.prototype.propertyIsEnumerable.call(source, key))
+        continue;
+      target[key] = source[key];
+    }
+  }
+  return target;
+}
+function _objectWithoutPropertiesLoose(source, excluded) {
+  if (source == null)
+    return {};
+  var target = {};
+  var sourceKeys = Object.keys(source);
+  var key, i;
+  for (i = 0;i < sourceKeys.length; i++) {
+    key = sourceKeys[i];
+    if (excluded.indexOf(key) >= 0)
+      continue;
+    target[key] = source[key];
+  }
+  return target;
+}
+function parseStyles(content, parseXml) {
+  var state = createInitialState();
+  return parseXml(content, state, onOpenTag, onCloseTag, null).then(function() {
+    return getResultFromState(state);
+  });
+  function createInitialState() {
+    return {
+      numberFormats: [],
+      baseStyles: [],
+      styles: [],
+      cellStyleXfs: false,
+      cellXfs: false
+    };
+  }
+  function getResultFromState(state) {
+    return state.styles.map(function(style) {
+      if (style.xfId) {
+        var xfId = style.xfId, styleProperties = _objectWithoutProperties(style, _excluded);
+        return _objectSpread(_objectSpread({}, state.baseStyles[xfId]), styleProperties);
+      } else {
+        return style;
+      }
+    });
+  }
+  function onOpenTag(tagName, attributes, state) {
+    if (tagName === "numFmt") {
+      var numFmtId = Number(attributes.numFmtId);
+      var numberFormat = {
+        id: numFmtId
+      };
+      if (numFmtId >= 100) {
+        numberFormat.template = unescapeXlsxString(attributes.formatCode);
+      }
+      state.numberFormats[numFmtId] = numberFormat;
+    } else if (tagName === "cellStyleXfs") {
+      state.cellStyleXfs = true;
+    } else if (tagName === "cellXfs") {
+      state.cellXfs = true;
+    } else if (tagName === "xf") {
+      if (state.cellStyleXfs) {
+        state.baseStyles.push(parseCellStyle(attributes));
+      } else if (state.cellXfs) {
+        var style = parseCellStyle(attributes, state.numberFormats);
+        if (attributes.xfId) {
+          style.xfId = Number(attributes.xfId);
+        }
+        state.styles.push(style);
+      }
+    }
+  }
+  function onCloseTag(tagName, state) {
+    if (tagName === "cellStyleXfs") {
+      state.cellStyleXfs = false;
+    } else if (tagName === "cellXfs") {
+      state.cellXfs = false;
+    }
+  }
+  function parseCellStyle(attributes, numberFormats) {
+    var style = {};
+    if (attributes.numFmtId) {
+      var numFmtId = Number(attributes.numFmtId);
+      if (numberFormats && numberFormats[numFmtId]) {
+        style.numberFormat = numberFormats[numFmtId];
+      } else {
+        style.numberFormat = {
+          id: numFmtId
+        };
+      }
+    }
+    return style;
+  }
+}
+
+// node_modules/read-excel-file/modules/xlsx/parseSharedStrings.js
+function parseSharedStrings(content, parseXml) {
+  var state = createInitialState();
+  return parseXml(content, state, onOpenTag, onCloseTag, onText).then(function() {
+    return getResultFromState(state);
+  });
+  function createInitialState() {
+    return {
+      si: undefined,
+      strings: []
+    };
+  }
+  function getResultFromState(state) {
+    return state.strings;
+  }
+  function onOpenTag(tagName, attributes, state) {
+    if (tagName === "si") {
+      state.si = createInitialStateInSharedString();
+    } else if (state.si) {
+      onOpenTagInSharedString(tagName, attributes, state.si);
+    }
+  }
+  function onCloseTag(tagName, state) {
+    if (tagName === "si") {
+      state.strings.push(unescapeXlsxString(state.si.string));
+      state.si = undefined;
+    } else if (state.si) {
+      onCloseTagInSharedString(tagName, state.si);
+    }
+  }
+  function onText(text, state) {
+    if (state.si) {
+      onTextInSharedString(text, state.si);
+    }
+  }
+  function createInitialStateInSharedString() {
+    return {
+      t: false,
+      r: false,
+      rPh: false,
+      string: ""
+    };
+  }
+  function onOpenTagInSharedString(tagName, attributes, state) {
+    if (tagName === "t") {
+      state.t = true;
+    } else if (tagName === "r") {
+      state.r = true;
+    } else if (tagName === "rPh") {
+      state.rPh = true;
+    }
+  }
+  function onCloseTagInSharedString(tagName, state) {
+    if (tagName === "t") {
+      state.t = false;
+    } else if (tagName === "r") {
+      state.r = false;
+    } else if (tagName === "rPh") {
+      state.rPh = false;
+    }
+  }
+  function onTextInSharedString(text, state) {
+    if (state.rPh) {} else if (state.t) {
+      if (state.r) {
+        state.string += text;
+      } else {
+        state.string = text;
+      }
+    }
+  }
+}
+
+// node_modules/read-excel-file/modules/xlsx/parseExcelTimestamp.js
+function parseExcelTimestamp(excelSerialDate, epoch1904) {
+  var ONE_DAY_OFFSET_IN_EXCEL = 1;
+  var NUMBER_OF_LEAP_YEARS_BETWEEN_1900_AND_1970 = 17;
+  var MARCH_1ST_1900_ERRONEOUS_OFFSET_IN_EXCEL = 1;
+  var DAY = 24 * 60 * 60 * 1000;
+  var DAYS_IN_YEAR = 365;
+  var EPOCH_1904_OFFSET_IN_EXCEL = ONE_DAY_OFFSET_IN_EXCEL + MARCH_1ST_1900_ERRONEOUS_OFFSET_IN_EXCEL + (1904 - 1900) * DAYS_IN_YEAR;
+  if (epoch1904) {
+    excelSerialDate += EPOCH_1904_OFFSET_IN_EXCEL;
+  }
+  var daysInUnixEpoch = excelSerialDate - ONE_DAY_OFFSET_IN_EXCEL - (excelSerialDate >= 60 ? MARCH_1ST_1900_ERRONEOUS_OFFSET_IN_EXCEL : 0) - ((1970 - 1900) * DAYS_IN_YEAR + NUMBER_OF_LEAP_YEARS_BETWEEN_1900_AND_1970);
+  return Math.round(daysInUnixEpoch * DAY);
+}
+
+// node_modules/read-excel-file/modules/xlsx/isDateFormat.js
+var DATE_FORMAT_POSTFIX_THAT_ALLOWS_ANY_ARBITRARY_TEXT_INPUT = /;@$/;
+var DATE_FORMAT_TOKEN_SPLITTER_REG_EXP = /[^a-z0#\?%]+/;
+function isDateFormat(formatId, template, dateFormatDetectionCache) {
+  var cachedResult = dateFormatDetectionCache[formatId];
+  if (cachedResult === undefined) {
+    return dateFormatDetectionCache[formatId] = isDateFormatTemplate(template);
+  }
+  return cachedResult;
+}
+function isDateFormatTemplate(template) {
+  template = template.toLowerCase();
+  template = template.replace(DATE_FORMAT_POSTFIX_THAT_ALLOWS_ANY_ARBITRARY_TEXT_INPUT, "");
+  template = template.replace(/\\./g, " ");
+  var templates = template.split(";");
+  return templates.some(isDateFormatSubTemplate);
+  function isDateFormatSubTemplate(template) {
+    template = template.replace(/"[^"]*"/g, " ");
+    template = template.replace(/(\[([smh])\2*\]|[smh]{1,2})[\.\,]00?0?/g, "$1");
+    template = template.replace(/\[([smh])\1*\]/g, "$1");
+    template = template.replace(/\[[^\]]*\]/g, "");
+    template = template.replace(/g(?=e)/g, "g ");
+    var tokens = template.split(DATE_FORMAT_TOKEN_SPLITTER_REG_EXP).filter(function(_) {
+      return _;
+    });
+    return tokens.length === 0 ? false : tokens.every(function(token) {
+      return DATE_FORMAT_TEMPLATE_ATOMIC_TOKENS.indexOf(token) >= 0 || /^[a-z]+$/.test(token) && token.match(/([a-z])\1*/g).every(function(_) {
+        return DATE_FORMAT_TEMPLATE_ATOMIC_TOKENS.indexOf(_) >= 0;
+      });
+    });
+  }
+}
+var DATE_FORMAT_TEMPLATE_ATOMIC_TOKENS = [
+  "s",
+  "ss",
+  "m",
+  "mm",
+  "h",
+  "hh",
+  "am",
+  "pm",
+  "a",
+  "p",
+  "d",
+  "dd",
+  "ddd",
+  "dddd",
+  "aaa",
+  "aaaa",
+  "aaaaa",
+  "m",
+  "mm",
+  "mmm",
+  "mmmm",
+  "mmmmm",
+  "y",
+  "yy",
+  "yyyy",
+  "e",
+  "ee",
+  "eeee",
+  "g",
+  "gg",
+  "ggg",
+  "b",
+  "bb",
+  "bbbb"
+];
+
+// node_modules/read-excel-file/modules/xlsx/isDateFormatStyle.js
+function isDateFormatStyle(style, defaultDateFormat, shouldGuessDateFormatFromNumberFormatTemplate, dateFormatDetectionCache) {
+  if (!style.numberFormat) {
+    return false;
+  }
+  if (BUILT_IN_DATE_FORMAT_IDS.indexOf(style.numberFormat.id) >= 0 || defaultDateFormat && style.numberFormat.template === defaultDateFormat || shouldGuessDateFormatFromNumberFormatTemplate && style.numberFormat.template && isDateFormat(style.numberFormat.id, style.numberFormat.template, dateFormatDetectionCache)) {
+    return true;
+  }
+  return false;
+}
+var LOCALE_INDEPENDENT_BUILT_IN_DATE_FORMAT_IDS = [
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  45,
+  46,
+  47
+];
+var MAINLAND_CHINESE_OR_TAIWANESE_LOCALE_BUILT_IN_DATE_FORMAT_IDS = [
+  27,
+  28,
+  29,
+  30,
+  31,
+  32,
+  33,
+  34,
+  35,
+  36,
+  50,
+  51,
+  52,
+  53,
+  54,
+  55,
+  56,
+  57,
+  58
+];
+var JAPANESE_OR_KOREAN_LOCALE_BUILT_IN_DATE_FORMAT_IDS = [
+  27,
+  28,
+  29,
+  30,
+  31,
+  32,
+  33,
+  34,
+  35,
+  36,
+  50,
+  51,
+  52,
+  53,
+  54,
+  55,
+  56,
+  57,
+  58
+];
+var THAI_LOCALE_BUILT_IN_DATE_FORMAT_IDS = [
+  71,
+  72,
+  73,
+  74,
+  75,
+  76,
+  77,
+  78,
+  79,
+  80,
+  81
+];
+var BUILT_IN_DATE_FORMAT_IDS = LOCALE_INDEPENDENT_BUILT_IN_DATE_FORMAT_IDS.concat(MAINLAND_CHINESE_OR_TAIWANESE_LOCALE_BUILT_IN_DATE_FORMAT_IDS).concat(JAPANESE_OR_KOREAN_LOCALE_BUILT_IN_DATE_FORMAT_IDS.filter(function(numberFormatId) {
+  return MAINLAND_CHINESE_OR_TAIWANESE_LOCALE_BUILT_IN_DATE_FORMAT_IDS.indexOf(numberFormatId) < 0;
+})).concat(THAI_LOCALE_BUILT_IN_DATE_FORMAT_IDS.filter(function(numberFormatId) {
+  return MAINLAND_CHINESE_OR_TAIWANESE_LOCALE_BUILT_IN_DATE_FORMAT_IDS.indexOf(numberFormatId) < 0;
+}).filter(function(numberFormatId) {
+  return JAPANESE_OR_KOREAN_LOCALE_BUILT_IN_DATE_FORMAT_IDS.indexOf(numberFormatId) < 0;
+}));
+
+// node_modules/read-excel-file/modules/xlsx/parseDateString.js
+var ISO_TIME_REG_EXP = /^(\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?$/;
+var ISO_DATE_TIME_WITHOUT_TIME_ZONE_REG_EXP = /^\d{4}-\d{2}-\d{2}T[\d:.]+$/;
+function parseDateString(string, epoch1904) {
+  var timeMatch = string.match(ISO_TIME_REG_EXP);
+  if (timeMatch) {
+    var hours = Number(timeMatch[1]);
+    var minutes = Number(timeMatch[2]);
+    var seconds = timeMatch[3] ? Number(timeMatch[3]) : 0;
+    var fractionalSeconds = timeMatch[4] ? Number(timeMatch[4]) : 0;
+    if (hours > 23 || minutes > 59 || seconds > 59) {
+      return new Date(Infinity);
+    }
+    return new Date(parseExcelTimestamp((hours * 60 * 60 + minutes * 60 + seconds + fractionalSeconds) / (24 * 60 * 60), epoch1904));
+  }
+  if (ISO_DATE_TIME_WITHOUT_TIME_ZONE_REG_EXP.test(string)) {
+    string += "Z";
+  }
+  return new Date(string);
+}
+
+// node_modules/read-excel-file/modules/xlsx/parseCell.js
+function _slicedToArray(arr, i) {
+  return _arrayWithHoles(arr) || _iterableToArrayLimit(arr, i) || _unsupportedIterableToArray2(arr, i) || _nonIterableRest();
+}
+function _nonIterableRest() {
+  throw new TypeError(`Invalid attempt to destructure non-iterable instance.
+In order to be iterable, non-array objects must have a [Symbol.iterator]() method.`);
+}
+function _unsupportedIterableToArray2(o, minLen) {
+  if (!o)
+    return;
+  if (typeof o === "string")
+    return _arrayLikeToArray2(o, minLen);
+  var n = Object.prototype.toString.call(o).slice(8, -1);
+  if (n === "Object" && o.constructor)
+    n = o.constructor.name;
+  if (n === "Map" || n === "Set")
+    return Array.from(o);
+  if (n === "Arguments" || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(n))
+    return _arrayLikeToArray2(o, minLen);
+}
+function _arrayLikeToArray2(arr, len) {
+  if (len == null || len > arr.length)
+    len = arr.length;
+  for (var i = 0, arr2 = new Array(len);i < len; i++)
+    arr2[i] = arr[i];
+  return arr2;
+}
+function _iterableToArrayLimit(r, l) {
+  var t = r == null ? null : typeof Symbol != "undefined" && r[Symbol.iterator] || r["@@iterator"];
+  if (t != null) {
+    var e, n, i, u, a = [], f = true, o = false;
+    try {
+      if (i = (t = t.call(r)).next, l === 0) {
+        if (Object(t) !== t)
+          return;
+        f = false;
+      } else
+        for (;!(f = (e = i.call(t)).done) && (a.push(e.value), a.length !== l); f = true)
+          ;
+    } catch (r) {
+      o = true, n = r;
+    } finally {
+      try {
+        if (!f && t["return"] != null && (u = t["return"](), Object(u) !== u))
+          return;
+      } finally {
+        if (o)
+          throw n;
+      }
+    }
+    return a;
+  }
+}
+function _arrayWithHoles(arr) {
+  if (Array.isArray(arr))
+    return arr;
+}
+var EMPTY_CELL_VALUE = null;
+var EMPTY_CELL = [null, EMPTY_CELL_VALUE];
+function parseCell(t, s, v, inlineString, _ref) {
+  var _ref2 = _slicedToArray(_ref, 7), sharedStrings = _ref2[0], styles = _ref2[1], epoch1904 = _ref2[2], dateFormatDetectionCache = _ref2[3], defaultDateFormat = _ref2[4], dateTemplateParser = _ref2[5], parseNumberCustom = _ref2[6];
+  switch (t || "n") {
+    case "str":
+      if (v === undefined) {
+        return "VALUE_MISSING";
+      }
+      if (!v) {
+        return EMPTY_CELL;
+      }
+      return ["s", v];
+    case "inlineStr":
+      if (inlineString === undefined) {
+        return "VALUE_MISSING";
+      }
+      return ["s", inlineString];
+    case "s":
+      if (!v) {
+        return "VALUE_MISSING";
+      }
+      var sharedStringIndex = Number(v);
+      if (isNaN(sharedStringIndex) || sharedStrings[sharedStringIndex] === undefined) {
+        return "VALUE_INVALID";
+      }
+      return ["s", sharedStrings[sharedStringIndex]];
+    case "b":
+      if (!v) {
+        return "VALUE_MISSING";
+      }
+      try {
+        return ["b", parseBoolean(v)];
+      } catch (error) {
+        return "VALUE_INVALID";
+      }
+    case "e":
+      if (!v) {
+        return "VALUE_MISSING";
+      }
+      return ["e", v];
+    case "d":
+      if (!v) {
+        return EMPTY_CELL;
+      }
+      var parsedDate = parseDateString(v, epoch1904);
+      if (isNaN(parsedDate.valueOf())) {
+        return "VALUE_INVALID";
+      }
+      return ["d", parsedDate.getTime()];
+    case "n":
+      if (!v) {
+        return EMPTY_CELL;
+      }
+      if (s) {
+        var styleId = Number(s);
+        if (isNaN(styleId) || styles[styleId] === undefined) {
+          return "FORMAT_INVALID";
+        }
+        if (isDateFormatStyle(styles[styleId], defaultDateFormat, dateTemplateParser, dateFormatDetectionCache)) {
+          var timestamp = Number(v);
+          if (isNaN(timestamp)) {
+            return "VALUE_INVALID";
+          }
+          return ["d", parseExcelTimestamp(timestamp, epoch1904)];
+        }
+      }
+      if (parseNumberCustom) {
+        return ["n", v];
+      }
+      var number = Number(v);
+      if (isNaN(number)) {
+        return "VALUE_INVALID";
+      }
+      return ["n", number];
+    default:
+      return "TYPE_INVALID";
+  }
+}
+
+// node_modules/read-excel-file/modules/xlsx/parseCellAddress.js
+function parseCellAddress(cellAddress) {
+  var columnNumber = 0;
+  var i = 0;
+  while (i < cellAddress.length) {
+    var charCode = cellAddress.charCodeAt(i);
+    if (charCode >= 48 && charCode <= 57) {
+      var rowNumber = Number(cellAddress.slice(i));
+      if (isNaN(rowNumber)) {
+        invalidCellAddress(cellAddress);
+      }
+      return [
+        rowNumber,
+        columnNumber
+      ];
+    }
+    columnNumber *= 26;
+    columnNumber += cellAddress.charCodeAt(i) - 64;
+    i++;
+  }
+  invalidCellAddress(cellAddress);
+}
+function invalidCellAddress(cellAddress) {
+  throw new Error('<c r="'.concat(cellAddress, '">'));
+}
+
+// node_modules/read-excel-file/modules/xlsx/parseSheet.js
+function _slicedToArray2(arr, i) {
+  return _arrayWithHoles2(arr) || _iterableToArrayLimit2(arr, i) || _unsupportedIterableToArray3(arr, i) || _nonIterableRest2();
+}
+function _nonIterableRest2() {
+  throw new TypeError(`Invalid attempt to destructure non-iterable instance.
+In order to be iterable, non-array objects must have a [Symbol.iterator]() method.`);
+}
+function _iterableToArrayLimit2(r, l) {
+  var t = r == null ? null : typeof Symbol != "undefined" && r[Symbol.iterator] || r["@@iterator"];
+  if (t != null) {
+    var e, n, i, u, a = [], f = true, o = false;
+    try {
+      if (i = (t = t.call(r)).next, l === 0) {
+        if (Object(t) !== t)
+          return;
+        f = false;
+      } else
+        for (;!(f = (e = i.call(t)).done) && (a.push(e.value), a.length !== l); f = true)
+          ;
+    } catch (r) {
+      o = true, n = r;
+    } finally {
+      try {
+        if (!f && t["return"] != null && (u = t["return"](), Object(u) !== u))
+          return;
+      } finally {
+        if (o)
+          throw n;
+      }
+    }
+    return a;
+  }
+}
+function _arrayWithHoles2(arr) {
+  if (Array.isArray(arr))
+    return arr;
+}
+function _createForOfIteratorHelperLoose2(o, allowArrayLike) {
+  var it = typeof Symbol !== "undefined" && o[Symbol.iterator] || o["@@iterator"];
+  if (it)
+    return (it = it.call(o)).next.bind(it);
+  if (Array.isArray(o) || (it = _unsupportedIterableToArray3(o)) || allowArrayLike && o && typeof o.length === "number") {
+    if (it)
+      o = it;
+    var i = 0;
+    return function() {
+      if (i >= o.length)
+        return { done: true };
+      return { done: false, value: o[i++] };
+    };
+  }
+  throw new TypeError(`Invalid attempt to iterate non-iterable instance.
+In order to be iterable, non-array objects must have a [Symbol.iterator]() method.`);
+}
+function _unsupportedIterableToArray3(o, minLen) {
+  if (!o)
+    return;
+  if (typeof o === "string")
+    return _arrayLikeToArray3(o, minLen);
+  var n = Object.prototype.toString.call(o).slice(8, -1);
+  if (n === "Object" && o.constructor)
+    n = o.constructor.name;
+  if (n === "Map" || n === "Set")
+    return Array.from(o);
+  if (n === "Arguments" || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(n))
+    return _arrayLikeToArray3(o, minLen);
+}
+function _arrayLikeToArray3(arr, len) {
+  if (len == null || len > arr.length)
+    len = arr.length;
+  for (var i = 0, arr2 = new Array(len);i < len; i++)
+    arr2[i] = arr[i];
+  return arr2;
+}
+var EMPTY_CELL_VALUE2 = null;
+function parseSheet(content, parseXml, _ref) {
+  var { sharedStrings, styles, epoch1904, dateFormatDetectionCache, options } = _ref;
+  var parseCellParameters = [
+    sharedStrings,
+    styles,
+    epoch1904,
+    dateFormatDetectionCache,
+    options.dateFormat,
+    options.smartDateParser !== false,
+    options.parseNumber
+  ];
+  var rows = [];
+  var errors = [];
+  var state = createInitialState();
+  return parseXml(content, state, onOpenTag, onCloseTag, onText, onProgress).then(function() {
+    var _state$sheetData = state.sheetData, { rowCount, columnCount, dataRowCount, dataColumnCount } = _state$sheetData;
+    if (dataRowCount < rowCount) {
+      rows = rows.slice(0, dataRowCount);
+    }
+    if (dataColumnCount < columnCount) {
+      var i = 0;
+      while (i < rows.length) {
+        if (rows[i].length > dataColumnCount) {
+          rows[i] = rows[i].slice(0, dataColumnCount);
+        }
+        i++;
+      }
+    }
+    var startedAt = Date.now();
+    for (var _iterator = _createForOfIteratorHelperLoose2(rows), _step;!(_step = _iterator()).done; ) {
+      var row = _step.value;
+      while (row.length < dataColumnCount) {
+        row.push(EMPTY_CELL_VALUE2);
+      }
+    }
+    return rows;
+  });
+  function createInitialState() {
+    return {
+      dimension: undefined,
+      sheetData: undefined
+    };
+  }
+  function getRowsFromState(state) {
+    return state.sheetData.rows;
+  }
+  function setRowsInState(state, rows) {
+    state.sheetData.rowIndexShift += state.sheetData.rows.length - rows.length;
+    state.sheetData.rows = rows;
+  }
+  function getErrorsFromState(state) {
+    return state.sheetData.errors;
+  }
+  function setErrorsInState(state, errors) {
+    state.sheetData.errors = errors;
+  }
+  var THROW_ON_FIRST_CELL_ERROR = true;
+  function throwInvalidCellError(_ref2) {
+    var { row, column, error } = _ref2;
+    throw new InvalidSpreadsheetError("<c/> at row ".concat(row, ", col ").concat(column, ": ").concat(error));
+  }
+  function onProgress(end) {
+    if (!state.sheetData) {
+      return;
+    }
+    var rowsRead = getRowsFromState(state);
+    var errorsEncountered = getErrorsFromState(state);
+    if (end) {
+      rows = rows.concat(rowsRead);
+      errors = errors.concat(errorsEncountered);
+      if (errors.length > 0) {
+        throwInvalidCellError(errors[0]);
+      }
+    } else {
+      if (rowsRead.length > 1) {
+        var finalizedRows = rowsRead.slice(0, -1);
+        rows = rows.concat(finalizedRows);
+        errors = errors.concat(errorsEncountered);
+        setRowsInState(state, rowsRead.slice(-1));
+        setErrorsInState(state, []);
+      }
+    }
+  }
+  function onOpenTag(tagName, attributes, state) {
+    if (tagName === "dimension") {
+      state.dimension = parseSheetDimensionRef(attributes.ref);
+    } else if (tagName === "sheetData") {
+      state.sheetData = createInitialStateInSheetData();
+    } else if (state.sheetData) {
+      onOpenTagInSheetData(tagName, attributes, state.sheetData);
+    }
+  }
+  function onCloseTag(tagName, state) {
+    if (state.sheetData) {
+      onCloseTagInSheetData(tagName, state.sheetData);
+    }
+  }
+  function onText(text, state) {
+    if (state.sheetData) {
+      onTextInSheetData(text, state.sheetData);
+    }
+  }
+  function getPreviousRowNumber(state) {
+    return state.rowIndexShift + state.rows.length;
+  }
+  function getCellAddress(attributes, state) {
+    if (attributes.r) {
+      return parseCellAddress(attributes.r);
+    }
+    if (!state.rowNumber) {
+      state.rowNumber = getPreviousRowNumber(state) + 1;
+    }
+    return [
+      state.rowNumber,
+      state.prevCell[0] === state.rowNumber ? state.prevCell[1] + 1 : 1
+    ];
+  }
+  function parseSheetDimensionRef(ref) {
+    var dimensions = ref.split(":").map(parseCellAddress);
+    if (dimensions.length === 1) {
+      dimensions = [dimensions[0], dimensions[0]];
+    }
+    return dimensions;
+  }
+  function createInitialStateInSheetData() {
+    return {
+      c: undefined,
+      row: undefined,
+      rowNumber: undefined,
+      rows: [],
+      rowIndexShift: 0,
+      prevCell: [0, 0],
+      rowCount: 0,
+      columnCount: 0,
+      dataRowCount: 0,
+      dataColumnCount: 0,
+      errors: []
+    };
+  }
+  function onOpenTagInSheetData(tagName, attributes, state) {
+    if (tagName === "row") {
+      if (attributes.r) {
+        state.rowNumber = Number(attributes.r);
+      }
+      state.row = [];
+    } else if (tagName === "c") {
+      state.c = createInitialStateInCell();
+      state.c.attributes = attributes;
+    } else if (state.c) {
+      onOpenTagInCell(tagName, attributes, state.c);
+    }
+  }
+  function onCloseTagInSheetData(tagName, state) {
+    if (tagName === "row") {
+      if (state.rowNumber) {
+        if (state.rowNumber <= getPreviousRowNumber(state)) {
+          throw new InvalidSpreadsheetError("Out-of-place <row/> number ".concat(state.rowNumber, " follows <row/> number ").concat(getPreviousRowNumber(state)));
+        }
+        while (state.rowNumber > getPreviousRowNumber(state) + 1) {
+          state.rows.push([]);
+        }
+      } else {
+        state.rowNumber = getPreviousRowNumber(state) + 1;
+      }
+      state.rows.push(state.row);
+      if (state.row.length > 0) {
+        state.dataRowCount = state.rowNumber;
+      }
+      if (state.rowNumber > state.rowCount) {
+        state.rowCount = state.rowNumber;
+      }
+      state.row = undefined;
+      state.rowNumber = undefined;
+    } else if (tagName === "c") {
+      var cell = parseCellFromXmlData(state.c, state);
+      if (cell.row < state.prevCell[0] || cell.row === state.prevCell[0] && cell.column <= state.prevCell[1]) {
+        throw new InvalidSpreadsheetError("Out-of-place <c/> at row ".concat(cell.row, " col ").concat(cell.column, " follows <c/> at row ").concat(state.prevCell[0], " col ").concat(state.prevCell[1]));
+      }
+      state.prevCell[0] = cell.row;
+      state.prevCell[1] = cell.column;
+      if (!state.rowNumber) {
+        state.rowNumber = cell.row;
+      }
+      if (cell.error) {
+        if (THROW_ON_FIRST_CELL_ERROR) {
+          throwInvalidCellError(cell);
+        }
+        state.errors.push(cell);
+      } else if (cell.value !== EMPTY_CELL_VALUE2) {
+        while (cell.column > state.row.length + 1) {
+          state.row.push(EMPTY_CELL_VALUE2);
+        }
+        state.row.push(cell.value);
+        if (cell.column > state.dataColumnCount) {
+          state.dataColumnCount = cell.column;
+        }
+      }
+      if (cell.column > state.columnCount) {
+        state.columnCount = cell.column;
+      }
+      state.c = undefined;
+    } else if (state.c) {
+      onCloseTagInCell(tagName, state.c);
+    }
+  }
+  function onTextInSheetData(text, state) {
+    if (state.c) {
+      onTextInCell(text, state.c);
+    }
+  }
+  function parseCellFromXmlData(_ref3, state) {
+    var { attributes, inlineString, vText } = _ref3;
+    var _getCellAddress = getCellAddress(attributes, state), _getCellAddress2 = _slicedToArray2(_getCellAddress, 2), row = _getCellAddress2[0], column = _getCellAddress2[1];
+    var errorOrTypeAndValue = parseCellAndTrimValue(attributes.t, attributes.s, vText, inlineString, parseCellParameters, options.trim !== false);
+    if (typeof errorOrTypeAndValue === "string") {
+      return {
+        row,
+        column,
+        error: errorOrTypeAndValue
+      };
+    }
+    return {
+      row,
+      column,
+      value: parseCellValue(errorOrTypeAndValue[1], errorOrTypeAndValue[0])
+    };
+  }
+  function parseCellAndTrimValue(t, s, v, inlineString, parameters, trimStrings) {
+    var errorOrTypeAndValue = parseCellWithRepairAbility(t, s, v, inlineString, parameters);
+    if (Array.isArray(errorOrTypeAndValue) && errorOrTypeAndValue[0] === "s") {
+      if (trimStrings) {
+        errorOrTypeAndValue[1] = errorOrTypeAndValue[1].trim();
+      }
+      if (errorOrTypeAndValue[1] === "") {
+        return EMPTY_CELL;
+      }
+    }
+    return errorOrTypeAndValue;
+  }
+  function parseCellWithRepairAbility(t, s, v, inlineString, parameters) {
+    var errorOrTypeAndValue = parseCell(t, s, v, inlineString, parameters);
+    if (errorOrTypeAndValue === "VALUE_MISSING") {
+      switch (t || "n") {
+        case "str":
+        case "inlineStr":
+        case "s":
+        case "b":
+          return EMPTY_CELL;
+      }
+    }
+    if (t === "e") {
+      return EMPTY_CELL;
+    }
+    return errorOrTypeAndValue;
+  }
+  function parseCellValue(value, type) {
+    if (type === "n") {
+      if (options.parseNumber) {
+        return options.parseNumber(value);
+      }
+      return value;
+    } else if (type === "d") {
+      return new Date(value);
+    } else {
+      return value;
+    }
+  }
+  function createInitialStateInCell() {
+    return {
+      v: false,
+      is: false,
+      t: false,
+      r: false,
+      rPh: false,
+      vText: undefined,
+      inlineString: undefined,
+      attributes: undefined
+    };
+  }
+  function onOpenTagInCell(tagName, attributes, state) {
+    if (tagName === "v") {
+      state.v = true;
+    } else if (tagName === "is") {
+      state.is = true;
+      state.inlineString = "";
+    } else if (tagName === "t") {
+      state.t = true;
+    } else if (tagName === "r") {
+      state.r = true;
+    } else if (tagName === "rPh") {
+      state.rPh = true;
+    }
+  }
+  function onCloseTagInCell(tagName, state) {
+    if (tagName === "v") {
+      state.v = false;
+      state.vText || (state.vText = "");
+      if (state.attributes.t === "str") {
+        state.vText = unescapeXlsxString(state.vText);
+      }
+    } else if (tagName === "is") {
+      state.is = false;
+      state.inlineString = unescapeXlsxString(state.inlineString);
+    } else if (tagName === "t") {
+      state.t = false;
+    } else if (tagName === "r") {
+      state.r = false;
+    } else if (tagName === "rPh") {
+      state.rPh = false;
+    }
+  }
+  function onTextInCell(text, state) {
+    if (state.v) {
+      state.vText = text;
+    } else if (state.is) {
+      if (state.rPh) {} else if (state.t) {
+        if (state.r) {
+          state.inlineString += text;
+        } else {
+          state.inlineString = text;
+        }
+      }
+    }
+  }
+  function getSheetDimensions(cells) {
+    var minRow = cells.length === 0 ? 0 : 1;
+    var minCol = cells.length === 0 ? 0 : 1;
+    var maxRow = 0;
+    var maxCol = 0;
+    for (var _iterator2 = _createForOfIteratorHelperLoose2(cells), _step2;!(_step2 = _iterator2()).done; ) {
+      var cell = _step2.value;
+      if (maxRow < cell.row) {
+        maxRow = cell.row;
+      }
+      if (maxCol < cell.column) {
+        maxCol = cell.column;
+      }
+    }
+    return [[minRow, minCol], [maxRow, maxCol]];
+  }
+}
+
+// node_modules/read-excel-file/modules/utility/convertValuesFromUint8ArraysToStrings.js
+function convertValuesFromUint8ArraysToStrings(entries) {
+  checkpoint("convert files to strings");
+  var convertedEntries = {};
+  for (var _i = 0, _Object$keys = Object.keys(entries);_i < _Object$keys.length; _i++) {
+    var key = _Object$keys[_i];
+    convertedEntries[key] = strFromU82(entries[key]);
+  }
+  return convertedEntries;
+}
+function strFromU82(data) {
+  if (typeof TextDecoder !== "undefined") {
+    return new TextDecoder().decode(data);
+  } else {
+    return strFromU8(data);
+  }
+}
+
+// node_modules/read-excel-file/modules/utility/isPromise.js
+function _typeof6(o) {
+  "@babel/helpers - typeof";
+  return _typeof6 = typeof Symbol == "function" && typeof Symbol.iterator == "symbol" ? function(o) {
+    return typeof o;
+  } : function(o) {
+    return o && typeof Symbol == "function" && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o;
+  }, _typeof6(o);
+}
+function isPromise2(anything) {
+  return _typeof6(anything) === "object" && typeof anything.then === "function";
+}
+
+// node_modules/read-excel-file/modules/xlsx/SheetNotFoundError.js
+function _typeof7(o) {
+  "@babel/helpers - typeof";
+  return _typeof7 = typeof Symbol == "function" && typeof Symbol.iterator == "symbol" ? function(o) {
+    return typeof o;
+  } : function(o) {
+    return o && typeof Symbol == "function" && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o;
+  }, _typeof7(o);
+}
+function _defineProperties4(target, props) {
+  for (var i = 0;i < props.length; i++) {
+    var descriptor = props[i];
+    descriptor.enumerable = descriptor.enumerable || false;
+    descriptor.configurable = true;
+    if ("value" in descriptor)
+      descriptor.writable = true;
+    Object.defineProperty(target, _toPropertyKey5(descriptor.key), descriptor);
+  }
+}
+function _createClass4(Constructor, protoProps, staticProps) {
+  if (protoProps)
+    _defineProperties4(Constructor.prototype, protoProps);
+  if (staticProps)
+    _defineProperties4(Constructor, staticProps);
+  Object.defineProperty(Constructor, "prototype", { writable: false });
+  return Constructor;
+}
+function _toPropertyKey5(arg) {
+  var key = _toPrimitive5(arg, "string");
+  return _typeof7(key) === "symbol" ? key : String(key);
+}
+function _toPrimitive5(input, hint) {
+  if (_typeof7(input) !== "object" || input === null)
+    return input;
+  var prim = input[Symbol.toPrimitive];
+  if (prim !== undefined) {
+    var res = prim.call(input, hint || "default");
+    if (_typeof7(res) !== "object")
+      return res;
+    throw new TypeError("@@toPrimitive must return a primitive value.");
+  }
+  return (hint === "string" ? String : Number)(input);
+}
+function _classCallCheck4(instance, Constructor) {
+  if (!(instance instanceof Constructor)) {
+    throw new TypeError("Cannot call a class as a function");
+  }
+}
+function _inherits4(subClass, superClass) {
+  if (typeof superClass !== "function" && superClass !== null) {
+    throw new TypeError("Super expression must either be null or a function");
+  }
+  subClass.prototype = Object.create(superClass && superClass.prototype, { constructor: { value: subClass, writable: true, configurable: true } });
+  Object.defineProperty(subClass, "prototype", { writable: false });
+  if (superClass)
+    _setPrototypeOf4(subClass, superClass);
+}
+function _createSuper4(Derived) {
+  var hasNativeReflectConstruct = _isNativeReflectConstruct4();
+  return function _createSuperInternal() {
+    var Super = _getPrototypeOf4(Derived), result;
+    if (hasNativeReflectConstruct) {
+      var NewTarget = _getPrototypeOf4(this).constructor;
+      result = Reflect.construct(Super, arguments, NewTarget);
+    } else {
+      result = Super.apply(this, arguments);
+    }
+    return _possibleConstructorReturn4(this, result);
+  };
+}
+function _possibleConstructorReturn4(self, call) {
+  if (call && (_typeof7(call) === "object" || typeof call === "function")) {
+    return call;
+  } else if (call !== undefined) {
+    throw new TypeError("Derived constructors may only return object or undefined");
+  }
+  return _assertThisInitialized4(self);
+}
+function _assertThisInitialized4(self) {
+  if (self === undefined) {
+    throw new ReferenceError("this hasn't been initialised - super() hasn't been called");
+  }
+  return self;
+}
+function _wrapNativeSuper4(Class) {
+  var _cache = typeof Map === "function" ? new Map : undefined;
+  _wrapNativeSuper4 = function _wrapNativeSuper(Class) {
+    if (Class === null || !_isNativeFunction4(Class))
+      return Class;
+    if (typeof Class !== "function") {
+      throw new TypeError("Super expression must either be null or a function");
+    }
+    if (typeof _cache !== "undefined") {
+      if (_cache.has(Class))
+        return _cache.get(Class);
+      _cache.set(Class, Wrapper);
+    }
+    function Wrapper() {
+      return _construct4(Class, arguments, _getPrototypeOf4(this).constructor);
+    }
+    Wrapper.prototype = Object.create(Class.prototype, { constructor: { value: Wrapper, enumerable: false, writable: true, configurable: true } });
+    return _setPrototypeOf4(Wrapper, Class);
+  };
+  return _wrapNativeSuper4(Class);
+}
+function _construct4(Parent, args, Class) {
+  if (_isNativeReflectConstruct4()) {
+    _construct4 = Reflect.construct.bind();
+  } else {
+    _construct4 = function _construct(Parent, args, Class) {
+      var a = [null];
+      a.push.apply(a, args);
+      var Constructor = Function.bind.apply(Parent, a);
+      var instance = new Constructor;
+      if (Class)
+        _setPrototypeOf4(instance, Class.prototype);
+      return instance;
+    };
+  }
+  return _construct4.apply(null, arguments);
+}
+function _isNativeReflectConstruct4() {
+  if (typeof Reflect === "undefined" || !Reflect.construct)
+    return false;
+  if (Reflect.construct.sham)
+    return false;
+  if (typeof Proxy === "function")
+    return true;
+  try {
+    Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function() {}));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+function _isNativeFunction4(fn) {
+  return Function.toString.call(fn).indexOf("[native code]") !== -1;
+}
+function _setPrototypeOf4(o, p) {
+  _setPrototypeOf4 = Object.setPrototypeOf ? Object.setPrototypeOf.bind() : function _setPrototypeOf(o, p) {
+    o.__proto__ = p;
+    return o;
+  };
+  return _setPrototypeOf4(o, p);
+}
+function _getPrototypeOf4(o) {
+  _getPrototypeOf4 = Object.setPrototypeOf ? Object.getPrototypeOf.bind() : function _getPrototypeOf(o) {
+    return o.__proto__ || Object.getPrototypeOf(o);
+  };
+  return _getPrototypeOf4(o);
+}
+var SheetNotFoundError = /* @__PURE__ */ function(_Error) {
+  _inherits4(SheetNotFoundError, _Error);
+  var _super = _createSuper4(SheetNotFoundError);
+  function SheetNotFoundError(sheet, sheets) {
+    var _this;
+    _classCallCheck4(this, SheetNotFoundError);
+    _this = _super.call(this, "Sheet not found: ".concat(typeof sheet === "number" ? sheet + ". Sheet count: " + sheets.length : sheet + ". Available sheets: " + sheets.join(", ")));
+    _this.name = "SheetNotFoundError";
+    _this.sheet = sheet;
+    _this.sheets = sheets;
+    return _this;
+  }
+  return _createClass4(SheetNotFoundError);
+}(/* @__PURE__ */ _wrapNativeSuper4(Error));
+
+// node_modules/read-excel-file/modules/xlsx/parseSpreadsheetContents.js
+function _typeof8(o) {
+  "@babel/helpers - typeof";
+  return _typeof8 = typeof Symbol == "function" && typeof Symbol.iterator == "symbol" ? function(o) {
+    return typeof o;
+  } : function(o) {
+    return o && typeof Symbol == "function" && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o;
+  }, _typeof8(o);
+}
+function _createForOfIteratorHelperLoose3(o, allowArrayLike) {
+  var it = typeof Symbol !== "undefined" && o[Symbol.iterator] || o["@@iterator"];
+  if (it)
+    return (it = it.call(o)).next.bind(it);
+  if (Array.isArray(o) || (it = _unsupportedIterableToArray4(o)) || allowArrayLike && o && typeof o.length === "number") {
+    if (it)
+      o = it;
+    var i = 0;
+    return function() {
+      if (i >= o.length)
+        return { done: true };
+      return { done: false, value: o[i++] };
+    };
+  }
+  throw new TypeError(`Invalid attempt to iterate non-iterable instance.
+In order to be iterable, non-array objects must have a [Symbol.iterator]() method.`);
+}
+function _unsupportedIterableToArray4(o, minLen) {
+  if (!o)
+    return;
+  if (typeof o === "string")
+    return _arrayLikeToArray4(o, minLen);
+  var n = Object.prototype.toString.call(o).slice(8, -1);
+  if (n === "Object" && o.constructor)
+    n = o.constructor.name;
+  if (n === "Map" || n === "Set")
+    return Array.from(o);
+  if (n === "Arguments" || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(n))
+    return _arrayLikeToArray4(o, minLen);
+}
+function _arrayLikeToArray4(arr, len) {
+  if (len == null || len > arr.length)
+    len = arr.length;
+  for (var i = 0, arr2 = new Array(len);i < len; i++)
+    arr2[i] = arr[i];
+  return arr2;
+}
+function ownKeys2(e, r) {
+  var t = Object.keys(e);
+  if (Object.getOwnPropertySymbols) {
+    var o = Object.getOwnPropertySymbols(e);
+    r && (o = o.filter(function(r) {
+      return Object.getOwnPropertyDescriptor(e, r).enumerable;
+    })), t.push.apply(t, o);
+  }
+  return t;
+}
+function _objectSpread2(e) {
+  for (var r = 1;r < arguments.length; r++) {
+    var t = arguments[r] != null ? arguments[r] : {};
+    r % 2 ? ownKeys2(Object(t), true).forEach(function(r) {
+      _defineProperty2(e, r, t[r]);
+    }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys2(Object(t)).forEach(function(r) {
+      Object.defineProperty(e, r, Object.getOwnPropertyDescriptor(t, r));
+    });
+  }
+  return e;
+}
+function _defineProperty2(obj, key, value) {
+  key = _toPropertyKey6(key);
+  if (key in obj) {
+    Object.defineProperty(obj, key, { value, enumerable: true, configurable: true, writable: true });
+  } else {
+    obj[key] = value;
+  }
+  return obj;
+}
+function _toPropertyKey6(arg) {
+  var key = _toPrimitive6(arg, "string");
+  return _typeof8(key) === "symbol" ? key : String(key);
+}
+function _toPrimitive6(input, hint) {
+  if (_typeof8(input) !== "object" || input === null)
+    return input;
+  var prim = input[Symbol.toPrimitive];
+  if (prim !== undefined) {
+    var res = prim.call(input, hint || "default");
+    if (_typeof8(res) !== "object")
+      return res;
+    throw new TypeError("@@toPrimitive must return a primitive value.");
+  }
+  return (hint === "string" ? String : Number)(input);
+}
+function parseSpreadsheetContents(parseXml, contents_) {
+  var options = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : {};
+  var contents = convertValuesFromUint8ArraysToStrings(contents_);
+  checkpoint("parse spreadsheet info and file paths");
+  return readFiles(getXmlFilesAtFixedPaths(), contents, parseXml).then(function(_ref) {
+    var { spreadsheetInfo, filePaths } = _ref;
+    checkpoint('parse "shared strings" and "styles"');
+    return readFiles(getXmlFilesAtNonFixedPaths(filePaths), contents, parseXml).then(function(_ref2) {
+      var { sharedStrings, styles } = _ref2;
+      var sheetRelationIdsToRead = options.sheets ? options.sheets.map(function(sheet) {
+        return getSheetRelationId(sheet, spreadsheetInfo.sheets);
+      }) : spreadsheetInfo.sheets.map(function(_) {
+        return _.relationId;
+      });
+      checkpoint("parse sheet".concat(sheetRelationIdsToRead.length === 1 ? "" : "s", " data"));
+      var dateFormatDetectionCache = [];
+      return readFiles(getSheetDataXmlFiles(filePaths, sheetRelationIdsToRead, {
+        sharedStrings,
+        styles,
+        epoch1904: spreadsheetInfo.epoch1904,
+        dateFormatDetectionCache,
+        options
+      }), contents, parseXml).then(function(sheetsData) {
+        checkpoint("end");
+        return sheetRelationIdsToRead.map(function(sheetRelationId) {
+          return {
+            sheet: getSheetNameByRelationId(sheetRelationId, spreadsheetInfo.sheets),
+            data: sheetsData[sheetRelationId]
+          };
+        });
+      });
+    });
+  });
+}
+function parseSpreadsheetContentsInWorker(createWorkerFunction, parseXml, contents, options) {
+  if (!(options && options.parseNumber)) {
+    options = _objectSpread2(_objectSpread2({}, options), {}, {
+      parseNumber: null
+    });
+  }
+  return parseSpreadsheetContents(parseXml, contents, options);
+}
+function getSheetRelationId(sheet, sheets) {
+  if (typeof sheet === "string") {
+    for (var _iterator = _createForOfIteratorHelperLoose3(sheets), _step;!(_step = _iterator()).done; ) {
+      var _sheet = _step.value;
+      if (_sheet.name === sheet) {
+        return _sheet.relationId;
+      }
+    }
+  } else {
+    if (sheet <= sheets.length) {
+      return sheets[sheet - 1].relationId;
+    }
+  }
+  throw new SheetNotFoundError(sheet, sheets.map(function(_) {
+    return _.name;
+  }));
+}
+function getSheetNameByRelationId(sheetRelationId, sheets) {
+  for (var _iterator2 = _createForOfIteratorHelperLoose3(sheets), _step2;!(_step2 = _iterator2()).done; ) {
+    var sheet = _step2.value;
+    if (sheet.relationId === sheetRelationId) {
+      return sheet.name;
+    }
+  }
+  throw new Error("Sheet relation ID not found: ".concat(sheetRelationId));
+}
+function getXmlFilesAtFixedPaths() {
+  return {
+    "xl/_rels/workbook.xml.rels": {
+      name: "filePaths",
+      parse: parseFilePaths
+    },
+    "xl/workbook.xml": {
+      name: "spreadsheetInfo",
+      parse: parseSpreadsheetInfo
+    }
+  };
+}
+function getXmlFilesAtNonFixedPaths(filePaths) {
+  var _ref3;
+  return _ref3 = {}, _defineProperty2(_ref3, filePaths.sharedStrings || "xl/sharedStrings.xml", {
+    name: "sharedStrings",
+    parse: parseSharedStrings,
+    fallback: Promise.resolve([])
+  }), _defineProperty2(_ref3, filePaths.styles || "xl/styles.xml", {
+    name: "styles",
+    parse: parseStyles,
+    fallback: {}
+  }), _ref3;
+}
+function getSheetDataXmlFiles(filePaths, sheetRelationIdsToRead, sheetDataParserParameters) {
+  return Object.keys(filePaths.sheets).filter(function(sheetRelationId) {
+    return sheetRelationIdsToRead.includes(sheetRelationId);
+  }).reduce(function(filesInfo, sheetRelationId) {
+    return _objectSpread2(_objectSpread2({}, filesInfo), {}, _defineProperty2({}, filePaths.sheets[sheetRelationId], {
+      name: sheetRelationId,
+      parse: function parse(content, parseXml) {
+        return parseSheet(content, parseXml, sheetDataParserParameters);
+      }
+    }));
+  }, {});
+}
+function readFiles(filesInfo, contents, parseXml) {
+  var results = Object.create(null);
+  var _loop = function _loop() {
+    var filePath = _Object$keys[_i];
+    var fileInfo = filesInfo[filePath];
+    results[fileInfo.name] = contents[filePath] === undefined ? fileInfo.fallback === undefined ? function() {
+      throw new InvalidSpreadsheetError('"'.concat(filePath, '" file not found inside the `.xlsx` file'));
+    }() : fileInfo.fallback : fileInfo.parse(contents[filePath], parseXml);
+  };
+  for (var _i = 0, _Object$keys = Object.keys(filesInfo);_i < _Object$keys.length; _i++) {
+    _loop();
+  }
+  var promises = [];
+  var _loop2 = function _loop2() {
+    var name = _Object$keys2[_i2];
+    if (isPromise2(results[name])) {
+      promises.push(results[name].then(function(result) {
+        results[name] = result;
+      }));
+    }
+  };
+  for (var _i2 = 0, _Object$keys2 = Object.keys(results);_i2 < _Object$keys2.length; _i2++) {
+    _loop2();
+  }
+  if (promises.length > 0) {
+    return Promise.all(promises).then(function() {
+      return results;
+    });
+  }
+  return results;
+}
+
+// node_modules/read-excel-file/modules/export/readXlsxFileUniversal.js
+var createWorkerFunction = undefined;
+function readXlsxFile(input, options) {
+  return unpackXlsxFile(input, options && options.worker).then(function(contents) {
+    return parseSpreadsheetContentsInWorker(createWorkerFunction, parseXml, contents, options);
+  });
+}
 // src/domain/carga-stock.ts
 function detectarDelimitador(texto) {
   const primera = texto.replace(/^﻿/, "").split(/\r?\n/, 1)[0] ?? "";
@@ -67146,8 +70941,220 @@ function analizarCargaStock(texto, conocidos) {
   return { filas: salida };
 }
 
+// src/domain/excel-almacen.ts
+var texto2 = (v) => typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
+var numero2 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
+var esFecha = (v) => v instanceof Date && !Number.isNaN(v.getTime());
+var redondear = (n) => Math.round(n * 100) / 100;
+var capitalizar = (s) => s === "" ? s : s[0].toUpperCase() + s.slice(1).toLowerCase();
+function unidadDe(nombre) {
+  const n = normalizarTexto(nombre);
+  if (/\bcaja\b/.test(n))
+    return "caja";
+  if (/\bgalon\b/.test(n))
+    return "galón";
+  if (/\bbolsa\b/.test(n))
+    return "bolsa";
+  if (/\bbalde\b/.test(n))
+    return "balde";
+  if (/^par\b/.test(n))
+    return "par";
+  return "unidad";
+}
+function nombreCompleto(grupo, item) {
+  const g = grupo.replace(/\s+x\s+caja\b/i, "").trim();
+  if (g === "")
+    return item;
+  const gn = normalizarTexto(g), inn = normalizarTexto(item);
+  const raices = [gn, gn.replace(/es$/, ""), gn.replace(/s$/, "")];
+  if (raices.some((r) => r.length >= 4 && inn.includes(r)))
+    return item;
+  const palabras = g.split(" ");
+  const primera = normalizarTexto(item.split(" ")[0] ?? "");
+  const corte = palabras.findIndex((w) => primera.length >= 4 && normalizarTexto(w) === primera);
+  return corte >= 0 ? [...palabras.slice(0, corte), item].join(" ") : `${g} ${item}`;
+}
+function tipoPorGrupo(base, nombre) {
+  return base === "insumo" && /pintura|aerosol blanco|aerosol negro/i.test(nombre) ? "pintura" : base;
+}
+function leerConteoDiario(hoja, base, items, avisos) {
+  const filas = hoja.data;
+  const cab = filas.findIndex((f) => f.filter(esFecha).length >= 2 && f.some((c) => /^(item|accesorio)/.test(normalizarTexto(texto2(c)))));
+  if (cab < 0) {
+    avisos.push(`Hoja «${hoja.sheet}»: no encontré la fila de fechas, se omitió`);
+    return;
+  }
+  const encabezado = filas[cab];
+  const colItem = encabezado.findIndex((c) => /^(item|accesorio)/.test(normalizarTexto(texto2(c))));
+  const colFechas = encabezado.map((c, i) => esFecha(c) ? i : -1).filter((i) => i >= 0);
+  const cuerpo = filas.slice(cab + 1);
+  const ultimaCol = [...colFechas].reverse().find((c) => cuerpo.some((f) => numero2(f[c]) !== null));
+  if (ultimaCol === undefined) {
+    avisos.push(`Hoja «${hoja.sheet}»: no tiene cantidades`);
+    return;
+  }
+  let grupo = "";
+  cuerpo.forEach((f, i) => {
+    const item = texto2(f[colItem]);
+    const g = colItem > 0 ? texto2(f[colItem - 1]) : "";
+    if (g !== "")
+      grupo = g;
+    if (item === "")
+      return;
+    let col = -1;
+    for (const c of colFechas) {
+      if (c > ultimaCol)
+        break;
+      if (numero2(f[c]) !== null)
+        col = c;
+    }
+    const fila = cab + 2 + i;
+    const nombre = nombreCompleto(grupo, item);
+    if (col < 0) {
+      avisos.push(`Hoja «${hoja.sheet}», fila ${fila}: «${nombre}» no tiene cantidades, se omitió`);
+      return;
+    }
+    items.push({
+      hoja: hoja.sheet,
+      fila,
+      nombre,
+      color: null,
+      cantidad: numero2(f[col]),
+      unidad: unidadDe(`${grupo} ${item}`),
+      tipo: tipoPorGrupo(base, `${grupo} ${item}`),
+      fecha: encabezado[col]
+    });
+  });
+}
+function leerVidrios(hoja, items, avisos) {
+  const filas = hoja.data;
+  const cab = filas.findIndex((f) => f.some((c) => ["transparente", "pavonado", "laminado"].includes(normalizarTexto(texto2(c)))));
+  if (cab < 0) {
+    avisos.push(`Hoja «${hoja.sheet}»: no encontré las columnas de tipo de vidrio, se omitió`);
+    return;
+  }
+  const tipos = filas[cab].map((c, i) => ({ i, t: normalizarTexto(texto2(c)) })).filter((x) => ["transparente", "pavonado", "laminado"].includes(x.t));
+  const fecha = filas.flat().find(esFecha) ?? null;
+  filas.slice(cab + 1).forEach((f, i) => {
+    const fila = cab + 2 + i;
+    const textos = f.map(texto2).filter((t) => t !== "");
+    const medida = textos.find((t) => /^\d+([.,]\d+)?\s*x\s*\d+([.,]\d+)?$/i.test(t));
+    const espesor = textos.find((t) => /^\d+([.,]\d+)?\s*mm$/i.test(t)) ?? "";
+    if (medida) {
+      for (const { i: col, t } of tipos) {
+        const n = numero2(f[col]);
+        if (n === null)
+          continue;
+        items.push({ hoja: hoja.sheet, fila, nombre: `VIDRIO ${espesor} ${medida}`.replace(/\s+/g, " ").trim(), color: capitalizar(t), cantidad: n, unidad: "unidad", tipo: "otro", fecha });
+      }
+      return;
+    }
+    const unidades = textos.map((t) => /^(\d+)\s*un/i.exec(t)).find((m) => m !== null);
+    const nombre = textos.find((t) => /[a-z]/i.test(t) && !/^\d/.test(t) && !/^\d+\s*mm$/i.test(t) && !/^\d+\s*un/i.test(t));
+    if (unidades && nombre && normalizarTexto(nombre) !== "medidas" && normalizarTexto(nombre) !== "vidrios") {
+      items.push({ hoja: hoja.sheet, fila, nombre: `${nombre} ${espesor}`.trim(), color: null, cantidad: Number(unidades[1]), unidad: "unidad", tipo: "otro", fecha });
+    }
+  });
+}
+function leerPerfiles(hoja, items, avisos) {
+  const filas = hoja.data;
+  const cabeceras = filas.map((f, i) => ({ f, i })).filter(({ f }) => f.some((c) => normalizarTexto(texto2(c)) === "metros"));
+  if (cabeceras.length === 0) {
+    avisos.push(`Hoja «${hoja.sheet}»: no encontré columnas de metros, se omitió`);
+    return;
+  }
+  cabeceras.forEach(({ f, i }, k) => {
+    const fin = cabeceras[k + 1]?.i ?? filas.length;
+    f.forEach((c, col) => {
+      if (normalizarTexto(texto2(c)) !== "metros")
+        return;
+      const nombre = texto2(f[col - 1]);
+      if (nombre === "")
+        return;
+      let total = 0;
+      const retazos = [];
+      for (const fila of filas.slice(i + 1, fin)) {
+        const m = numero2(fila[col]);
+        if (m === null)
+          continue;
+        const u = numero2(fila[col + 1]) ?? 1;
+        total += m * u;
+        retazos.push(u === 1 ? `${m} m` : `${u} × ${m} m`);
+      }
+      if (retazos.length === 0)
+        return;
+      items.push({
+        hoja: hoja.sheet,
+        fila: i + 1,
+        nombre,
+        color: null,
+        cantidad: redondear(total),
+        unidad: "m",
+        tipo: /^tubo/i.test(nombre) ? "tubo" : "otro",
+        fecha: null,
+        detalle: `Suma de ${retazos.length} ${retazos.length === 1 ? "retazo" : "retazos"}: ${retazos.join(", ")}`
+      });
+    });
+  });
+}
+function leerExcelAlmacen(hojas) {
+  const items = [], avisos = [], hojasOmitidas = [];
+  for (const hoja of hojas) {
+    const n = normalizarTexto(hoja.sheet);
+    if (n.includes("accesorio"))
+      leerConteoDiario(hoja, "accesorio", items, avisos);
+    else if (n.includes("insumo"))
+      leerConteoDiario(hoja, "insumo", items, avisos);
+    else if (n.includes("vidrio"))
+      leerVidrios(hoja, items, avisos);
+    else if (n.includes("perfil") || n.includes("alumn") || n.includes("alumin"))
+      leerPerfiles(hoja, items, avisos);
+    else
+      hojasOmitidas.push(hoja.sheet);
+  }
+  const vistos = new Set;
+  const sinRepetidos = items.filter((it) => {
+    const clave = `${normalizarTexto(it.nombre)}|${normalizarTexto(it.color ?? "")}`;
+    if (vistos.has(clave)) {
+      avisos.push(`«${it.nombre}» aparece dos veces (hoja «${it.hoja}», fila ${it.fila}): se usó la primera`);
+      return false;
+    }
+    vistos.add(clave);
+    return true;
+  });
+  return { items: sinRepetidos, avisos, hojasOmitidas };
+}
+function compararConPlataforma(items, existentes) {
+  const porNombre = new Map(existentes.map((m) => [normalizarTexto(m.nombre), m]));
+  const nuevosVistos = new Set;
+  return items.map((it) => {
+    const clave = normalizarTexto(it.nombre);
+    const m = porNombre.get(clave);
+    const antes = m ? m.stock.find((s) => normalizarTexto(s.color ?? "") === normalizarTexto(it.color ?? ""))?.cantidad ?? null : null;
+    const primeraDelNuevo = !m && !nuevosVistos.has(clave);
+    if (!m)
+      nuevosVistos.add(clave);
+    return {
+      hoja: it.hoja,
+      fila: it.fila,
+      material: m?.nombre ?? it.nombre,
+      color: it.color,
+      unidad: it.unidad,
+      tipo: it.tipo,
+      cantidad: it.cantidad,
+      antes,
+      materialId: m?.id ?? null,
+      materialNuevo: primeraDelNuevo,
+      fecha: it.fecha ? it.fecha.toISOString().slice(0, 10) : null,
+      detalle: it.detalle,
+      accion: !m ? "crea" : antes === it.cantidad ? "sin_cambio" : "actualiza"
+    };
+  });
+}
+
 // src/api/rutas/stock.ts
 var MAXIMO_CARACTERES = 1e6;
+var MAXIMO_EXCEL_BYTES = 5000000;
 function rutasStock({ db }) {
   const r = new Hono2;
   r.post("/stock/carga", guardia("stock.editar"), async (c) => {
@@ -67184,6 +71191,60 @@ function rutasStock({ db }) {
     if (operaciones.length > 0)
       await db.batch(operaciones);
     return c.json({ aplicado: true, errorGeneral: null, resumen, filas });
+  });
+  r.post("/stock/excel", guardia("stock.editar"), async (c) => {
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    if (bytes.length === 0)
+      throw new ErrorDominio("El archivo está vacío");
+    if (bytes.length > MAXIMO_EXCEL_BYTES)
+      throw new ErrorDominio("El archivo es demasiado grande");
+    let hojas;
+    try {
+      hojas = await readXlsxFile(bytes);
+    } catch {
+      throw new ErrorDominio("No pude leer el archivo. Sube el Excel (.xlsx) tal como lo guarda Almacén, sin proteger con contraseña");
+    }
+    const lectura = leerExcelAlmacen(hojas);
+    const aplicar = c.req.query("aplicar") === "1";
+    const [materiales, filasStock] = await Promise.all([db.select().from(material), db.select().from(stock)]);
+    const filas = compararConPlataforma(lectura.items, materiales.map((m) => ({
+      id: m.id,
+      nombre: m.nombre,
+      stock: filasStock.filter((s) => s.materialId === m.id).map((s) => ({ color: s.color, cantidad: s.cantidad }))
+    })));
+    const resumen = {
+      materialesNuevos: filas.filter((f) => f.materialNuevo).length,
+      actualiza: filas.filter((f) => f.accion === "actualiza").length,
+      sinCambio: filas.filter((f) => f.accion === "sin_cambio").length,
+      cambios: filas.filter((f) => f.accion !== "sin_cambio").length
+    };
+    const salida = { avisos: lectura.avisos, hojasOmitidas: lectura.hojasOmitidas, resumen, filas };
+    if (!aplicar)
+      return c.json({ aplicado: false, ...salida });
+    if (filas.length === 0)
+      throw new ErrorDominio("No encontré cantidades en el archivo");
+    const ahora = new Date;
+    const idsNuevos = new Map;
+    const operaciones = [];
+    for (const f of filas) {
+      let materialId = f.materialId;
+      if (!materialId) {
+        const clave = normalizarTexto(f.material);
+        materialId = idsNuevos.get(clave) ?? null;
+        if (!materialId) {
+          materialId = crypto.randomUUID();
+          idsNuevos.set(clave, materialId);
+          operaciones.push(db.insert(material).values({ id: materialId, nombre: f.material, tipo: f.tipo, unidadCompra: f.unidad, unidadConsumo: f.unidad, factorConversion: 1, merma: 0 }));
+        }
+      }
+      if (f.accion === "sin_cambio")
+        continue;
+      const previo = f.materialId ? filasStock.find((s) => s.materialId === f.materialId && normalizarTexto(s.color ?? "") === normalizarTexto(f.color ?? "")) : undefined;
+      operaciones.push(previo ? db.update(stock).set({ cantidad: f.cantidad, actualizadoEn: ahora }).where(eq(stock.id, previo.id)) : db.insert(stock).values({ materialId, color: f.color, cantidad: f.cantidad, actualizadoEn: ahora }));
+    }
+    if (operaciones.length > 0)
+      await db.batch(operaciones);
+    return c.json({ aplicado: true, ...salida });
   });
   return r;
 }
@@ -67245,17 +71306,17 @@ function rutasResumen({ db }) {
 
 // src/api/rutas/precios.ts
 init_zod();
-var texto2 = (max) => string2().trim().min(1).max(max).nullish();
+var texto3 = (max) => string2().trim().min(1).max(max).nullish();
 var NuevaCotizacion = object({
   proveedor: union2([
     object({ id: string2().min(1) }),
-    object({ nombre: string2().trim().min(1, "El proveedor necesita nombre").max(120), contacto: texto2(120), telefono: texto2(40), enlace: texto2(300), nota: texto2(300) })
+    object({ nombre: string2().trim().min(1, "El proveedor necesita nombre").max(120), contacto: texto3(120), telefono: texto3(40), enlace: texto3(300), nota: texto3(300) })
   ]),
   precioUnitario: number2().min(0, "El precio no puede ser negativo"),
   incluyeIgv: boolean2(),
   cantidadDisponible: number2().positive("La cantidad disponible debe ser mayor que 0").nullish(),
   plazoDias: number2().int().min(0, "El plazo no puede ser negativo").max(365).nullish(),
-  referencia: texto2(300),
+  referencia: texto3(300),
   fecha: exports_coerce.date().nullish()
 });
 var verPrecios2 = (c) => {
@@ -67470,8 +71531,8 @@ function etiquetasDeItem(item, nombreMaterial) {
 
 // src/domain/compras.ts
 var EPSILON = 0.000000001;
-var redondear = (n) => Math.round(n * 100) / 100;
-var numero2 = (n) => String(redondear(n));
+var redondear3 = (n) => Math.round(n * 100) / 100;
+var numero3 = (n) => String(redondear3(n));
 function listaDeCompras(lineas) {
   const comprar = [];
   const confirmarStock = [];
@@ -67480,7 +71541,7 @@ function listaDeCompras(lineas) {
       confirmarStock.push({ materialNombre: l.materialNombre, color: l.color, unidad: l.unidad, requerido: l.requerido });
     }
     if (l.faltante !== null && l.faltante > EPSILON && l.stock !== null && !l.stockDesactualizado) {
-      comprar.push({ materialNombre: l.materialNombre, color: l.color, unidad: l.unidad, faltante: redondear(l.faltante), comprar: Math.ceil(l.faltante - EPSILON) });
+      comprar.push({ materialNombre: l.materialNombre, color: l.color, unidad: l.unidad, faltante: redondear3(l.faltante), comprar: Math.ceil(l.faltante - EPSILON) });
     }
   }
   return { comprar, confirmarStock };
@@ -67493,13 +71554,13 @@ ${filas.map((f) => `- ${f}`).join(`
   return [
     `Lista de compras · ${proyecto}`,
     lista.comprar.length > 0 ? bloque("Comprar:", lista.comprar.map((l) => `${etiqueta(l.materialNombre, l.color)}: ${l.comprar} ${l.unidad}`)) : "Nada que comprar con el stock que hay registrado",
-    ...lista.confirmarStock.length > 0 ? [bloque("Confirmar stock con Almacén:", lista.confirmarStock.map((l) => `${l.materialNombre}${l.color ? ` (${l.color})` : ""}: necesita ${numero2(l.requerido)} ${l.unidad}`))] : []
+    ...lista.confirmarStock.length > 0 ? [bloque("Confirmar stock con Almacén:", lista.confirmarStock.map((l) => `${l.materialNombre}${l.color ? ` (${l.color})` : ""}: necesita ${numero3(l.requerido)} ${l.unidad}`))] : []
   ].join(`
 `);
 }
 var celda2 = (s) => /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 function aCsvCompras(lista) {
-  const filas = lista.comprar.map((l) => [celda2(l.materialNombre), celda2(l.color ?? ""), celda2(l.unidad), numero2(l.faltante), l.comprar].join(","));
+  const filas = lista.comprar.map((l) => [celda2(l.materialNombre), celda2(l.color ?? ""), celda2(l.unidad), numero3(l.faltante), l.comprar].join(","));
   return ["material,color,unidad,faltante,comprar", ...filas].join(`
 `) + `
 `;
@@ -67530,7 +71591,7 @@ var Optimizado = object({
   cantidad: number2().positive(),
   archivoId: string2().min(1).nullish()
 });
-var redondear3 = (n) => String(Math.round(n * 100) / 100);
+var redondear4 = (n) => String(Math.round(n * 100) / 100);
 function rutasRequerimiento({ db, config, almacen }) {
   const r = new Hono2;
   r.get("/:id/avance", requiereSesion, async (c) => c.json(await calcularAvance(db, almacen, config, c.req.param("id"))));
@@ -67639,7 +71700,7 @@ function rutasRequerimiento({ db, config, almacen }) {
     const calculo = await cargarCalculo(db, c.req.param("id"));
     const { lineas } = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, c.req.param("id")));
     const etiqueta = (l) => `${l.materialNombre}${l.color ? ` (${l.color})` : ""}`;
-    const faltantes = lineas.filter((l) => (l.faltante ?? 0) > 0).map((l) => `${etiqueta(l)}: ${redondear3(l.faltante)}`);
+    const faltantes = lineas.filter((l) => (l.faltante ?? 0) > 0).map((l) => `${etiqueta(l)}: ${redondear4(l.faltante)}`);
     const sinDatoStock = lineas.filter((l) => l.stock === null || l.stockDesactualizado).map(etiqueta);
     const optimizadosPorRevisar = lineas.filter((l) => l.optimizadoDesactualizado || l.aviso === "por_debajo_del_minimo" || l.aviso === "muy_ajustado").map(etiqueta);
     const itemsAprobados = calculo.items.filter((i) => i.estado === "aprobado_tecnico" || i.estado === "liberado").length;
@@ -73778,7 +77839,7 @@ var getDate = (span, unit = "ms") => {
 };
 
 // node_modules/better-auth/dist/utils/is-promise.mjs
-function isPromise2(obj) {
+function isPromise3(obj) {
   return !!obj && (typeof obj === "object" || typeof obj === "function") && typeof obj.then === "function";
 }
 
@@ -74244,7 +78305,7 @@ async function setCookieCache(ctx, session, dontRememberMe) {
       version = versionConfig;
     else if (typeof versionConfig === "function") {
       const result = versionConfig(session.session, session.user);
-      version = isPromise2(result) ? await result : result;
+      version = isPromise3(result) ? await result : result;
     }
   }
   const sessionData = {
@@ -76284,7 +80345,7 @@ async function runPluginInit(context) {
     if (plugin.init) {
       const initPromise = plugin.init(context);
       let result;
-      if (isPromise2(initPromise))
+      if (isPromise3(initPromise))
         result = await initPromise;
       else
         result = initPromise;
@@ -78803,21 +82864,21 @@ async function parseStandardSchema(schema, input) {
     throw new ValidationError2(result.issues);
   return result.value;
 }
-function _typeof(o) {
+function _typeof9(o) {
   "@babel/helpers - typeof";
-  return _typeof = typeof Symbol == "function" && typeof Symbol.iterator == "symbol" ? function(o) {
+  return _typeof9 = typeof Symbol == "function" && typeof Symbol.iterator == "symbol" ? function(o) {
     return typeof o;
   } : function(o) {
     return o && typeof Symbol == "function" && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o;
-  }, _typeof(o);
+  }, _typeof9(o);
 }
 function toPrimitive(t, r) {
-  if (_typeof(t) != "object" || !t)
+  if (_typeof9(t) != "object" || !t)
     return t;
   var e = t[Symbol.toPrimitive];
   if (e !== undefined) {
     var i = e.call(t, r || "default");
-    if (_typeof(i) != "object")
+    if (_typeof9(i) != "object")
       return i;
     throw new TypeError("@@toPrimitive must return a primitive value.");
   }
@@ -78825,9 +82886,9 @@ function toPrimitive(t, r) {
 }
 function toPropertyKey(t) {
   var i = toPrimitive(t, "string");
-  return _typeof(i) == "symbol" ? i : i + "";
+  return _typeof9(i) == "symbol" ? i : i + "";
 }
-function _defineProperty(e, r, t) {
+function _defineProperty3(e, r, t) {
   return (r = toPropertyKey(r)) in e ? Object.defineProperty(e, r, {
     value: t,
     enumerable: true,
@@ -78835,7 +82896,7 @@ function _defineProperty(e, r, t) {
     writable: true
   }) : e[r] = t, e;
 }
-function ownKeys(e, r) {
+function ownKeys3(e, r) {
   var t = Object.keys(e);
   if (Object.getOwnPropertySymbols) {
     var o = Object.getOwnPropertySymbols(e);
@@ -78845,12 +82906,12 @@ function ownKeys(e, r) {
   }
   return t;
 }
-function _objectSpread2(e) {
+function _objectSpread22(e) {
   for (var r = 1;r < arguments.length; r++) {
     var t = arguments[r] != null ? arguments[r] : {};
-    r % 2 ? ownKeys(Object(t), true).forEach(function(r) {
-      _defineProperty(e, r, t[r]);
-    }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys(Object(t)).forEach(function(r) {
+    r % 2 ? ownKeys3(Object(t), true).forEach(function(r) {
+      _defineProperty3(e, r, t[r]);
+    }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys3(Object(t)).forEach(function(r) {
       Object.defineProperty(e, r, Object.getOwnPropertyDescriptor(t, r));
     });
   }
@@ -78866,7 +82927,7 @@ var betterFetch = async (url, options) => {
   const headers = await getHeaders(opts);
   const body = getBody2(opts, headers);
   const method = getMethod(__url, opts);
-  const context = _objectSpread2(_objectSpread2({}, opts), {}, {
+  const context = _objectSpread22(_objectSpread22({}, opts), {}, {
     url: _url,
     headers,
     body,
@@ -78893,7 +82954,7 @@ var betterFetch = async (url, options) => {
   for (const onResponse of hooks.onResponse)
     if (onResponse) {
       var _options$hookOptions;
-      const r = await onResponse(_objectSpread2(_objectSpread2({}, responseContext), {}, { response: (options === null || options === undefined || (_options$hookOptions = options.hookOptions) === null || _options$hookOptions === undefined ? undefined : _options$hookOptions.cloneResponse) ? response.clone() : response }));
+      const r = await onResponse(_objectSpread22(_objectSpread22({}, responseContext), {}, { response: (options === null || options === undefined || (_options$hookOptions = options.hookOptions) === null || _options$hookOptions === undefined ? undefined : _options$hookOptions.cloneResponse) ? response.clone() : response }));
       if (r instanceof Response)
         response = r;
       else if (typeof r === "object" && r !== null)
@@ -78924,7 +82985,7 @@ var betterFetch = async (url, options) => {
     for (const onSuccess of hooks.onSuccess)
       if (onSuccess) {
         var _options$hookOptions2;
-        await onSuccess(_objectSpread2(_objectSpread2({}, successContext), {}, { response: (options === null || options === undefined || (_options$hookOptions2 = options.hookOptions) === null || _options$hookOptions2 === undefined ? undefined : _options$hookOptions2.cloneResponse) ? response.clone() : response }));
+        await onSuccess(_objectSpread22(_objectSpread22({}, successContext), {}, { response: (options === null || options === undefined || (_options$hookOptions2 = options.hookOptions) === null || _options$hookOptions2 === undefined ? undefined : _options$hookOptions2.cloneResponse) ? response.clone() : response }));
       }
     if (options === null || options === undefined ? undefined : options.throw)
       return successContext.data;
@@ -78941,7 +83002,7 @@ var betterFetch = async (url, options) => {
     response,
     responseText,
     request: context,
-    error: _objectSpread2(_objectSpread2({}, errorObject), {}, {
+    error: _objectSpread22(_objectSpread22({}, errorObject), {}, {
       status: response.status,
       statusText: response.statusText
     })
@@ -78949,7 +83010,7 @@ var betterFetch = async (url, options) => {
   for (const onError of hooks.onError)
     if (onError) {
       var _options$hookOptions3;
-      await onError(_objectSpread2(_objectSpread2({}, errorContext), {}, { response: (options === null || options === undefined || (_options$hookOptions3 = options.hookOptions) === null || _options$hookOptions3 === undefined ? undefined : _options$hookOptions3.cloneResponse) ? response.clone() : response }));
+      await onError(_objectSpread22(_objectSpread22({}, errorContext), {}, { response: (options === null || options === undefined || (_options$hookOptions3 = options.hookOptions) === null || _options$hookOptions3 === undefined ? undefined : _options$hookOptions3.cloneResponse) ? response.clone() : response }));
     }
   if (options === null || options === undefined ? undefined : options.retry) {
     var _options$retryAttempt;
@@ -78961,14 +83022,14 @@ var betterFetch = async (url, options) => {
           await onRetry(responseContext);
       const delay = retryStrategy.getDelay(_retryAttempt);
       await new Promise((resolve) => setTimeout(resolve, delay));
-      return await betterFetch(url, _objectSpread2(_objectSpread2({}, options), {}, { retryAttempt: _retryAttempt + 1 }));
+      return await betterFetch(url, _objectSpread22(_objectSpread22({}, options), {}, { retryAttempt: _retryAttempt + 1 }));
     }
   }
   if (options === null || options === undefined ? undefined : options.throw)
     throw new BetterFetchError(response.status, response.statusText, isJSONResponse ? errorObject : responseText);
   return {
     data: null,
-    error: _objectSpread2(_objectSpread2({}, errorObject), {}, {
+    error: _objectSpread22(_objectSpread22({}, errorObject), {}, {
       status: response.status,
       statusText: response.statusText
     })
@@ -87189,7 +91250,7 @@ Most of the features of Better Auth will not work correctly.`);
     hasPlugin: hasPluginFn
   };
   const initOrPromise = runPluginInit(ctx);
-  if (isPromise2(initOrPromise))
+  if (isPromise3(initOrPromise))
     await initOrPromise;
   ctx.checkSchema = runtimeSchemaCheckFor(ctx.adapter);
   ctx.explicitSchemaCheck = schemaCheckFor(ctx.adapter);
