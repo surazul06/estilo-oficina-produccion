@@ -710,3 +710,54 @@ test("solo el administrador y gerencia ven el resumen", async () => {
   for (const rol of ["compras", "contabilidad", "almacen", "planta", "ventas", "diseno", "coordinacion", "visor"]) expect((await app.request("/api/resumen-compras", { headers: { "x-rol": rol } })).status).toBe(403);
   expect((await app.request("/api/resumen-compras", { headers: { "x-rol": "admin" } })).status).toBe(200);
 });
+
+// ───── Compras maneja el stock: carga masiva con vista previa e historial de precios por material ─────
+
+const cargar = (app: App, texto: string, rol: string, aplicar = false) =>
+  app.request(`/api/stock/carga${aplicar ? "?aplicar=1" : ""}`, { method: "POST", headers: { "x-rol": rol, "content-type": "text/csv" }, body: texto });
+type Carga = { aplicado: boolean; errorGeneral: string | null; resumen: Record<string, number>; filas: { accion: string; antes?: number | null }[] };
+const stockDeMaterial = async (app: App, materialId: string) => (await leer<{ id: string; ubicacion: string | null; stock: { color: string | null; cantidad: number }[] }[]>(app, "/api/materiales", "compras")).find((m) => m.id === materialId)!;
+
+test("la vista previa no escribe nada; al aplicar se reemplaza el stock de lo que viene y no se toca lo demás", async () => {
+  const { app, f } = await entorno();
+  await app.request(`/api/materiales/${f.mel}/stock`, json("almacen", { color: "Haya", cantidad: 10 }, "PUT"));
+  await app.request(`/api/materiales/${f.reg}/stock`, json("almacen", { color: null, cantidad: 7 }, "PUT"));
+  const csv = "material,color,cantidad,ubicacion\nNombre inventado,Haya,99,Estante 9\nRegatón de PVC,,12,\nNo existe,,1,";
+  const previa = (await (await cargar(app, csv, "compras")).json()) as Carga;
+  expect(previa.aplicado).toBe(false);
+  expect(previa.resumen).toMatchObject({ no_encontrado: 2, actualiza: 1 });
+  expect((await stockDeMaterial(app, f.reg)).stock).toEqual([expect.objectContaining({ cantidad: 7 })]); // nada cambió
+  const { filas } = (await (await cargar(app, "material,color,cantidad\nRegatón de PVC,,12", "compras", true)).json()) as Carga;
+  expect(filas[0]).toMatchObject({ accion: "actualiza", antes: 7 });
+  expect((await stockDeMaterial(app, f.reg)).stock[0]).toMatchObject({ cantidad: 12 });
+  expect((await stockDeMaterial(app, f.mel)).stock[0]).toMatchObject({ color: "Haya", cantidad: 10 }); // no venía en el archivo
+});
+
+test("al aplicar se crean colores nuevos, se actualiza la ubicación y se saltan las filas con error", async () => {
+  const { app, f } = await entorno();
+  const nombreMel = (await leer<{ id: string; nombre: string }[]>(app, "/api/materiales", "compras")).find((m) => m.id === f.mel)!.nombre;
+  const r = (await (await cargar(app, `material,color,cantidad,ubicacion\n${nombreMel},Gris,5,Estante 9\n${nombreMel},Rojo,abc,`, "compras", true)).json()) as Carga;
+  expect(r).toMatchObject({ aplicado: true, resumen: { crea: 1, error: 1 } });
+  const m = await stockDeMaterial(app, f.mel);
+  expect(m.stock).toEqual([expect.objectContaining({ color: "Gris", cantidad: 5 })]);
+  expect(m.ubicacion).toBe("Estante 9");
+});
+
+test("solo almacén y compras cargan stock; archivo vacío o sin columnas se rechaza", async () => {
+  const { app } = await entorno();
+  for (const rol of ["ventas", "contabilidad", "planta", "diseno", "visor"]) expect((await cargar(app, "material,cantidad\nX,1", rol)).status).toBe(403);
+  expect((await cargar(app, "material,cantidad\nX,1", "almacen")).status).toBe(200);
+  expect((await cargar(app, "   ", "compras")).status).toBe(400);
+  const sinColumnas = (await (await cargar(app, "nombre,precio\nX,1", "compras", true)).json()) as Carga;
+  expect(sinColumnas).toMatchObject({ aplicado: false, errorGeneral: expect.stringContaining("material") });
+});
+
+test("el índice de historial de precios resume último y más bajo precio por material, solo para roles con precios", async () => {
+  const { app, linea1, f } = await pedidoConCompra();
+  await cotizar(app, linea1, { proveedor: { nombre: "Ferretería A" }, precioUnitario: 100, incluyeIgv: false }); // 118 con IGV
+  await cotizar(app, linea1, { proveedor: { nombre: "Tienda B" }, precioUnitario: 110, incluyeIgv: true });
+  const lista = await leer<{ materialId: string; unidad: string; ultimo: { precio: number; proveedor: string }; masBajo: { precio: number; proveedor: string }; proveedores: number; registros: number }[]>(app, "/api/materiales-precios", "compras");
+  expect(lista).toHaveLength(1);
+  expect(lista[0]).toMatchObject({ materialId: f.reg, proveedores: 2, registros: 2, masBajo: { precio: 110, proveedor: "Tienda B" }, ultimo: { precio: 110, proveedor: "Tienda B" } });
+  expect((await app.request("/api/materiales-precios", { headers: { "x-rol": "ventas" } })).status).toBe(403);
+});

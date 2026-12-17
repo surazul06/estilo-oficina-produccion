@@ -24,7 +24,7 @@ export function PreciosMaterial() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Link to="/materiales" className="text-sm font-semibold text-blue-700 hover:underline">← Materiales</Link>
+      <Link to="/compras/precios" className="text-sm font-semibold text-blue-700 hover:underline">← Historial de precios</Link>
       <h1 className="text-2xl font-bold">Historial de precios{datos ? `: ${datos.material.nombre}` : ""}</h1>
       <p className="text-sm text-gray-600">Lo que se cotizó y lo que se compró de este material, del más reciente al más antiguo. Los precios se comparan con IGV incluido.</p>
       {error && <Mensaje>{error}</Mensaje>}

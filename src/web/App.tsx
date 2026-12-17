@@ -3,6 +3,8 @@ import { Layout } from "./Layout";
 import { SesionProvider, useSesion } from "./sesion";
 import { Checklists } from "./pages/Checklists";
 import { Facturas } from "./pages/Facturas";
+import { ComprasLayout } from "./pages/Compras";
+import { ComprasPrecios } from "./pages/ComprasPrecios";
 import { Despiece } from "./pages/Despiece";
 import { Etiquetas } from "./pages/Etiquetas";
 import { Item } from "./pages/Item";
@@ -51,16 +53,22 @@ export function App() {
           <Route path="/proyectos/:id/optimizacion" element={<Optimizacion />} />
           <Route path="/proyectos/:id/trabajo" element={<TrabajoArea />} />
           <Route path="/proyectos/:id/etiquetas" element={<Etiquetas />} />
-          <Route path="/pedidos" element={<Pedidos />} />
-          <Route path="/pedidos/nuevo" element={<NuevoPedido />} />
-          <Route path="/pedidos/:id" element={<Pedido />} />
+          <Route path="/compras" element={<Navigate to="/pedidos" replace />} />
+          <Route element={<ComprasLayout />}>
+            <Route path="/pedidos" element={<Pedidos />} />
+            <Route path="/pedidos/nuevo" element={<NuevoPedido />} />
+            <Route path="/pedidos/:id" element={<Pedido />} />
+            <Route path="/compras/pendientes" element={<Pendientes soloPedidos />} />
+            <Route path="/compras/stock" element={<Materiales titulo="Stock general" />} />
+            <Route path="/compras/precios" element={<ComprasPrecios />} />
+            <Route path="/materiales/:id/precios" element={<PreciosMaterial />} />
+            <Route path="/proveedores" element={<Proveedores />} />
+            <Route path="/facturas" element={<Facturas />} />
+            <Route path="/resumen" element={<ResumenCompras />} />
+          </Route>
           <Route path="/modelos" element={<Modelos />} />
           <Route path="/modelos/:id" element={<Modelo />} />
           <Route path="/materiales" element={<Materiales />} />
-          <Route path="/materiales/:id/precios" element={<PreciosMaterial />} />
-          <Route path="/resumen" element={<ResumenCompras />} />
-          <Route path="/facturas" element={<Facturas />} />
-          <Route path="/proveedores" element={<Proveedores />} />
           <Route path="/checklists" element={<Checklists />} />
           <Route path="*" element={<p className="text-gray-700">Esta página no existe</p>} />
         </Route>

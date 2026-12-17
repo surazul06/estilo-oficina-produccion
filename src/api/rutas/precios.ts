@@ -92,6 +92,27 @@ export function rutasPrecios({ db }: Deps) {
     return c.json({ material: m, filas });
   });
 
+  /** Materiales con precios conocidos (cotizados o comprados): el último y el más bajo con IGV, y a cuántos proveedores se les ha pedido precio. */
+  r.get("/materiales-precios", requiereSesion, async (c) => {
+    verPrecios(c);
+    const base = { materialId: material.id, material: material.nombre, unidad: material.unidadCompra, proveedorId: proveedor.id, proveedor: proveedor.nombre };
+    const compras = await db.select({ ...base, precio: compra.precioUnitario, igv: compra.incluyeIgv, fecha: compra.fecha })
+      .from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).where(isNull(compra.anuladaEn));
+    const cotizadas = await db.select({ ...base, precio: cotizacion.precioUnitario, igv: cotizacion.incluyeIgv, fecha: cotizacion.fecha })
+      .from(cotizacion).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id)).where(isNull(cotizacion.anuladaEn));
+    const porMaterial = new Map<string, { materialId: string; material: string; unidad: string; ultimo: { precio: number; proveedor: string; fecha: Date }; masBajo: { precio: number; proveedor: string }; proveedores: Set<string>; registros: number }>();
+    for (const x of [...compras, ...cotizadas].sort((a, b) => a.fecha.getTime() - b.fecha.getTime())) {
+      const precio = precioConIgv(x.precio, x.igv);
+      const g = porMaterial.get(x.materialId);
+      if (!g) { porMaterial.set(x.materialId, { materialId: x.materialId, material: x.material, unidad: x.unidad, ultimo: { precio, proveedor: x.proveedor, fecha: x.fecha }, masBajo: { precio, proveedor: x.proveedor }, proveedores: new Set([x.proveedorId]), registros: 1 }); continue; }
+      g.ultimo = { precio, proveedor: x.proveedor, fecha: x.fecha };
+      if (precio < g.masBajo.precio) g.masBajo = { precio, proveedor: x.proveedor };
+      g.proveedores.add(x.proveedorId);
+      g.registros++;
+    }
+    return c.json([...porMaterial.values()].sort((a, b) => a.material.localeCompare(b.material, "es")).map(({ proveedores, ...g }) => ({ ...g, proveedores: proveedores.size })));
+  });
+
   /** Proveedores con cuánto se les ha comprado y cuándo fue la última vez (compras vigentes). */
   r.get("/proveedores/resumen", requiereSesion, async (c) => {
     verPrecios(c);

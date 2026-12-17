@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom";
 import { puedeVerPrecios } from "../../domain/permisos";
 import { fechaCorta } from "../formato";
 import { useSesion } from "../sesion";
@@ -15,7 +14,6 @@ export function Proveedores() {
   if (usuario && !permitido) return <Mensaje>Tu rol no puede ver los proveedores</Mensaje>;
   return (
     <div className="flex flex-col gap-4">
-      <Link to="/pedidos" className="text-sm font-semibold text-blue-700 hover:underline">← Pedidos</Link>
       <h1 className="text-2xl font-bold">Proveedores</h1>
       <p className="text-sm text-gray-600">A quién se le ha comprado, cuántas veces y cuándo fue la última compra.</p>
       {error && <Mensaje>{error}</Mensaje>}

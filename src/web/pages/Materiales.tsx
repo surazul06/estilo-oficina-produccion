@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
+import { CargaStock } from "../componentes/CargaStock";
 import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { useSesion } from "../sesion";
 import { esUnidadEntera } from "../../domain/unidades";
@@ -22,7 +23,7 @@ interface ResultadoImportacion { importados: number; errores: { fila: number; me
 const vencido = (s: StockFila) => Date.now() - new Date(s.actualizadoEn).getTime() > DIAS_VIGENTE * DIA_MS;
 const formato = (n: number) => new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 }).format(n);
 
-export function Materiales() {
+export function Materiales({ titulo = "Materiales" }: { titulo?: string } = {}) {
   const { usuario } = useSesion();
   const { datos, error, cargando, recargar } = useCarga<MaterialLista[]>("/api/materiales");
   const [registrando, setRegistrando] = useState<string | null>(null);
@@ -81,7 +82,9 @@ export function Materiales() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">Materiales</h1>
+      <h1 className="text-2xl font-bold">{titulo}</h1>
+
+      {editor && <CargaStock alAplicar={recargar} />}
 
       {editor && (
         <Tarjeta>

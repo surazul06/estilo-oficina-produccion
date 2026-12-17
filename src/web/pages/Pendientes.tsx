@@ -10,8 +10,11 @@ const ETIQUETA: Record<Pendiente["severidad"], string> = { error: "Urgente", avi
 export const enlaceDe = (p: Pendiente): string =>
   p.pedidoId ? `/pedidos/${p.pedidoId}` : p.tipo === "producir" ? `/proyectos/${p.proyectoId}/trabajo` : p.tipo === "materiales" ? `/proyectos/${p.proyectoId}/requerimiento` : `/proyectos/${p.proyectoId}`;
 
-export function Pendientes() {
-  const { datos, error, cargando } = useCarga<Pendiente[]>("/api/pendientes");
+export function Pendientes({ soloPedidos = false }: { soloPedidos?: boolean } = {}) {
+  const carga = useCarga<Pendiente[]>("/api/pendientes");
+  const { error, cargando } = carga;
+  // En Compras solo interesan los pedidos (incluido el grupo «Stock»); en Pendientes sale todo lo que le toca al rol.
+  const datos = soloPedidos ? carga.datos?.filter((p) => p.pedidoId) : carga.datos;
   // Los pedidos de reposición no tienen proyecto: van juntos bajo «Stock».
   const porProyecto = new Map<string | null, { nombre: string; filas: Pendiente[] }>();
   for (const p of datos ?? []) {
@@ -21,11 +24,11 @@ export function Pendientes() {
   }
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">Pendientes</h1>
+      <h1 className="text-2xl font-bold">{soloPedidos ? "Por atender en Compras" : "Pendientes"}</h1>
       <p className="text-sm text-gray-600">Lo que te toca hacer ahora, de lo más urgente a lo menos. Se actualiza al abrir esta pantalla.</p>
       {error && <p className="text-red-700">{error}</p>}
       {cargando && !datos && <p className="text-gray-600">Cargando…</p>}
-      {datos && datos.length === 0 && <p className="text-gray-700">No tienes nada pendiente. Todo al día.</p>}
+      {datos && datos.length === 0 && <p className="text-gray-700">{soloPedidos ? "No hay pedidos por atender. Todo al día." : "No tienes nada pendiente. Todo al día."}</p>}
       {[...porProyecto.entries()].map(([id, g]) => (
         <Tarjeta key={id ?? "stock"}>
           <h2 className="mb-2 text-lg font-semibold">{id === null ? g.nombre : <Link className="text-blue-700 hover:underline" to={`/proyectos/${id}`}>{g.nombre}</Link>}</h2>
