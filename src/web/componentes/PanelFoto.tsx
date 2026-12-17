@@ -42,7 +42,7 @@ export function PanelFoto({ id, nombre, alGuardar }: { id: string; nombre: strin
       {opciones && opciones.length === 0 && <p className="text-sm text-gray-600">No encontré fotos con ese nombre. Prueba con otra palabra o sube una propia.</p>}
       {opciones && opciones.length > 0 && (
         <>
-          <p className="text-xs text-gray-600">Toca la que más se parezca. Son fotos de uso libre; revisa que sea el producto correcto.</p>
+          <p className="text-xs text-gray-600">Toca la que más se parezca y revisa que sea el producto correcto.</p>
           <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {opciones.map((o) => (
               <li key={o.url}>

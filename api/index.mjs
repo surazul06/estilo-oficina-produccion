@@ -1,4 +1,4 @@
-// huella: 6a488d2495cd7d5f
+// huella: f0a78d4800d73d97
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -66252,9 +66252,10 @@ var esUnidadEntera = (unidadCompra) => UNIDADES_ENTERAS.has(unidadCompra.trim().
 
 // src/api/fotos-web.ts
 var PREFIJO = "https://api.openverse.org/v1/images/";
+var GOOGLE_MINIATURA = /^https:\/\/encrypted-tbn[0-3]\.gstatic\.com\/images\?[A-Za-z0-9_=&%.:+-]+$/;
 var TAMANO_MAXIMO_FOTO = 5 * 1024 * 1024;
 var UA = { "user-agent": "estilo-oficina-produccion" };
-var urlDeFotoValida = (u) => u.startsWith(PREFIJO) && !u.includes("..") && !u.includes("@");
+var urlDeFotoValida = (u) => u.startsWith(PREFIJO) && !u.includes("..") && !u.includes("@") || GOOGLE_MINIATURA.test(u);
 function tipoDeImagen(b) {
   if (b[0] === 255 && b[1] === 216 && b[2] === 255)
     return "image/jpeg";
@@ -66263,6 +66264,30 @@ function tipoDeImagen(b) {
   if (b[0] === 82 && b[1] === 73 && b[2] === 70 && b[3] === 70 && b[8] === 87 && b[9] === 69 && b[10] === 66 && b[11] === 80)
     return "image/webp";
   return null;
+}
+async function descargar(url) {
+  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(15000) });
+  if (!r.ok)
+    throw new Error(`No se pudo descargar (${r.status})`);
+  const b = new Uint8Array(await r.arrayBuffer());
+  if (b.length > TAMANO_MAXIMO_FOTO)
+    throw new Error("La imagen es demasiado grande");
+  return b;
+}
+function buscadorGoogle(clave, cx) {
+  return {
+    async buscar(consulta) {
+      const r = await fetch(`https://www.googleapis.com/customsearch/v1?${new URLSearchParams({ key: clave, cx, q: consulta, searchType: "image", num: "8", safe: "active", gl: "pe", hl: "es" })}`, { headers: UA, signal: AbortSignal.timeout(1e4) });
+      if (!r.ok)
+        throw new Error(`Google respondió ${r.status}`);
+      const d = await r.json();
+      return (d.items ?? []).map((x) => ({ url: x.image?.thumbnailLink ?? "", titulo: x.title ?? "", fuente: x.displayLink ?? "" })).filter((x) => urlDeFotoValida(x.url));
+    },
+    descargar
+  };
+}
+function buscadorDeEntorno(env) {
+  return env.GOOGLE_CSE_KEY && env.GOOGLE_CSE_CX ? buscadorGoogle(env.GOOGLE_CSE_KEY, env.GOOGLE_CSE_CX) : buscadorOpenverse();
 }
 function buscadorOpenverse() {
   return {
@@ -66273,15 +66298,7 @@ function buscadorOpenverse() {
       const d = await r.json();
       return (d.results ?? []).filter((x) => typeof x.thumbnail === "string" && urlDeFotoValida(x.thumbnail)).slice(0, 8).map((x) => ({ url: x.thumbnail, titulo: x.title ?? "", fuente: x.source ?? "" }));
     },
-    async descargar(url) {
-      const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(15000) });
-      if (!r.ok)
-        throw new Error(`No se pudo descargar (${r.status})`);
-      const b = new Uint8Array(await r.arrayBuffer());
-      if (b.length > TAMANO_MAXIMO_FOTO)
-        throw new Error("La imagen es demasiado grande");
-      return b;
-    }
+    descargar
   };
 }
 
@@ -96977,6 +96994,7 @@ function crearAppProduccion(env, opciones = {}) {
   return crearApp({
     db,
     almacen: env.BLOB_READ_WRITE_TOKEN ? almacenBlob(db, { token: env.BLOB_READ_WRITE_TOKEN }) : almacenSinConfigurar(),
+    fotos: buscadorDeEntorno(env),
     autenticacion: auth,
     resolverUsuario: resolverUsuarioDeAuth(auth),
     config: {

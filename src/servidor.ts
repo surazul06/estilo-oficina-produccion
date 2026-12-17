@@ -1,6 +1,7 @@
 import { join, resolve, sep } from "node:path";
 import { crearApp } from "./api/app";
 import { almacenLocal } from "./api/archivos";
+import { buscadorDeEntorno } from "./api/fotos-web";
 import { crearAuth, resolverUsuarioDeAuth } from "./api/auth";
 import type { Db } from "./db/cliente";
 import { crearDb } from "./db/cliente";
@@ -31,6 +32,7 @@ export function crearAppPropia(env: Entorno, opciones: { db?: Db; origenesLocale
   return crearApp({
     db,
     almacen: almacenLocal(env.ARCHIVOS_DIR ?? "datos/archivos"),
+    fotos: buscadorDeEntorno(env),
     autenticacion: auth,
     resolverUsuario: resolverUsuarioDeAuth(auth),
     config: {

@@ -124,7 +124,7 @@ export function Materiales() {
           {grupos.length === 0 && <p className="text-sm text-gray-600">Ningún material coincide con la búsqueda.</p>}
           {grupos.map((g) => (
             <section key={g.tipo} aria-label={g.titulo} className="overflow-hidden rounded-lg border border-gray-200 bg-white">
-              <h2 className="border-b border-gray-100 bg-gray-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500">{`${g.titulo} · ${g.items.length}`}</h2>
+              <h2 className="border-b border-gray-100 bg-gray-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500">{`${g.titulo} — ${g.items.length} ${g.items.length === 1 ? "material" : "materiales"}`}</h2>
               <ul className="divide-y divide-gray-100">
                 {g.items.map((m) => (
                   <li key={m.id}>
@@ -135,19 +135,25 @@ export function Materiales() {
                           : <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-gray-100 text-xs font-semibold text-gray-400">{iniciales(m.nombre)}</span>}
                         <div className="min-w-0">
                           <p className="font-medium text-gray-900">{m.nombre}</p>
-                          <p className="text-xs text-gray-500">{m.unidadCompra}{m.ubicacion ? <> · <span>{m.ubicacion}</span></> : null}</p>
+                          <p className="text-xs text-gray-500">{m.ubicacion ? <>Ubicación: <span>{m.ubicacion}</span></> : "Sin ubicación"}</p>
                         </div>
                       </div>
-                      <div className="flex min-w-24 flex-wrap items-center gap-x-4 gap-y-1 text-sm sm:justify-end">
+                      <div className="flex min-w-24 flex-col sm:items-end">
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">En stock</span>
                         {m.stock.length === 0
                           ? <Etiqueta>Sin dato</Etiqueta>
-                          : m.stock.map((s) => (
-                            <span key={s.color ?? "_"} className="flex items-center gap-1.5">
-                              <span className="text-gray-600">{s.color ? `${s.color}:` : ""}</span>
-                              <span className="text-base font-semibold text-gray-900">{formato(s.cantidad)}</span>
-                              {vencido(s) && <Etiqueta tono="aviso">Desactualizado</Etiqueta>}
-                            </span>
-                          ))}
+                          : (
+                            <div className="flex flex-col sm:items-end">
+                              {m.stock.map((s) => (
+                                <span key={s.color ?? "_"} className="flex flex-wrap items-baseline gap-1.5">
+                                  {s.color && <span className="text-sm text-gray-600">{`${s.color}:`}</span>}
+                                  <span className="text-xl font-semibold leading-tight text-gray-900">{formato(s.cantidad)}</span>
+                                  <span className="text-sm text-gray-500">{m.unidadCompra}</span>
+                                  {vencido(s) && <Etiqueta tono="aviso">Desactualizado</Etiqueta>}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                       </div>
                       {editor && (
                         <div className="flex flex-wrap items-center gap-0.5">

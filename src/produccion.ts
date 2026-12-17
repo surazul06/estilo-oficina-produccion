@@ -1,5 +1,6 @@
 import { crearApp } from "./api/app";
 import { almacenBlob, almacenSinConfigurar } from "./api/archivos";
+import { buscadorDeEntorno } from "./api/fotos-web";
 import { crearAuth, resolverUsuarioDeAuth } from "./api/auth";
 import type { Db } from "./db/cliente";
 import { crearDbRemota } from "./db/cliente-remoto";
@@ -38,6 +39,7 @@ export function crearAppProduccion(env: Entorno, opciones: { db?: Db } = {}) {
   return crearApp({
     db,
     almacen: env.BLOB_READ_WRITE_TOKEN ? almacenBlob(db, { token: env.BLOB_READ_WRITE_TOKEN }) : almacenSinConfigurar(),
+    fotos: buscadorDeEntorno(env),
     autenticacion: auth,
     resolverUsuario: resolverUsuarioDeAuth(auth),
     config: {

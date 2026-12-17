@@ -31,6 +31,7 @@ El `.env` **no se sube a GitHub** (está ignorado).
 1. Cuenta en https://vercel.com (entra con GitHub) → **Add New → Project** → importa `estilo-oficina-produccion`, rama `feat/piloto` (o la que uses como principal).
 2. Vercel lee `vercel.json` solo. En **Environment Variables** agrega: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `BETTER_AUTH_SECRET` (la misma del `.env`) y `BETTER_AUTH_URL` (el enlace final del proyecto).
 3. En la pestaña **Storage** crea un **Blob store** y márcalo **Public**; conéctalo al proyecto (Vercel agrega `BLOB_READ_WRITE_TOKEN` solo).
+3b. (Opcional) **Fotos de productos**: para que «Buscar foto» en Almacén encuentre productos reales, agrega en Vercel las variables `GOOGLE_CSE_KEY` (clave de la API Custom Search, Google Cloud) y `GOOGLE_CSE_CX` (id de un buscador en https://programmablesearchengine.google.com con «Búsqueda de imágenes» activada y «Buscar en toda la Web»). Son 100 búsquedas al día gratis. Sin ellas se usa Openverse, que sirve poco para productos.
 4. **Deploy**. Cuando termine, abre `https://TU-ENLACE/api/salud`: debe responder que está bien. Si `BETTER_AUTH_URL` no coincidía con el enlace, corrígelo y haz **Redeploy**.
 
 ### 4. Dejar lista la base (desde tu computadora, una sola vez)
