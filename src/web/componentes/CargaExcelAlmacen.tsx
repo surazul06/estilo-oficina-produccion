@@ -39,10 +39,7 @@ export function CargaExcelAlmacen({ alAplicar }: { alAplicar: () => void }) {
   return (
     <Tarjeta className="flex flex-col gap-3">
       <h2 className="text-lg font-semibold">Cargar el Excel de Almacén</h2>
-      <p className="text-sm text-gray-600">
-        Sube el archivo que lleva el encargado de almacén (.xlsx, con las hojas de accesorios, insumos, vidrios y perfiles). Se carga <strong>al elegir el archivo</strong>: se toma el <strong>último día con datos</strong> de cada ítem como stock actual,
-        se crean los materiales que no existan y la cantidad <strong>reemplaza</strong> la que hay. Las herramientas no se cargan. Al terminar verás qué quedó.
-      </p>
+      <p className="text-sm text-gray-600">Elige el archivo y el stock se actualiza solo: el último día con datos de cada ítem, y los materiales que falten se crean. Las herramientas no se cargan.</p>
       <div className="flex flex-wrap items-center gap-3">
         <label htmlFor="excel-almacen" className="text-sm font-medium text-gray-700">Archivo Excel (.xlsx)</label>
         <input id="excel-almacen" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={elegido} disabled={ocupado} className="text-sm" />

@@ -77,29 +77,11 @@ test("ventas no ve el historial de precios", async () => {
   await screen.findByText("Tu rol no puede ver los precios");
 });
 
-test("Compras ve el stock general y carga stock pegando filas de Excel: vista previa primero y solo al confirmar se escribe", async () => {
-  const { deps, f } = await conDatos("compras");
-  await deps.db.insert(stock).values({ materialId: f.reg, color: null, cantidad: 7 });
-  const [m] = await deps.db.select().from(material).where(eq(material.id, f.reg));
-  montar("/compras/stock");
-  await screen.findByRole("heading", { name: "Almacén" });
-  await screen.findByRole("heading", { name: "Actualizar stock desde Excel" });
-  fireEvent.input(screen.getByLabelText(/Pega aquí las filas/), { target: { value: `Material\tCantidad\n${m!.nombre}\t12\nInventado\t3` } });
-  fireEvent.click(screen.getByRole("button", { name: "Ver vista previa" }));
-  await screen.findByText(/Vista previa \(todavía no se cambió nada\)/);
-  expect(screen.getByText("7 → 12")).toBeTruthy();
-  expect(screen.getByText("No existe")).toBeTruthy();
-  expect((await deps.db.select().from(stock))[0]!.cantidad).toBe(7); // nada escrito aún
-  fireEvent.click(screen.getByRole("button", { name: "Aplicar 1 cambio" }));
-  await screen.findByText(/Stock actualizado/);
-  expect((await deps.db.select().from(stock))[0]!.cantidad).toBe(12);
-});
-
-test("quien no puede editar stock (planta) no ve la carga desde Excel", async () => {
+test("quien no puede editar stock (planta) no ve la carga del Excel de Almacén", async () => {
   await conDatos("planta");
   montar("/materiales");
   await screen.findByRole("heading", { name: "Almacén" });
-  expect(screen.queryByRole("heading", { name: "Actualizar stock desde Excel" })).toBeNull();
+  expect(screen.queryByLabelText("Archivo Excel (.xlsx)")).toBeNull();
 });
 
 test("al entrar a Compras cada rol cae en lo que más usa", async () => {
