@@ -26,6 +26,10 @@ const ItemBase = z.object({
   descripcion: z.string().trim().min(1),
   cantidad: z.number().int().positive(),
   versionModeloId: z.string().min(1).nullish(),
+  codigo: z.string().trim().max(60).nullish(),
+  material: z.string().trim().max(120).nullish(),
+  tubo: z.string().trim().max(120).nullish(),
+  medida: z.string().trim().max(120).nullish(),
   colores: z.partialRecord(z.enum(CLAVES_COLOR), z.string().trim().min(1)).optional(),
   archivoFuenteId: z.string().min(1).nullish(),
   paginaFuente: z.number().int().positive().nullish(),
@@ -39,6 +43,19 @@ const ImportarProyecto = z.object({
   archivoFuenteId: z.string().min(1).nullish(),
 });
 export const ItemCambio = ItemBase.partial();
+
+/** La versión validada más reciente del modelo cuyo código es el dado (sin distinguir mayúsculas ni espacios), o null si no hay. */
+export async function versionPorCodigo(db: Db, codigo: string | null | undefined, descripcion?: string): Promise<string | null> {
+  const limpio = (codigo ?? "").trim().toLowerCase();
+  if (limpio === "") return null;
+  const filas = await db.select({ id: versionModelo.id, numero: versionModelo.numero, estado: versionModelo.estado, codigo: modelo.codigo })
+    .from(versionModelo).innerJoin(modelo, eq(modelo.id, versionModelo.modeloId));
+  const id = filas.filter((v) => v.estado === "validada" && v.codigo.trim().toLowerCase() === limpio).sort((a, b) => b.numero - a.numero)[0]?.id ?? null;
+  if (!id) return null;
+  // Si el modelo de ese código es de otro tipo de mueble que el ítem, no se enlaza solo: mejor sin despiece que con uno equivocado.
+  try { await verificarVersion(db, id, descripcion); } catch { return null; }
+  return id;
+}
 
 /** La versión debe existir y, si se da la descripción del ítem, su modelo debe ser del mismo tipo de mueble (un anaquel no lleva el modelo de una mesa). */
 export async function verificarVersion(db: Db, versionModeloId: string | null | undefined, descripcion?: string): Promise<void> {
@@ -64,7 +81,10 @@ export function rutasProyectos({ db, almacen }: Deps) {
 
   // Crea el proyecto y todos sus ítems de una vez (por ejemplo, leídos de una Orden de Pedido). Todo o nada.
   r.post("/importar", guardia("proyecto.crear"), async (c) => {
-    const { proyecto: datos, items, archivoFuenteId } = await leerCuerpo(c, ImportarProyecto);
+    const cuerpo = await leerCuerpo(c, ImportarProyecto);
+    const { proyecto: datos, archivoFuenteId } = cuerpo;
+    // Un ítem sin modelo elegido se enlaza solo con el modelo que tenga su mismo código.
+    const items = await Promise.all(cuerpo.items.map(async (i) => ({ ...i, versionModeloId: i.versionModeloId ?? (await versionPorCodigo(db, i.codigo, i.descripcion)) })));
     if (datos.codigoOp) {
       const [igual] = await db.select({ id: proyecto.id }).from(proyecto).where(eq(proyecto.codigoOp, datos.codigoOp));
       if (igual) throw new ErrorDominio(`Ya existe un proyecto con la OP ${datos.codigoOp}`, "conflicto");
@@ -170,8 +190,9 @@ export function rutasProyectos({ db, almacen }: Deps) {
     const [p] = await db.select({ id: proyecto.id }).from(proyecto).where(eq(proyecto.id, proyectoId));
     if (!p) throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
     const datos = await leerCuerpo(c, ItemNuevo);
-    await verificarVersion(db, datos.versionModeloId, datos.descripcion);
-    const [it] = await db.insert(itemProyecto).values({ ...datos, colores: datos.colores ?? {}, proyectoId }).returning();
+    const versionModeloId = datos.versionModeloId ?? (await versionPorCodigo(db, datos.codigo, datos.descripcion));
+    await verificarVersion(db, versionModeloId, datos.descripcion);
+    const [it] = await db.insert(itemProyecto).values({ ...datos, versionModeloId, colores: datos.colores ?? {}, proyectoId }).returning();
     return c.json(it, 201);
   });
 

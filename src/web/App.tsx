@@ -22,6 +22,7 @@ import { Proveedores } from "./pages/Proveedores";
 import { Proyecto } from "./pages/Proyecto";
 import { Proyectos } from "./pages/Proyectos";
 import { ResumenCompras } from "./pages/Resumen";
+import { ObrasLayout } from "./pages/Obras";
 import { Inicio } from "./pages/Inicio";
 import { Requerimiento } from "./pages/Requerimiento";
 import { TrabajoArea } from "./pages/TrabajoArea";
@@ -46,7 +47,6 @@ export function App() {
         <Route element={<Protegida />}>
           <Route path="/" element={<Inicio />} />
           <Route path="/pendientes" element={<Pendientes />} />
-          <Route path="/proyectos" element={<Proyectos />} />
           <Route path="/proyectos/:id" element={<Proyecto />} />
           <Route path="/proyectos/:id/items/:itemId" element={<Item />} />
           <Route path="/proyectos/:id/items/:itemId/despiece" element={<Despiece />} />
@@ -66,10 +66,14 @@ export function App() {
             <Route path="/facturas" element={<Facturas />} />
             <Route path="/resumen" element={<ResumenCompras />} />
           </Route>
-          <Route path="/compras/stock" element={<Navigate to="/materiales" replace />} />
-          <Route path="/modelos" element={<Modelos />} />
+          <Route path="/compras/stock" element={<Navigate to="/almacen" replace />} />
+          <Route element={<ObrasLayout />}>
+            <Route path="/proyectos" element={<Proyectos />} />
+            <Route path="/modelos" element={<Modelos />} />
+          </Route>
           <Route path="/modelos/:id" element={<Modelo />} />
-          <Route path="/materiales" element={<Materiales />} />
+          <Route path="/almacen" element={<Materiales />} />
+          <Route path="/materiales" element={<Navigate to="/almacen" replace />} />
           <Route path="/checklists" element={<Checklists />} />
           <Route path="*" element={<p className="text-gray-700">Esta página no existe</p>} />
         </Route>

@@ -82,7 +82,7 @@ test("Compras ve el stock general y carga stock pegando filas de Excel: vista pr
   await deps.db.insert(stock).values({ materialId: f.reg, color: null, cantidad: 7 });
   const [m] = await deps.db.select().from(material).where(eq(material.id, f.reg));
   montar("/compras/stock");
-  await screen.findByRole("heading", { name: "Materiales" });
+  await screen.findByRole("heading", { name: "Almacén" });
   await screen.findByRole("heading", { name: "Actualizar stock desde Excel" });
   fireEvent.input(screen.getByLabelText(/Pega aquí las filas/), { target: { value: `Material\tCantidad\n${m!.nombre}\t12\nInventado\t3` } });
   fireEvent.click(screen.getByRole("button", { name: "Ver vista previa" }));
@@ -98,7 +98,7 @@ test("Compras ve el stock general y carga stock pegando filas de Excel: vista pr
 test("quien no puede editar stock (planta) no ve la carga desde Excel", async () => {
   await conDatos("planta");
   montar("/materiales");
-  await screen.findByRole("heading", { name: "Materiales" });
+  await screen.findByRole("heading", { name: "Almacén" });
   expect(screen.queryByRole("heading", { name: "Actualizar stock desde Excel" })).toBeNull();
 });
 
@@ -114,4 +114,15 @@ test("el inicio muestra los módulos del rol con su descripción", async () => {
   await screen.findByRole("heading", { name: "Inicio" });
   expect(screen.queryByText("Insumos que se compran: ubicación, fotos y stock por color.")).toBeNull();
   expect(screen.getByText("Pedidos, proveedores, precios y comprobantes.")).toBeTruthy();
+});
+
+test("el menú tiene Almacén (con los materiales y el stock) y Modelos queda como pestaña de Proyectos", async () => {
+  await conDatos("almacen");
+  montar("/proyectos");
+  await screen.findByRole("navigation", { name: "Proyectos y modelos" });
+  const menu = Array.from(document.querySelectorAll('nav[aria-label="Principal"] a')).map((a) => a.textContent);
+  expect(menu).toContain("Almacén");
+  expect(menu).not.toContain("Materiales");
+  expect(menu).not.toContain("Modelos");
+  expect(Array.from(document.querySelectorAll('nav[aria-label="Proyectos y modelos"] a')).map((a) => a.textContent)).toEqual(["Proyectos", "Modelos"]);
 });

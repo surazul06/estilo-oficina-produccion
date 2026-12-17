@@ -7,6 +7,7 @@ import { abrirFichasDe, type FichasAbiertas } from "../fichas-pdf";
 import { ETIQUETA_NORMA } from "../formato";
 import { leerPdf } from "../leer-pdf";
 import { enLotes } from "../lotes";
+import { especificacionDeDescripcion } from "../../domain/especificacion";
 import { subirArchivo } from "../subida";
 import { Boton, Campo, Celda, Etiqueta, Fila, Mensaje, Selector, Tabla, Tarjeta } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
@@ -96,7 +97,8 @@ export function ImportarOP({ alCrear }: { alCrear: (proyectoId: string) => void 
           proyecto: { nombre: leer("nombre"), cliente: leer("cliente"), codigoOp: leer("codigoOp") || undefined, fechaDespacho: leer("fecha") || undefined, normaAplicable: leer("norma") },
           archivoFuenteId,
           items: lectura.op.items.map((i) => ({
-            descripcion: i.descripcion, cantidad: i.cantidad ?? 0, colores: i.colores, versionModeloId: leer(`modelo-${i.numero}`) || undefined,
+            descripcion: i.descripcion, cantidad: i.cantidad ?? 0, colores: i.colores, codigo: i.codigo ?? undefined,
+            material: especificacionDeDescripcion(i.descripcion).material ?? undefined, medida: especificacionDeDescripcion(i.descripcion).medida ?? undefined, versionModeloId: leer(`modelo-${i.numero}`) || undefined,
             imagenArchivoId: imagenes.get(i.numero), fichaArchivoId: imagenes.get(i.numero),
           })),
         }),

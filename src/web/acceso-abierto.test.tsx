@@ -27,7 +27,7 @@ test("el visor ve los materiales y modelos pero no tiene botones de crear ni edi
   await proyectoConItems(deps);
   montar("/proyectos");
   await screen.findByText("Equipamiento CETPRO");
-  expect(screen.getByRole("link", { name: "Materiales" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Almacén" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Nuevo proyecto" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Checklists" })).toBeNull();
 });

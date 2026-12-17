@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { GlassTabs } from "@/components/liquid-glass";
 import { puede } from "../../domain/permisos";
 import { normalizarTexto } from "../../domain/texto";
@@ -21,7 +21,10 @@ export function Modelos() {
   const [nivel, setNivel] = useState("");
   const [categoria, setCategoria] = useState("");
   const [texto, setTexto] = useState("");
-  const [creando, setCreando] = useState(false);
+  // Desde la ficha de un ítem sin despiece se llega con el código y el nombre ya puestos.
+  const [params] = useSearchParams();
+  const codigoSugerido = params.get("codigo") ?? "";
+  const [creando, setCreando] = useState(codigoSugerido !== "");
   const [errorForm, setErrorForm] = useState<string | null>(null);
   const editor = usuario ? puede(usuario.rol, "biblioteca.editar") : false;
 
@@ -62,8 +65,8 @@ export function Modelos() {
       {creando && (
         <Tarjeta>
           <form onSubmit={crear} className="grid gap-3 sm:grid-cols-2">
-            <Campo etiqueta="Código" id="codigo" name="codigo" required />
-            <Campo etiqueta="Nombre" id="nombre" name="nombre" required />
+            <Campo etiqueta="Código" id="codigo" name="codigo" required defaultValue={codigoSugerido} />
+            <Campo etiqueta="Nombre" id="nombre" name="nombre" required defaultValue={params.get("nombre") ?? ""} />
             <Selector etiqueta="Nivel del modelo" id="nivel-nuevo" name="nivel" opciones={[{ valor: "", texto: "Sin nivel" }, ...NIVELES.slice(1)]} />
             <Campo etiqueta="Categoría" id="categoria" name="categoria" required placeholder="mesa, silla, escritorio…" />
             {errorForm && <div className="sm:col-span-2"><Mensaje>{errorForm}</Mensaje></div>}

@@ -11,26 +11,26 @@ test("sin sesión, abrir /proyectos/p1 muestra la entrada y recuerda el destino"
   expect(sessionStorage.getItem("destino")).toBe("/proyectos/p1");
 });
 
-test("el menú de ventas no muestra Materiales ni Checklists", async () => {
+test("el menú de ventas no muestra Almacén ni Checklists", async () => {
   await entornoWeb("ventas");
   montar("/proyectos");
-  await screen.findByRole("link", { name: "Proyectos" });
-  expect(screen.queryByRole("link", { name: "Materiales" })).toBeNull();
+  await screen.findAllByRole("link", { name: "Proyectos" });
+  expect(screen.queryByRole("link", { name: "Almacén" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Checklists" })).toBeNull();
-  expect(screen.getByRole("link", { name: "Modelos" })).toBeTruthy();
+  expect(screen.getAllByRole("link", { name: "Modelos" }).length).toBe(1); // la pestaña dentro de Proyectos; ya no hay menú aparte
 });
 
-test("el menú de diseño muestra Materiales y Checklists", async () => {
+test("el menú de diseño muestra Almacén y Checklists", async () => {
   await entornoWeb("diseno");
   montar("/proyectos");
-  await screen.findByRole("link", { name: "Materiales" });
+  await screen.findByRole("link", { name: "Almacén" });
   expect(screen.getByRole("link", { name: "Checklists" })).toBeTruthy();
 });
 
 test("el menú muestra el rol de quien tiene la sesión", async () => {
-  await entornoWeb("almacen");
+  await entornoWeb("gerencia");
   montar("/proyectos");
-  await screen.findByText("Almacén");
+  await screen.findByText("Gerencia");
 });
 
 function conLogin(correcta: boolean) {
@@ -55,7 +55,7 @@ test("entrar con correo y contraseña lleva al destino recordado", async () => {
   fireEvent.change(await screen.findByLabelText("Correo"), { target: { value: "bruno@x.pe" } });
   fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: "clave-larga-123" } });
   fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
-  await screen.findByRole("heading", { name: "Materiales" });
+  await screen.findByRole("heading", { name: "Almacén" });
   expect(sessionStorage.getItem("destino")).toBeNull();
 });
 

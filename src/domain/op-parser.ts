@@ -9,6 +9,8 @@ export interface ItemOP {
   cantidad: number | null;
   unidad: string;
   descripcion: string;
+  /** Código del mueble de la columna «Cód.» de la tabla (S-B1), si se pudo leer. */
+  codigo: string | null;
   pagina: number;
   colores: Partial<Record<ClaveColor, string>>;
 }
@@ -133,7 +135,7 @@ export function leerOrdenDePedido(fragmentos: Fragmento[]): ResultadoOP {
     const limDesc = hCant.x + hCant.ancho + 2;
 
     const anclas = anclasDeItems(frags, limItem, hItem.y - 2, undefined, (items.at(-1)?.numero ?? 0) + 1);
-    const filas = anclas.map((a) => ({ a, cant: [] as Fragmento[], um: [] as Fragmento[], desc: [] as Fragmento[] }));
+    const filas = anclas.map((a) => ({ a, cod: [] as Fragmento[], cant: [] as Fragmento[], um: [] as Fragmento[], desc: [] as Fragmento[] }));
     const ultimaY = anclas.at(-1)?.y ?? 0;
     for (const f of frags) {
       if (f.y >= hItem.y - 2 || f.x < limItem) continue;
@@ -151,6 +153,7 @@ export function leerOrdenDePedido(fragmentos: Fragmento[]): ResultadoOP {
       if (f.x >= limDesc) filas[i]!.desc.push(f);
       else if (f.x >= limCantDesde) filas[i]!.cant.push(f);
       else if (f.x >= limUm) filas[i]!.um.push(f);
+      else if (hCod) filas[i]!.cod.push(f);
     }
     for (const fila of filas) {
       const c = fila.cant.filter((x) => entero(x.texto)).sort((a, b) => Math.abs(a.y - fila.a.y) - Math.abs(b.y - fila.a.y))[0];
@@ -158,7 +161,7 @@ export function leerOrdenDePedido(fragmentos: Fragmento[]): ResultadoOP {
       items.push({
         // Una cantidad 0 no es válida: se trata como no legible.
         numero: fila.a.numero, cantidad: cantidad !== null && cantidad > 0 ? cantidad : null, unidad: lineas(fila.um).toLowerCase() || "unidad",
-        descripcion: lineas(fila.desc), pagina: p, colores: {},
+        descripcion: lineas(fila.desc), codigo: lineas(fila.cod) || null, pagina: p, colores: {},
       });
       if (!c) avisos.push(`Ítem ${fila.a.numero}: no pude leer la cantidad.`);
       else if (!(cantidad! > 0)) avisos.push(`Ítem ${fila.a.numero}: la cantidad leída es 0; revisa la cantidad.`);

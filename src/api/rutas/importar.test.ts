@@ -137,3 +137,24 @@ test("las imágenes deben existir y ser imágenes (400)", async () => {
   const r2 = await app.request("/api/proyectos/importar", json("ventas", conImagenes(versionId, mini, "no-existe")));
   expect(r2.status).toBe(400);
 });
+
+test("un ítem con el código de un modelo validado se enlaza solo; con un código desconocido o de otro tipo de mueble, no", async () => {
+  const { deps, app, versionId } = await entorno();
+  const cuerpo = OP();
+  cuerpo.items[0] = { ...cuerpo.items[0]!, codigo: "esc-doc", material: "Melamina", medida: "120x60x80" } as never;
+  cuerpo.items[1] = { ...cuerpo.items[1]!, codigo: "ESC-DOC" } as never; // el anaquel no lleva el modelo de un escritorio
+  const { proyectoId } = (await (await app.request("/api/proyectos/importar", json("ventas", cuerpo))).json()) as { proyectoId: string };
+  const filas = await deps.db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, proyectoId));
+  const esc = filas.find((i) => i.cantidad === 11)!;
+  expect(esc).toMatchObject({ versionModeloId: versionId, codigo: "esc-doc", material: "Melamina", medida: "120x60x80" });
+  expect(filas.find((i) => i.cantidad === 6)!.versionModeloId).toBeNull();
+});
+
+test("al escribir el código de un ítem ya cargado, se enlaza con el modelo de ese código", async () => {
+  const { deps, app, versionId } = await entorno();
+  const { proyectoId } = (await (await app.request("/api/proyectos/importar", json("ventas", OP()))).json()) as { proyectoId: string };
+  const esc = (await deps.db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, proyectoId))).find((i) => i.cantidad === 11)!;
+  const r = await app.request(`/api/items/${esc.id}`, json("ventas", { codigo: "ESC-DOC", tubo: 'Redondo Ø 1"x1.2 mm' }, "PATCH"));
+  expect(r.status).toBe(200);
+  expect(await r.json()).toMatchObject({ codigo: "ESC-DOC", versionModeloId: versionId, tubo: 'Redondo Ø 1"x1.2 mm' });
+});
