@@ -21,8 +21,8 @@ export interface Modulo { a: string; texto: string; icono: ReactNode; descripcio
 export const MODULOS: Modulo[] = [
   { a: "/pendientes", texto: "Pendientes", icono: ICONOS.pendientes, descripcion: "Lo que te toca hacer ahora, lo urgente primero.", color: "bg-red-100 text-red-700", ver: () => true },
   { a: "/proyectos", texto: "Proyectos", icono: ICONOS.proyectos, descripcion: "Obras, ítems, avance y fichas de fabricación.", color: "bg-blue-100 text-blue-700", ver: () => true },
-  { a: "/modelos", texto: "Modelos", icono: ICONOS.modelos, descripcion: "Muebles tipo con su despiece y materiales.", color: "bg-violet-100 text-violet-700", ver: () => true },
-  { a: "/compras", texto: "Compras", icono: ICONOS.pedidos, descripcion: "Pedidos, proveedores, precios, comprobantes y stock general.", color: "bg-emerald-100 text-emerald-700", ver: () => true },
-  { a: "/materiales", texto: "Materiales", icono: ICONOS.materiales, descripcion: "Biblioteca de materiales, colores e imágenes.", color: "bg-amber-100 text-amber-800", ver: (rol) => rol !== "ventas" },
+  { a: "/modelos", texto: "Modelos", icono: ICONOS.modelos, descripcion: "Muebles tipo y su despiece (qué piezas lleva cada uno).", color: "bg-violet-100 text-violet-700", ver: () => true },
+  { a: "/compras", texto: "Compras", icono: ICONOS.pedidos, descripcion: "Pedidos, proveedores, precios y comprobantes.", color: "bg-emerald-100 text-emerald-700", ver: () => true },
+  { a: "/materiales", texto: "Materiales", icono: ICONOS.materiales, descripcion: "Insumos que se compran: ubicación, fotos y stock por color.", color: "bg-amber-100 text-amber-800", ver: (rol) => rol !== "ventas" },
   { a: "/checklists", texto: "Checklists", icono: ICONOS.checklists, descripcion: "Listas de verificación de calidad por tipo de mueble.", color: "bg-slate-200 text-slate-700", ver: (rol) => puede(rol, "checklist.editar") },
 ];

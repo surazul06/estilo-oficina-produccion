@@ -68,7 +68,7 @@ test("planta ve el stock pero no puede registrarlo ni importar materiales", asyn
   montar("/materiales");
   await screen.findByText("Melamina 18 mm");
   expect(screen.queryByRole("button", { name: "Registrar stock" })).toBeNull();
-  expect(screen.queryByLabelText("Archivo CSV de materiales")).toBeNull();
+  expect(screen.queryByLabelText("Importar materiales nuevos (archivo CSV)")).toBeNull();
 });
 
 test("la importación CSV muestra las filas con error", async () => {
@@ -77,7 +77,7 @@ test("la importación CSV muestra las filas con error", async () => {
   await screen.findByText("Melamina 18 mm");
   const csv = "nombre,tipo,unidadCompra,unidadConsumo,factorConversion\nPlancha Haya,tablero,plancha,m2,5.2\nMala,tablero,plancha,m2,-1\nOtra,raro,plancha,m2,2\n";
   const archivo = new File([csv], "materiales.csv", { type: "text/csv" });
-  fireEvent.change(screen.getByLabelText("Archivo CSV de materiales"), { target: { files: [archivo] } });
+  fireEvent.change(screen.getByLabelText("Importar materiales nuevos (archivo CSV)"), { target: { files: [archivo] } });
   await screen.findByText(/fila 3/i);
   expect(screen.getByText(/fila 4/i)).toBeTruthy();
   await waitFor(() => expect(screen.getByText("Plancha Haya")).toBeTruthy());

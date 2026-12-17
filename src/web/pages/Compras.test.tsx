@@ -27,7 +27,7 @@ test("el menú tiene un solo «Compras» y las pestañas dependen del rol", asyn
   expect(menu).toContain("Compras");
   expect(menu).not.toContain("Pedidos");
   expect(menu).not.toContain("Comprobantes");
-  expect(tabs()).toEqual(["Pedidos", "Pendientes de compra", "Stock", "Proveedores", "Historial de precios", "Comprobantes"]);
+  expect(tabs()).toEqual(["Pedidos", "Pendientes de compra", "Proveedores", "Historial de precios", "Comprobantes"]);
 });
 
 test("ventas solo ve Pedidos y Pendientes de compra; el administrador además ve Resumen", async () => {
@@ -42,7 +42,7 @@ test("el administrador ve todas las pestañas, con Resumen al final", async () =
   await conDatos("admin");
   montar("/pedidos");
   await screen.findByRole("heading", { name: "Pedidos" });
-  expect(tabs()).toEqual(["Pedidos", "Pendientes de compra", "Stock", "Proveedores", "Historial de precios", "Comprobantes", "Resumen"]);
+  expect(tabs()).toEqual(["Pedidos", "Pendientes de compra", "Proveedores", "Historial de precios", "Comprobantes", "Resumen"]);
 });
 
 test("las pantallas de Compras (detalle de pedido, historial por material) mantienen las pestañas y marcan la suya", async () => {
@@ -82,8 +82,8 @@ test("Compras ve el stock general y carga stock pegando filas de Excel: vista pr
   await deps.db.insert(stock).values({ materialId: f.reg, color: null, cantidad: 7 });
   const [m] = await deps.db.select().from(material).where(eq(material.id, f.reg));
   montar("/compras/stock");
-  await screen.findByRole("heading", { name: "Stock general" });
-  await screen.findByRole("heading", { name: "Cargar stock desde Excel" });
+  await screen.findByRole("heading", { name: "Materiales" });
+  await screen.findByRole("heading", { name: "Actualizar stock desde Excel" });
   fireEvent.input(screen.getByLabelText(/Pega aquí las filas/), { target: { value: `Material\tCantidad\n${m!.nombre}\t12\nInventado\t3` } });
   fireEvent.click(screen.getByRole("button", { name: "Ver vista previa" }));
   await screen.findByText(/Vista previa \(todavía no se cambió nada\)/);
@@ -99,7 +99,7 @@ test("quien no puede editar stock (planta) no ve la carga desde Excel", async ()
   await conDatos("planta");
   montar("/materiales");
   await screen.findByRole("heading", { name: "Materiales" });
-  expect(screen.queryByRole("heading", { name: "Cargar stock desde Excel" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Actualizar stock desde Excel" })).toBeNull();
 });
 
 test("al entrar a Compras cada rol cae en lo que más usa", async () => {
@@ -112,6 +112,6 @@ test("el inicio muestra los módulos del rol con su descripción", async () => {
   await conDatos("ventas");
   montar("/");
   await screen.findByRole("heading", { name: "Inicio" });
-  expect(screen.queryByText("Biblioteca de materiales, colores e imágenes.")).toBeNull();
-  expect(screen.getByText("Pedidos, proveedores, precios, comprobantes y stock general.")).toBeTruthy();
+  expect(screen.queryByText("Insumos que se compran: ubicación, fotos y stock por color.")).toBeNull();
+  expect(screen.getByText("Pedidos, proveedores, precios y comprobantes.")).toBeTruthy();
 });

@@ -38,7 +38,7 @@ export function CargaStock({ alAplicar }: { alAplicar: () => void }) {
   const cambios = respuesta ? respuesta.resumen.crea + respuesta.resumen.actualiza : 0;
   return (
     <Tarjeta className="flex flex-col gap-3">
-      <h2 className="text-lg font-semibold">Cargar stock desde Excel</h2>
+      <h2 className="text-lg font-semibold">Actualizar stock desde Excel</h2>
       <p className="text-sm text-gray-600">
         Columnas: <strong>material</strong> y <strong>cantidad</strong> (obligatorias), y opcionales <strong>color</strong>, <strong>unidad</strong> y <strong>ubicacion</strong>. El material debe existir en la biblioteca con el mismo nombre.
         La cantidad <strong>reemplaza</strong> el stock de ese material y color (es un conteo, no se suma); lo que no está en el archivo no se toca. Primero verás qué cambiaría.

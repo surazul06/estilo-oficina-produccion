@@ -23,7 +23,7 @@ interface ResultadoImportacion { importados: number; errores: { fila: number; me
 const vencido = (s: StockFila) => Date.now() - new Date(s.actualizadoEn).getTime() > DIAS_VIGENTE * DIA_MS;
 const formato = (n: number) => new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 }).format(n);
 
-export function Materiales({ titulo = "Materiales" }: { titulo?: string } = {}) {
+export function Materiales() {
   const { usuario } = useSesion();
   const { datos, error, cargando, recargar } = useCarga<MaterialLista[]>("/api/materiales");
   const [registrando, setRegistrando] = useState<string | null>(null);
@@ -82,14 +82,14 @@ export function Materiales({ titulo = "Materiales" }: { titulo?: string } = {}) 
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">{titulo}</h1>
+      <h1 className="text-2xl font-bold">Materiales</h1>
 
       {editor && <CargaStock alAplicar={recargar} />}
 
       {editor && (
         <Tarjeta>
           <div className="flex flex-col gap-1">
-            <label htmlFor="csv" className="text-sm font-medium text-gray-700">Archivo CSV de materiales</label>
+            <label htmlFor="csv" className="text-sm font-medium text-gray-700">Importar materiales nuevos (archivo CSV)</label>
             <input id="csv" type="file" accept=".csv,text/csv" onChange={(e) => void importar(e)} className="text-sm" />
             <p className="text-xs text-gray-600">Columnas obligatorias: nombre, tipo, unidadCompra, unidadConsumo, factorConversion. Las filas válidas se importan; las demás se listan abajo para corregirlas.</p>
           </div>
