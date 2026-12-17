@@ -675,3 +675,38 @@ test("anular un comprobante lo saca de la lista; una compra anulada no recibe pa
   await llamar(app, `/api/compras/${k.id}`, "compras", undefined, "DELETE");
   expect((await llamar(app, `/api/compras/${k.id}/pagos`, "compras", { monto: 5, medio: "efectivo" })).status).toBe(400);
 });
+
+// ───── Etapa 4: vista general del administrador ─────
+
+type Resumen = {
+  pedidosPorEstado: Record<string, number>;
+  pagos: { pendienteTotal: number; comprasPorPagar: number; lista: { pendiente: number; sinComprobante: boolean; destino: string }[] };
+  comprobantes: { porControlar: number; enRevision: number; controlados: number; comprasSinComprobante: number };
+  porProyecto: { nombre: string; compras: number; comprado: number; pagado: number }[];
+  totales: { comprado: number; pagado: number };
+};
+
+test("el resumen cuenta pedidos por estado, pagos pendientes, comprobantes y compras por destino", async () => {
+  const { app, f, compra: k } = await conCompraDe50(); // pedido de stock con una compra de S/ 50
+  await llamar(app, "/api/pedidos", "almacen", { lineas: [{ materialId: f.reg, cantidad: 1 }] }); // otro pedido, sin comprar
+  const cancelado = ((await (await llamar(app, "/api/pedidos", "almacen", { lineas: [{ materialId: f.reg, cantidad: 1 }] })).json()) as { id: string }).id;
+  await llamar(app, `/api/pedidos/${cancelado}`, "almacen", undefined, "DELETE");
+  await llamar(app, `/api/compras/${k.id}/pagos`, "compras", { monto: 20, medio: "efectivo" });
+  await subirComprobante(app, k, { monto: 80 }); // no cuadra → en revisión
+  const r = await leer<Resumen>(app, "/api/resumen-compras", "gerencia");
+  expect(r.pedidosPorEstado).toMatchObject({ pedido: 1, en_compra: 1, anulado: 1, recibido: 0 });
+  expect(r.pagos).toMatchObject({ pendienteTotal: 30, comprasPorPagar: 1 });
+  expect(r.pagos.lista[0]).toMatchObject({ pendiente: 30, sinComprobante: false, destino: "Stock" });
+  expect(r.comprobantes).toEqual({ porControlar: 0, enRevision: 1, controlados: 0, comprasSinComprobante: 0 });
+  expect(r.porProyecto).toMatchObject([{ nombre: "Stock", compras: 1, comprado: 50, pagado: 20 }]);
+  expect(r.totales).toEqual({ comprado: 50, pagado: 20 });
+  // pagar todo saca la compra de «por pagar»
+  await llamar(app, `/api/compras/${k.id}/pagos`, "compras", { monto: 30, medio: "efectivo" });
+  expect((await leer<Resumen>(app, "/api/resumen-compras", "admin")).pagos).toMatchObject({ pendienteTotal: 0, comprasPorPagar: 0 });
+});
+
+test("solo el administrador y gerencia ven el resumen", async () => {
+  const { app } = await conCompraDe50();
+  for (const rol of ["compras", "contabilidad", "almacen", "planta", "ventas", "diseno", "coordinacion", "visor"]) expect((await app.request("/api/resumen-compras", { headers: { "x-rol": rol } })).status).toBe(403);
+  expect((await app.request("/api/resumen-compras", { headers: { "x-rol": "admin" } })).status).toBe(200);
+});
