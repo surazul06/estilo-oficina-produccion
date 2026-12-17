@@ -6,7 +6,7 @@ import { NuevoMaterial } from "../componentes/NuevoMaterial";
 import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { useSesion } from "../sesion";
 import { esUnidadEntera } from "../../domain/unidades";
-import { SubirArchivo } from "../componentes/SubirArchivo";
+import { PanelFoto } from "../componentes/PanelFoto";
 import { normalizarTexto } from "../../domain/texto";
 import { Boton, Campo, Etiqueta, Mensaje, Tarjeta } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
@@ -185,12 +185,7 @@ export function Materiales() {
                             </div>
                           </form>
                         )}
-                        {abierto.panel === "foto" && (
-                          <div className="flex flex-col gap-2">
-                            <SubirArchivo etiqueta={`Foto de ${m.nombre}`} tipos="imagen" id={`foto-${m.id}`}
-                              alSubir={async (archivoId) => { await api(`/api/materiales/${m.id}/imagen`, { method: "PUT", body: JSON.stringify({ archivoId }) }); setAbierto(null); recargar(); }} />
-                          </div>
-                        )}
+                        {abierto.panel === "foto" && <PanelFoto id={m.id} nombre={m.nombre} alGuardar={() => { setAbierto(null); recargar(); }} />}
                       </div>
                     )}
                   </li>

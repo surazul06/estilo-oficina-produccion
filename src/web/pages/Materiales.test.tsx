@@ -82,6 +82,25 @@ test("Almacén sube la foto de un accesorio y se ve en la tabla", async () => {
   expect((img as HTMLImageElement).src).toContain("https://almacen.falso/");
 });
 
+test("Almacén busca foto en internet, elige una opción y queda guardada", async () => {
+  await conMateriales("almacen");
+  const base = globalThis.fetch;
+  const llamadas: string[] = [];
+  globalThis.fetch = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(entrada);
+    if (/\/api\/materiales\/[^/]+\/fotos/.test(url)) return Response.json({ consulta: "x", opciones: [{ url: "https://api.openverse.org/v1/images/1/thumb/", titulo: "Plancha de melamina", fuente: "flickr" }] });
+    if (/\/foto-web$/.test(url)) { llamadas.push(String(init?.body)); return Response.json({ id: "x", imagenArchivoId: "y" }); }
+    return base(entrada, init);
+  }) as typeof fetch;
+  montar("/almacen");
+  await screen.findByText("Melamina 18 mm");
+  fireEvent.click(screen.getAllByRole("button", { name: "Foto" })[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Buscar foto" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Usar esta foto: Plancha de melamina" }));
+  await waitFor(() => expect(llamadas).toEqual([JSON.stringify({ url: "https://api.openverse.org/v1/images/1/thumb/" })]));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Buscar foto" })).toBeNull());
+});
+
 test("el formulario de stock se abre dentro de la fila y solo hay uno abierto a la vez", async () => {
   await conMateriales("almacen");
   montar("/almacen");

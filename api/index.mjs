@@ -1,4 +1,4 @@
-// huella: b25ace4a7afdaf1a
+// huella: 6a488d2495cd7d5f
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -65574,6 +65574,7 @@ function almacenBlob(db, opciones) {
       }
     },
     existe: async (url, tipo) => (await consultar(url))?.contentType === tipo,
+    guardar: async (clave, bytes, tipo) => (await put(clave, Buffer.from(bytes), { access: "public", token: opciones.token, contentType: tipo, addRandomSuffix: false, allowOverwrite: false })).url,
     borrar: async (_clave, url) => {
       if (url)
         await del(url, { token: opciones.token }).catch(() => {});
@@ -66249,12 +66250,47 @@ init_zod();
 var UNIDADES_ENTERAS = new Set(["plancha", "barra", "unidad", "pieza", "juego", "par", "caja", "paquete", "rollo", "tubo", "bolsa"]);
 var esUnidadEntera = (unidadCompra) => UNIDADES_ENTERAS.has(unidadCompra.trim().toLowerCase());
 
+// src/api/fotos-web.ts
+var PREFIJO = "https://api.openverse.org/v1/images/";
+var TAMANO_MAXIMO_FOTO = 5 * 1024 * 1024;
+var UA = { "user-agent": "estilo-oficina-produccion" };
+var urlDeFotoValida = (u) => u.startsWith(PREFIJO) && !u.includes("..") && !u.includes("@");
+function tipoDeImagen(b) {
+  if (b[0] === 255 && b[1] === 216 && b[2] === 255)
+    return "image/jpeg";
+  if (b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71)
+    return "image/png";
+  if (b[0] === 82 && b[1] === 73 && b[2] === 70 && b[3] === 70 && b[8] === 87 && b[9] === 69 && b[10] === 66 && b[11] === 80)
+    return "image/webp";
+  return null;
+}
+function buscadorOpenverse() {
+  return {
+    async buscar(consulta) {
+      const r = await fetch(`${PREFIJO}?${new URLSearchParams({ q: consulta, page_size: "8", mature: "false" })}`, { headers: UA, signal: AbortSignal.timeout(1e4) });
+      if (!r.ok)
+        throw new Error(`Openverse respondió ${r.status}`);
+      const d = await r.json();
+      return (d.results ?? []).filter((x) => typeof x.thumbnail === "string" && urlDeFotoValida(x.thumbnail)).slice(0, 8).map((x) => ({ url: x.thumbnail, titulo: x.title ?? "", fuente: x.source ?? "" }));
+    },
+    async descargar(url) {
+      const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(15000) });
+      if (!r.ok)
+        throw new Error(`No se pudo descargar (${r.status})`);
+      const b = new Uint8Array(await r.arrayBuffer());
+      if (b.length > TAMANO_MAXIMO_FOTO)
+        throw new Error("La imagen es demasiado grande");
+      return b;
+    }
+  };
+}
+
 // src/api/rutas/materiales.ts
 var StockSchema = object({
   color: string2().trim().nullable().transform((c) => c === "" ? null : c),
   cantidad: number2().min(0)
 });
-function rutasMateriales({ db, almacen }) {
+function rutasMateriales({ db, almacen, fotos = buscadorOpenverse() }) {
   const r = new Hono2;
   r.get("/", requiereSesion, async (c) => {
     const [materiales, stocks] = await Promise.all([db.select().from(material), db.select().from(stock)]);
@@ -66317,6 +66353,41 @@ function rutasMateriales({ db, almacen }) {
     if (!m)
       throw new ErrorDominio("Material no encontrado", "no_encontrado");
     return c.json({ id: m.id, imagenArchivoId: m.imagenArchivoId });
+  });
+  r.get("/:id/fotos", guardia("stock.editar"), async (c) => {
+    const [m] = await db.select().from(material).where(eq(material.id, c.req.param("id")));
+    if (!m)
+      throw new ErrorDominio("Material no encontrado", "no_encontrado");
+    const consulta = (c.req.query("q") ?? "").trim() || m.nombre;
+    try {
+      return c.json({ consulta, opciones: await fotos.buscar(consulta) });
+    } catch {
+      throw new ErrorDominio("No pude buscar fotos ahora. Prueba de nuevo en un momento o sube una foto propia", "conflicto");
+    }
+  });
+  r.post("/:id/foto-web", guardia("stock.editar"), async (c) => {
+    const { url } = await leerCuerpo(c, object({ url: string2().min(1) }));
+    if (!urlDeFotoValida(url))
+      throw new ErrorDominio("Esa foto no es una de las opciones sugeridas");
+    if (!almacen.guardar)
+      throw new ErrorDominio("Este almacén no permite guardar fotos de internet: sube una foto propia", "conflicto");
+    const [m] = await db.select().from(material).where(eq(material.id, c.req.param("id")));
+    if (!m)
+      throw new ErrorDominio("Material no encontrado", "no_encontrado");
+    let bytes;
+    try {
+      bytes = await fotos.descargar(url);
+    } catch {
+      throw new ErrorDominio("No pude bajar esa foto: elige otra", "conflicto");
+    }
+    const tipo = tipoDeImagen(bytes);
+    if (!tipo)
+      throw new ErrorDominio("Esa foto no es JPEG, PNG ni WebP: elige otra");
+    const clave = `${crypto.randomUUID()}.${EXTENSION_POR_TIPO[tipo]}`;
+    const urlGuardada = await almacen.guardar(clave, bytes, tipo);
+    const [fila] = await db.insert(archivo).values({ tipo, clave, nombreOriginal: `${m.nombre}.${EXTENSION_POR_TIPO[tipo]}`.slice(0, 120), tamanoBytes: bytes.length, subidoPor: c.get("usuario").id, url: urlGuardada }).returning();
+    await db.update(material).set({ imagenArchivoId: fila.id }).where(eq(material.id, m.id));
+    return c.json({ id: m.id, imagenArchivoId: fila.id });
   });
   r.put("/:id/stock", guardia("stock.editar"), async (c) => {
     const materialId = c.req.param("id");

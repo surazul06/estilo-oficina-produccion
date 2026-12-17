@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { link, lstat, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { del, head } from "@vercel/blob";
+import { del, head, put } from "@vercel/blob";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -44,6 +44,8 @@ export interface AlmacenArchivos {
   urlValida?(clave: string, url: string): boolean;
   /** Solo Blob: ¿el archivo existe de verdad en este almacén y es del tipo reservado? (evita confirmar URLs ajenas o de subidas que no ocurrieron). */
   existe?(url: string, tipo: string): Promise<boolean>;
+  /** Guarda bytes que la API ya tiene (por ejemplo una foto elegida de internet). Devuelve la dirección si el almacén la usa (Blob), o null. */
+  guardar?(clave: string, bytes: Uint8Array, tipo: string): Promise<string | null>;
   /** Borra el archivo del almacén (al eliminar un proyecto). Si no se puede, no falla: solo queda el archivo suelto en el almacén. */
   borrar?(clave: string, url: string | null): Promise<void>;
   /** Solo el almacenamiento local: rutas que reciben y sirven los bytes, montadas en /api/archivos/local. */
@@ -54,6 +56,7 @@ export function almacenFalso(): AlmacenArchivos {
   return {
     urlSubida: async (clave) => ({ url: `https://almacen.falso/subida/${clave}`, metodo: "PUT" }),
     urlLectura: async (clave) => `https://almacen.falso/${clave}`,
+    guardar: async () => null,
   };
 }
 
@@ -102,6 +105,12 @@ export function almacenLocal(dir: string): AlmacenArchivos {
     urlSubida: async (clave) => ({ url: `/api/archivos/local/${clave}`, metodo: "PUT" }),
     urlLectura: async (clave) => `/api/archivos/local/${clave}`,
     rutasLocales: rutas,
+    guardar: async (clave, bytes) => {
+      if (!CLAVE_VALIDA.test(clave)) throw new ErrorDominio("Clave de archivo no válida");
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, clave), bytes, { flag: "wx" });
+      return null;
+    },
     borrar: async (clave) => { if (CLAVE_VALIDA.test(clave)) await unlink(join(dir, clave)).catch(() => {}); },
   };
 }
@@ -156,6 +165,7 @@ export function almacenBlob(db: Db, opciones: OpcionesBlob): AlmacenArchivos {
       } catch { return false; }
     },
     existe: async (url, tipo) => (await consultar(url))?.contentType === tipo,
+    guardar: async (clave, bytes, tipo) => (await put(clave, Buffer.from(bytes), { access: "public", token: opciones.token, contentType: tipo, addRandomSuffix: false, allowOverwrite: false })).url,
     borrar: async (_clave, url) => { if (url) await del(url, { token: opciones.token }).catch(() => {}); },
     rutasBlob: rutas,
   };

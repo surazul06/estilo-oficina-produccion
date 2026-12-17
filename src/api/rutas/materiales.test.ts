@@ -117,3 +117,38 @@ test("un insumo con ubicación se crea, se lista y se edita; la ubicación admit
     expect((await app.request("/api/materiales", json("almacen", { ...BOLSA, nombre: tipo, tipo }))).status).toBe(201);
   }
 });
+
+// --- Fotos de internet ---
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+const URL_FOTO = "https://api.openverse.org/v1/images/abc/thumb/";
+const buscadorFalso = (bytes: Uint8Array = JPEG) => ({
+  buscar: async (q: string) => [{ url: URL_FOTO, titulo: `foto de ${q}`, fuente: "flickr" }],
+  descargar: async () => bytes,
+});
+
+test("almacén busca fotos por el nombre del material y elige una: queda guardada como su foto", async () => {
+  const app = crearApp(await depsDePrueba({ fotos: buscadorFalso() }));
+  const id = ((await (await app.request("/api/materiales", json("almacen", MELAMINA))).json()) as { id: string }).id;
+  const r = await app.request(`/api/materiales/${id}/fotos`, { headers: { "x-rol": "almacen" } });
+  expect(await r.json()).toEqual({ consulta: "Melamina 18 mm", opciones: [{ url: URL_FOTO, titulo: "foto de Melamina 18 mm", fuente: "flickr" }] });
+  expect((await app.request(`/api/materiales/${id}/foto-web`, json("almacen", { url: URL_FOTO }))).status).toBe(200);
+  const [m] = (await (await app.request("/api/materiales", { headers: { "x-rol": "almacen" } })).json()) as { imagenUrl: string | null }[];
+  expect(m!.imagenUrl).toContain("almacen.falso");
+});
+
+test("la foto de internet solo se acepta si es una de las sugeridas, es imagen y quien pide puede editar stock", async () => {
+  const app = crearApp(await depsDePrueba({ fotos: buscadorFalso(new Uint8Array([1, 2, 3])) }));
+  const id = ((await (await app.request("/api/materiales", json("almacen", MELAMINA))).json()) as { id: string }).id;
+  expect((await app.request(`/api/materiales/${id}/foto-web`, json("almacen", { url: "http://169.254.169.254/x" }))).status).toBe(400);
+  expect((await app.request(`/api/materiales/${id}/foto-web`, json("almacen", { url: URL_FOTO }))).status).toBe(400); // no es JPEG/PNG/WebP
+  expect((await app.request(`/api/materiales/${id}/foto-web`, json("ventas", { url: URL_FOTO }))).status).toBe(403);
+  expect((await app.request(`/api/materiales/${id}/fotos`, { headers: { "x-rol": "ventas" } })).status).toBe(403);
+});
+
+test("si la búsqueda de fotos falla, el aviso es claro y no se cae", async () => {
+  const app = crearApp(await depsDePrueba({ fotos: { buscar: async () => { throw new Error("x"); }, descargar: async () => JPEG } }));
+  const id = ((await (await app.request("/api/materiales", json("almacen", MELAMINA))).json()) as { id: string }).id;
+  const r = await app.request(`/api/materiales/${id}/fotos`, { headers: { "x-rol": "almacen" } });
+  expect(r.status).toBe(409);
+  expect(((await r.json()) as { error: string }).error).toContain("sube una foto propia");
+});

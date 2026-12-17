@@ -7,6 +7,9 @@ import { ErrorDominio } from "../../domain/errores";
 import { normalizarTexto } from "../../domain/texto";
 import { esUnidadEntera } from "../../domain/unidades";
 import { guardia, requiereSesion } from "../auth-middleware";
+import { buscadorOpenverse, tipoDeImagen, urlDeFotoValida } from "../fotos-web";
+import { EXTENSION_POR_TIPO } from "../archivos";
+import { archivo } from "../../db/schema";
 import { urlsDeArchivos, verificarImagen } from "../imagenes";
 import type { Deps, VariablesApp } from "../tipos";
 import { leerCuerpo } from "../validar";
@@ -16,7 +19,7 @@ const StockSchema = z.object({
   cantidad: z.number().min(0),
 });
 
-export function rutasMateriales({ db, almacen }: Deps) {
+export function rutasMateriales({ db, almacen, fotos = buscadorOpenverse() }: Deps) {
   const r = new Hono<{ Variables: VariablesApp }>();
 
   r.get("/", requiereSesion, async (c) => {
@@ -82,6 +85,33 @@ export function rutasMateriales({ db, almacen }: Deps) {
     const [m] = await db.update(material).set({ imagenArchivoId: archivoId }).where(eq(material.id, c.req.param("id"))).returning();
     if (!m) throw new ErrorDominio("Material no encontrado", "no_encontrado");
     return c.json({ id: m.id, imagenArchivoId: m.imagenArchivoId });
+  });
+
+  /** Opciones de foto de internet para este material (busca por su nombre). Almacén elige una. */
+  r.get("/:id/fotos", guardia("stock.editar"), async (c) => {
+    const [m] = await db.select().from(material).where(eq(material.id, c.req.param("id")));
+    if (!m) throw new ErrorDominio("Material no encontrado", "no_encontrado");
+    const consulta = (c.req.query("q") ?? "").trim() || m.nombre;
+    try { return c.json({ consulta, opciones: await fotos.buscar(consulta) }); }
+    catch { throw new ErrorDominio("No pude buscar fotos ahora. Prueba de nuevo en un momento o sube una foto propia", "conflicto"); }
+  });
+
+  /** Guarda como foto del material la opción elegida: la API la descarga y la guarda en el almacén (no queda enlazada a internet). */
+  r.post("/:id/foto-web", guardia("stock.editar"), async (c) => {
+    const { url } = await leerCuerpo(c, z.object({ url: z.string().min(1) }));
+    if (!urlDeFotoValida(url)) throw new ErrorDominio("Esa foto no es una de las opciones sugeridas");
+    if (!almacen.guardar) throw new ErrorDominio("Este almacén no permite guardar fotos de internet: sube una foto propia", "conflicto");
+    const [m] = await db.select().from(material).where(eq(material.id, c.req.param("id")));
+    if (!m) throw new ErrorDominio("Material no encontrado", "no_encontrado");
+    let bytes: Uint8Array;
+    try { bytes = await fotos.descargar(url); } catch { throw new ErrorDominio("No pude bajar esa foto: elige otra", "conflicto"); }
+    const tipo = tipoDeImagen(bytes);
+    if (!tipo) throw new ErrorDominio("Esa foto no es JPEG, PNG ni WebP: elige otra");
+    const clave = `${crypto.randomUUID()}.${EXTENSION_POR_TIPO[tipo]}`;
+    const urlGuardada = await almacen.guardar(clave, bytes, tipo);
+    const [fila] = await db.insert(archivo).values({ tipo, clave, nombreOriginal: `${m.nombre}.${EXTENSION_POR_TIPO[tipo]}`.slice(0, 120), tamanoBytes: bytes.length, subidoPor: c.get("usuario")!.id, url: urlGuardada }).returning();
+    await db.update(material).set({ imagenArchivoId: fila!.id }).where(eq(material.id, m.id));
+    return c.json({ id: m.id, imagenArchivoId: fila!.id });
   });
 
   r.put("/:id/stock", guardia("stock.editar"), async (c) => {
