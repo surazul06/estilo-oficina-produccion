@@ -15,7 +15,8 @@
     "migrar": "bun scripts/migrar.ts",
     "usuarios": "bun scripts/crear-usuarios-equipo.ts",
     "biblioteca": "bun scripts/cargar-piloto.ts --solo-biblioteca",
-    "claves": "bun scripts/restablecer-claves.ts"
+    "claves": "bun scripts/restablecer-claves.ts",
+    "limpiar": "bun scripts/limpiar.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
