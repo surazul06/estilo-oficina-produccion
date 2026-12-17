@@ -3,6 +3,7 @@ import { puede } from "../../domain/permisos";
 import { api } from "../api";
 import { CargaExcelAlmacen } from "../componentes/CargaExcelAlmacen";
 import { CargaStock } from "../componentes/CargaStock";
+import { NuevoMaterial } from "../componentes/NuevoMaterial";
 import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { useSesion } from "../sesion";
 import { esUnidadEntera } from "../../domain/unidades";
@@ -89,6 +90,8 @@ export function Materiales() {
       </div>
 
       {editor && <CargaExcelAlmacen alAplicar={recargar} />}
+
+      {editor && <NuevoMaterial alCrear={recargar} />}
 
       {editor && <CargaStock alAplicar={recargar} />}
 
