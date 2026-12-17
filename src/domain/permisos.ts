@@ -4,7 +4,8 @@ export type Accion =
   | "proyecto.crear" | "item.cargar" | "biblioteca.editar" | "checklist.editar"
   | "item.revisar" | "item.liberar" | "stock.editar" | "optimizado.registrar"
   | "avance.registrar" | "proyecto.fecha" | "proyecto.archivar" | "proyecto.eliminar" | "despacho.registrar"
-  | "pedido.crear" | "pedido.corregir" | "cotizacion.registrar" | "compra.registrar" | "recepcion.registrar";
+  | "pedido.crear" | "pedido.corregir" | "cotizacion.registrar" | "compra.registrar" | "recepcion.registrar"
+  | "comprobante.subir" | "comprobante.controlar" | "pago.registrar";
 
 const PERMITIDOS: Record<Accion, readonly Rol[]> = {
   "proyecto.crear": ["ventas", "diseno", "gerencia"],
@@ -26,6 +27,10 @@ const PERMITIDOS: Record<Accion, readonly Rol[]> = {
   "cotizacion.registrar": ["compras"],
   "compra.registrar": ["compras"],
   "recepcion.registrar": ["almacen"],
+  /** Subir (o anular) la factura o boleta de una compra. */
+  "comprobante.subir": ["almacen", "planta", "compras"],
+  "comprobante.controlar": ["contabilidad"],
+  "pago.registrar": ["compras"],
 };
 
 /** El administrador puede todo; el visor, nada. */

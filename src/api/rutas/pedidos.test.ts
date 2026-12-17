@@ -565,3 +565,113 @@ test("la compra anulada deja de contar en el historial y el resumen de proveedor
   expect((await leer<{ filas: unknown[] }>(app, `/api/materiales/${f.reg}/historial-precios`, "compras")).filas).toHaveLength(0);
   expect((await app.request("/api/proveedores/resumen", { headers: { "x-rol": "ventas" } })).status).toBe(403);
 });
+
+// ───── Etapa 3: comprobantes, control de Contabilidad y pagos ─────
+
+type CompraDet = { id: string; proveedorId: string; total: number; pagado: number; estadoPago: string; pagos: { id: string }[]; comprobantes: { id: string; estado: string; tipo: string }[] };
+const comprasDe = async (app: App, idPedido: string, rol = "compras") => (await leer<{ lineas: { compras: CompraDet[] }[] }>(app, `/api/pedidos/${idPedido}`, rol)).lineas.flatMap((l) => l.compras);
+/** Una compra de 10 unidades a S/ 5 con IGV incluido: total S/ 50. */
+async function conCompraDe50() {
+  const e = await pedidoConCompra();
+  const r = await llamar(e.app, `/api/pedidos/lineas/${e.linea1}/compras`, "compras", { proveedor: { nombre: "Ferretería X" }, cantidad: 10, precioUnitario: 5, incluyeIgv: true });
+  expect(r.status).toBe(201);
+  const [k] = await comprasDe(e.app, e.idPedido);
+  return { ...e, compra: k! };
+}
+const subirComprobante = (app: App, c: { id: string; proveedorId: string }, extra: Record<string, unknown> = {}, rol = "almacen") =>
+  llamar(app, "/api/comprobantes", rol, { tipo: "factura", numero: "F001-123", proveedorId: c.proveedorId, monto: 50, compraIds: [c.id], ...extra });
+
+test("almacén sube una factura que cuadra: queda pendiente; Contabilidad la controla y no se puede controlar dos veces", async () => {
+  const { app, idPedido, compra: k } = await conCompraDe50();
+  const r = await subirComprobante(app, k);
+  expect(r.status).toBe(201);
+  const { id, estado } = (await r.json()) as { id: string; estado: string };
+  expect(estado).toBe("pendiente");
+  expect((await comprasDe(app, idPedido))[0]!.comprobantes).toMatchObject([{ id, tipo: "factura", estado: "pendiente" }]);
+  expect((await llamar(app, `/api/comprobantes/${id}/controlar`, "almacen")).status).toBe(403);
+  expect((await llamar(app, `/api/comprobantes/${id}/controlar`, "compras")).status).toBe(403);
+  expect((await llamar(app, `/api/comprobantes/${id}/controlar`, "contabilidad")).status).toBe(200);
+  expect((await llamar(app, `/api/comprobantes/${id}/controlar`, "contabilidad")).status).toBe(409);
+  const lista = await leer<{ id: string; estado: string; esperado: number; proveedor: string; pedidos: string[] }[]>(app, "/api/comprobantes", "contabilidad");
+  expect(lista).toMatchObject([{ id, estado: "controlado", esperado: 50, proveedor: "Ferretería X", pedidos: [idPedido] }]);
+  expect((await llamar(app, `/api/comprobantes/${id}`, "almacen", undefined, "DELETE")).status).toBe(409); // ya controlado
+});
+
+test("un comprobante cuyo monto no cuadra queda «en revisión» sin bloquear; no se repite el número y se valida el proveedor", async () => {
+  const { app, compra: k } = await conCompraDe50();
+  const r = await subirComprobante(app, k, { monto: 80 }, "compras");
+  expect(r.status).toBe(201);
+  expect(((await r.json()) as { estado: string }).estado).toBe("en_revision");
+  expect((await subirComprobante(app, k, { numero: "f001-123" })).status).toBe(409); // mismo número sin distinguir mayúsculas
+  expect((await subirComprobante(app, k, { numero: "B-1", tipo: "boleta" })).status).toBe(201); // otra serie
+  expect((await subirComprobante(app, k, { numero: "F9", compraIds: ["no-existe"] })).status).toBe(404);
+  expect((await subirComprobante(app, k, { numero: "F9", monto: 0 })).status).toBe(400);
+  expect((await subirComprobante(app, { id: k.id, proveedorId: "otro" }, { numero: "F9" })).status).toBe(400);
+  expect((await leer<unknown[]>(app, "/api/comprobantes?estado=en_revision", "contabilidad"))).toHaveLength(1);
+  // Contabilidad puede dar por controlado uno en revisión (después de revisarlo)
+  const id = ((await leer<{ id: string }[]>(app, "/api/comprobantes?estado=en_revision", "contabilidad"))[0]!).id;
+  expect((await llamar(app, `/api/comprobantes/${id}/controlar`, "contabilidad")).status).toBe(200);
+});
+
+test("un comprobante puede cubrir varias compras del mismo proveedor y no las de otro", async () => {
+  const { app, idPedido, linea2, compra: k } = await conCompraDe50();
+  await llamar(app, `/api/pedidos/lineas/${linea2}/compras`, "compras", { proveedor: { id: k.proveedorId }, cantidad: 3, precioUnitario: 10, incluyeIgv: false });
+  await llamar(app, `/api/pedidos/lineas/${linea2}/compras`, "compras", { proveedor: { nombre: "Otro" }, cantidad: 0.5, precioUnitario: 1, incluyeIgv: true }); // falla o no, no importa
+  const todas = await comprasDe(app, idPedido);
+  const mia = todas.find((x) => x.id !== k.id && x.proveedorId === k.proveedorId)!;
+  const ajena = todas.find((x) => x.proveedorId !== k.proveedorId);
+  const r = await llamar(app, "/api/comprobantes", "compras", { tipo: "factura", numero: "F2", proveedorId: k.proveedorId, monto: 50 + 35.4, compraIds: [k.id, mia.id] });
+  expect(r.status).toBe(201);
+  expect(((await r.json()) as { estado: string }).estado).toBe("pendiente");
+  if (ajena) expect((await llamar(app, "/api/comprobantes", "compras", { tipo: "factura", numero: "F3", proveedorId: k.proveedorId, monto: 1, compraIds: [ajena.id] })).status).toBe(400);
+});
+
+test("ventas, diseño, coordinación y el visor no ven comprobantes ni pagos, ni en el detalle ni en la lista", async () => {
+  const { app, idPedido, compra: k } = await conCompraDe50();
+  await subirComprobante(app, k);
+  await llamar(app, `/api/compras/${k.id}/pagos`, "compras", { monto: 10, medio: "efectivo" });
+  for (const rol of ["ventas", "diseno", "coordinacion", "visor"]) {
+    expect((await app.request("/api/comprobantes", { headers: { "x-rol": rol } })).status).toBe(403);
+    expect(JSON.stringify(await leer(app, `/api/pedidos/${idPedido}`, rol))).not.toMatch(/F001|pago|comprobante|total/i);
+  }
+});
+
+test("Compras registra pagos: parcial, pagado, sin pasarse del total, y los anula sin borrarlos", async () => {
+  const { app, idPedido, compra: k } = await conCompraDe50();
+  expect(k).toMatchObject({ total: 50, pagado: 0, estadoPago: "sin_pagar" });
+  for (const rol of ["almacen", "contabilidad", "planta", "ventas"]) expect((await llamar(app, `/api/compras/${k.id}/pagos`, rol, { monto: 10, medio: "efectivo" })).status).toBe(403);
+  const p1 = await llamar(app, `/api/compras/${k.id}/pagos`, "compras", { monto: 20, medio: "transferencia", nota: "Adelanto" });
+  expect(p1.status).toBe(201);
+  expect(await comprasDe(app, idPedido)).toMatchObject([{ pagado: 20, estadoPago: "parcial" }]);
+  expect((await llamar(app, `/api/compras/${k.id}/pagos`, "compras", { monto: 40, medio: "efectivo" })).status).toBe(409); // 20 + 40 > 50
+  expect((await llamar(app, `/api/compras/${k.id}/pagos`, "compras", { monto: 0, medio: "efectivo" })).status).toBe(400);
+  expect((await llamar(app, `/api/compras/${k.id}/pagos`, "compras", { monto: 5, medio: "cheque" })).status).toBe(400);
+  expect((await llamar(app, `/api/compras/${k.id}/pagos`, "compras", { monto: 30, medio: "efectivo" })).status).toBe(201);
+  expect(await comprasDe(app, idPedido)).toMatchObject([{ pagado: 50, estadoPago: "pagado" }]);
+  // no se puede anular la compra mientras tenga pagos
+  expect((await llamar(app, `/api/compras/${k.id}`, "compras", undefined, "DELETE")).status).toBe(409);
+  const idPago = ((await p1.json()) as { id: string }).id;
+  expect((await llamar(app, `/api/pagos/${idPago}`, "almacen", undefined, "DELETE")).status).toBe(403);
+  expect((await llamar(app, `/api/pagos/${idPago}`, "compras", undefined, "DELETE")).status).toBe(200);
+  expect((await llamar(app, `/api/pagos/${idPago}`, "compras", undefined, "DELETE")).status).toBe(409);
+  expect(await comprasDe(app, idPedido)).toMatchObject([{ pagado: 30, estadoPago: "parcial" }]);
+});
+
+test("dos pagos a la vez no pasan del total de la compra", async () => {
+  const { app, idPedido, compra: k } = await conCompraDe50();
+  const rs = await Promise.all([30, 30].map((monto) => llamar(app, `/api/compras/${k.id}/pagos`, "compras", { monto, medio: "efectivo" })));
+  expect(rs.map((r) => r.status).sort()).toEqual([201, 409]);
+  expect((await comprasDe(app, idPedido))[0]!.pagado).toBe(30);
+});
+
+test("anular un comprobante lo saca de la lista; una compra anulada no recibe pagos", async () => {
+  const { app, idPedido, compra: k } = await conCompraDe50();
+  const id = ((await (await subirComprobante(app, k)).json()) as { id: string }).id;
+  expect((await llamar(app, `/api/comprobantes/${id}`, "ventas", undefined, "DELETE")).status).toBe(403);
+  expect((await llamar(app, `/api/comprobantes/${id}`, "almacen", undefined, "DELETE")).status).toBe(200);
+  expect(await leer<unknown[]>(app, "/api/comprobantes", "contabilidad")).toHaveLength(0);
+  expect((await comprasDe(app, idPedido))[0]!.comprobantes).toHaveLength(0);
+  expect((await subirComprobante(app, k)).status).toBe(201); // el número queda libre
+  await llamar(app, `/api/compras/${k.id}`, "compras", undefined, "DELETE");
+  expect((await llamar(app, `/api/compras/${k.id}/pagos`, "compras", { monto: 5, medio: "efectivo" })).status).toBe(400);
+});

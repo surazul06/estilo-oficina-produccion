@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, uniqueIndex, check } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, uniqueIndex, check, primaryKey } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import { ESTADOS_AVANCE } from "../domain/avance";
 import { ROLES, ESTADOS_ITEM, AREAS, CANTOS, CLAVES_COLOR } from "../domain/tipos";
@@ -367,3 +367,43 @@ export const recepcion = sqliteTable("recepcion", {
   anuladaPor: text("anulada_por").references(() => usuario.id),
   creadoEn: creadoEn(),
 }, (t) => [check("recepcion_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+
+/** Factura o boleta de venta de un proveedor. Cubre una o varias compras. Se anula, no se borra. */
+export const comprobante = sqliteTable("comprobante", {
+  id: id(),
+  tipo: text("tipo", { enum: ["factura", "boleta"] }).notNull(),
+  numero: text("numero").notNull(),
+  numeroNormalizado: text("numero_normalizado").notNull(),
+  proveedorId: text("proveedor_id").notNull().references(() => proveedor.id),
+  /** Monto del comprobante, con IGV, en soles. */
+  monto: real("monto").notNull(),
+  fecha: fecha("fecha").notNull().$defaultFn(() => new Date()),
+  archivoId: text("archivo_id").references(() => archivo.id),
+  estado: text("estado", { enum: ["pendiente", "controlado", "en_revision"] }).notNull().default("pendiente"),
+  subidoPor: text("subido_por").notNull().references(() => usuario.id),
+  controladoPor: text("controlado_por").references(() => usuario.id),
+  controladoEn: fecha("controlado_en"),
+  anuladoEn: fecha("anulado_en"),
+  anuladoPor: text("anulado_por").references(() => usuario.id),
+  creadoEn: creadoEn(),
+}, (t) => [check("comprobante_monto_positivo", sql`${t.monto} > 0`)]);
+
+/** Qué compras cubre cada comprobante. */
+export const comprobanteCompra = sqliteTable("comprobante_compra", {
+  comprobanteId: text("comprobante_id").notNull().references(() => comprobante.id),
+  compraId: text("compra_id").notNull().references(() => compra.id),
+}, (t) => [primaryKey({ columns: [t.comprobanteId, t.compraId] })]);
+
+/** Pago registrado por Compras contra una compra (no se emite ningún pago). Se anula, no se borra. */
+export const pago = sqliteTable("pago", {
+  id: id(),
+  compraId: text("compra_id").notNull().references(() => compra.id),
+  monto: real("monto").notNull(),
+  fecha: fecha("fecha").notNull().$defaultFn(() => new Date()),
+  medio: text("medio", { enum: ["transferencia", "efectivo", "tarjeta", "otro"] }).notNull(),
+  nota: text("nota"),
+  registradoPor: text("registrado_por").notNull().references(() => usuario.id),
+  anuladoEn: fecha("anulado_en"),
+  anuladoPor: text("anulado_por").references(() => usuario.id),
+  creadoEn: creadoEn(),
+}, (t) => [check("pago_monto_positivo", sql`${t.monto} > 0`)]);

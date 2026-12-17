@@ -5,11 +5,12 @@ import { esUnidadEntera } from "../../domain/unidades";
 import { api } from "../api";
 import { fechaCorta } from "../formato";
 import { useSesion } from "../sesion";
+import { PagosCompra, type DatosPago } from "../componentes/PagosCompra";
 import { Boton, Campo, Dato, Etiqueta, EstadoGrande, Mensaje, Tarjeta, Ubicacion } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
 import { ETIQUETA_ESTADO_LINEA, ETIQUETA_ESTADO_PEDIDO, TONO_ESTADO_LINEA, TONO_ESTADO_PEDIDO, type EstadoLinea, type EstadoPedido } from "./Pedidos";
 
-interface CompraDato { id: string; anulada?: boolean; proveedor: string; cantidad: number; precioUnitario: number; incluyeIgv: boolean; fecha: string; recibido: number; recepciones: { id: string; cantidad: number; fecha: string; anulada: boolean }[] }
+interface CompraDato extends DatosPago { anulada?: boolean; cantidad: number; precioUnitario: number; incluyeIgv: boolean; fecha: string; recibido: number; recepciones: { id: string; cantidad: number; fecha: string; anulada: boolean }[] }
 interface CotizacionDato { id: string; proveedor: string; precioUnitario: number; incluyeIgv: boolean; precioConIgv: number; cantidadDisponible: number | null; plazoDias: number | null; referencia: string | null; fecha: string; masBarata: boolean }
 interface LineaDato {
   id: string; materialId: string; cotizaciones?: CotizacionDato[]; material: string; unidad: string; color: string | null; cantidad: number; nota: string | null;
@@ -36,6 +37,8 @@ export function Pedido() {
   const puedeComprar = usuario ? puede(usuario.rol, "compra.registrar") : false;
   const puedeRecibir = usuario ? puede(usuario.rol, "recepcion.registrar") : false;
   const puedeCotizar = usuario ? puede(usuario.rol, "cotizacion.registrar") : false;
+  const puedePagar = usuario ? puede(usuario.rol, "pago.registrar") : false;
+  const puedeSubirComprobante = usuario ? puede(usuario.rol, "comprobante.subir") : false;
   const puedeCorregir = usuario ? puede(usuario.rol, "pedido.corregir") : false;
   const [corrigiendo, setCorrigiendo] = useState<string | null>(null);
   const [abierto, setAbierto] = useState<Abierto>(null);
@@ -186,6 +189,10 @@ export function Pedido() {
                 {!k.anulada && <p className="text-gray-600">Recibido: {numero(k.recibido)} de {numero(k.cantidad)}</p>}
                 {!k.anulada && puedeComprar && !cancelado && k.recepciones.every((r) => r.anulada) && (
                   <div><Boton variante="suave" disabled={enviando} aria-label={`Anular compra a ${k.proveedor}`} onClick={() => anularCompra(k.id)}>Anular compra</Boton></div>
+                )}
+                {!k.anulada && (
+                  <PagosCompra compra={k} puedePagar={puedePagar && !cancelado} puedeSubir={puedeSubirComprobante && !cancelado} enviando={enviando} ejecutar={ejecutar} alError={setError}
+                    hermanas={p.lineas.flatMap((x) => (x.compras ?? []).filter((o) => o.id !== k.id && !o.anulada && o.proveedorId === k.proveedorId).map((o) => ({ id: o.id, texto: `${x.material} (${numero(o.cantidad)} ${x.unidad})` })))} />
                 )}
                 {k.recepciones.map((r) => (
                   <p key={r.id} className="flex flex-wrap items-center gap-2 text-gray-600">

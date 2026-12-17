@@ -1,9 +1,10 @@
 import { Hono } from "hono";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { compra, cotizacion, itemProyecto, lineaPedido, material, pedido, proveedor, proyecto, recepcion, stock, usuario } from "../../db/schema";
+import { compra, comprobante, comprobanteCompra, cotizacion, itemProyecto, lineaPedido, material, pago, pedido, proveedor, proyecto, recepcion, stock, usuario } from "../../db/schema";
 import { ErrorDominio } from "../../domain/errores";
 import { puedeVerPrecios } from "../../domain/permisos";
+import { estadoPago, redondear2, totalCompra } from "../../domain/pagos";
 import { masBarata, precioConIgv } from "../../domain/precios";
 import { estadoLinea, estadoPedido, TOLERANCIA, validarCompra, validarRecepcion } from "../../domain/pedidos";
 import { normalizarTexto } from "../../domain/texto";
@@ -116,7 +117,7 @@ export function rutasPedidos({ db }: Deps) {
       id: lineaPedido.id, materialId: material.id, material: material.nombre, unidad: material.unidadCompra, color: lineaPedido.color, cantidad: lineaPedido.cantidad, nota: lineaPedido.nota,
     }).from(lineaPedido).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(and(eq(lineaPedido.pedidoId, p.id), isNull(lineaPedido.anuladoEn))).orderBy(sql`linea_pedido.rowid`);
     const compras = await db.select({
-      id: compra.id, lineaId: compra.lineaId, proveedor: proveedor.nombre, cantidad: compra.cantidad, precioUnitario: compra.precioUnitario, incluyeIgv: compra.incluyeIgv, fecha: compra.fecha, anuladaEn: compra.anuladaEn,
+      id: compra.id, lineaId: compra.lineaId, proveedorId: proveedor.id, proveedor: proveedor.nombre, cantidad: compra.cantidad, precioUnitario: compra.precioUnitario, incluyeIgv: compra.incluyeIgv, fecha: compra.fecha, anuladaEn: compra.anuladaEn,
     }).from(compra).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
       .where(eq(lineaPedido.pedidoId, p.id)).orderBy(sql`compra.rowid`);
     const { recibidas } = await totales([p.id]);
@@ -130,6 +131,13 @@ export function rutasPedidos({ db }: Deps) {
     const recepciones = compras.length === 0 ? [] : await db.select({ id: recepcion.id, compraId: recepcion.compraId, cantidad: recepcion.cantidad, fecha: recepcion.fecha, anuladaEn: recepcion.anuladaEn })
       .from(recepcion).where(inArray(recepcion.compraId, compras.map((k) => k.id))).orderBy(sql`recepcion.rowid`);
 
+    // Pagos y comprobantes vigentes de las compras (solo viajan a quien ve precios).
+    const idsCompra = compras.map((k) => k.id);
+    const pagos = verPrecios && idsCompra.length > 0 ? await db.select({ id: pago.id, compraId: pago.compraId, monto: pago.monto, fecha: pago.fecha, medio: pago.medio, nota: pago.nota })
+      .from(pago).where(and(inArray(pago.compraId, idsCompra), isNull(pago.anuladoEn))).orderBy(sql`pago.rowid`) : [];
+    const comprobantes = verPrecios && idsCompra.length > 0 ? await db.select({ compraId: comprobanteCompra.compraId, id: comprobante.id, tipo: comprobante.tipo, numero: comprobante.numero, monto: comprobante.monto, estado: comprobante.estado, archivoId: comprobante.archivoId })
+      .from(comprobanteCompra).innerJoin(comprobante, eq(comprobanteCompra.comprobanteId, comprobante.id)).where(and(inArray(comprobanteCompra.compraId, idsCompra), isNull(comprobante.anuladoEn))) : [];
+
     const salida = lineas.map((l) => {
       const suyas = compras.filter((k) => k.lineaId === l.id);
       const vigentes = suyas.filter((k) => k.anuladaEn === null);
@@ -142,8 +150,13 @@ export function rutasPedidos({ db }: Deps) {
       return verPrecios
         ? { ...base, cotizaciones: cotizadas.map((q, i) => ({ id: q.id, proveedor: q.proveedor, precioUnitario: q.precioUnitario, incluyeIgv: q.incluyeIgv, precioConIgv: precioConIgv(q.precioUnitario, q.incluyeIgv),
             cantidadDisponible: q.cantidadDisponible, plazoDias: q.plazoDias, referencia: q.referencia, fecha: q.fecha, masBarata: i === mejor && cotizadas.length > 1 })),
-          compras: suyas.map((k) => ({ id: k.id, anulada: k.anuladaEn !== null, proveedor: k.proveedor, cantidad: k.cantidad, precioUnitario: k.precioUnitario, incluyeIgv: k.incluyeIgv, fecha: k.fecha, recibido: recibidas.get(k.id) ?? 0,
-          recepciones: recepciones.filter((x) => x.compraId === k.id).map((x) => ({ id: x.id, cantidad: x.cantidad, fecha: x.fecha, anulada: x.anuladaEn !== null })) })) }
+          compras: suyas.map((k) => {
+            const suyosPagos = pagos.filter((x) => x.compraId === k.id);
+            const total = totalCompra(k.cantidad, k.precioUnitario, k.incluyeIgv);
+            const pagado = redondear2(suyosPagos.reduce((s, x) => s + x.monto, 0));
+            return { total, pagado, estadoPago: estadoPago(total, pagado), pagos: suyosPagos.map(({ compraId: _c, ...x }) => x), comprobantes: comprobantes.filter((x) => x.compraId === k.id).map(({ compraId: _c, ...x }) => x),
+          id: k.id, anulada: k.anuladaEn !== null, proveedorId: k.proveedorId, proveedor: k.proveedor, cantidad: k.cantidad, precioUnitario: k.precioUnitario, incluyeIgv: k.incluyeIgv, fecha: k.fecha, recibido: recibidas.get(k.id) ?? 0,
+          recepciones: recepciones.filter((x) => x.compraId === k.id).map((x) => ({ id: x.id, cantidad: x.cantidad, fecha: x.fecha, anulada: x.anuladaEn !== null })) }; }) }
         : base;
     });
     const { anuladoEn, ...cabecera } = p;
@@ -326,8 +339,8 @@ export function rutasPedidos({ db }: Deps) {
     if (!k) throw new ErrorDominio("Compra no encontrada", "no_encontrado");
     if (k.anuladaEn) throw new ErrorDominio("Esta compra ya estaba anulada", "conflicto");
     const [hecha] = await db.batch([db.update(compra).set({ anuladaEn: new Date(), anuladaPor: c.get("usuario")!.id })
-      .where(and(eq(compra.id, k.id), isNull(compra.anuladaEn), sql`not exists (select 1 from recepcion where compra_id = ${k.id} and anulada_en is null)`)).returning({ id: compra.id })]);
-    if ((hecha as { id: string }[]).length === 0) throw new ErrorDominio("La compra ya tiene mercadería recibida. Almacén debe anular primero la recepción.", "conflicto");
+      .where(and(eq(compra.id, k.id), isNull(compra.anuladaEn), sql`not exists (select 1 from recepcion where compra_id = ${k.id} and anulada_en is null)`, sql`not exists (select 1 from pago where compra_id = ${k.id} and anulado_en is null)`)).returning({ id: compra.id })]);
+    if ((hecha as { id: string }[]).length === 0) throw new ErrorDominio("La compra ya tiene mercadería recibida o pagos registrados. Anula primero la recepción y los pagos.", "conflicto");
     return c.json({ id: k.id, anulada: true });
   });
 
