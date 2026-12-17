@@ -60,13 +60,13 @@ export function App() {
             <Route path="/pedidos/nuevo" element={<NuevoPedido />} />
             <Route path="/pedidos/:id" element={<Pedido />} />
             <Route path="/compras/pendientes" element={<Pendientes soloPedidos />} />
-            <Route path="/compras/stock" element={<Materiales titulo="Stock general" />} />
-            <Route path="/compras/precios" element={<ComprasPrecios />} />
+                        <Route path="/compras/precios" element={<ComprasPrecios />} />
             <Route path="/materiales/:id/precios" element={<PreciosMaterial />} />
             <Route path="/proveedores" element={<Proveedores />} />
             <Route path="/facturas" element={<Facturas />} />
             <Route path="/resumen" element={<ResumenCompras />} />
           </Route>
+          <Route path="/compras/stock" element={<Navigate to="/materiales" replace />} />
           <Route path="/modelos" element={<Modelos />} />
           <Route path="/modelos/:id" element={<Modelo />} />
           <Route path="/materiales" element={<Materiales />} />

@@ -16,7 +16,7 @@ export function ComprasInicio() {
   return <Navigate to={destino} replace />;
 }
 
-/** Un solo módulo con todo lo de Compras: pedidos, lo que falta atender, el stock, proveedores, precios, facturas y el resumen. */
+/** Un solo módulo con todo lo de Compras: pedidos, lo que falta atender, proveedores, precios, facturas y el resumen. */
 export function ComprasLayout() {
   const { usuario } = useSesion();
   const { pathname } = useLocation();
@@ -25,7 +25,6 @@ export function ComprasLayout() {
   const pestanas = [
     { a: "/pedidos", texto: "Pedidos", ver: true, activa: pathname.startsWith("/pedidos") },
     { a: "/compras/pendientes", texto: "Pendientes de compra", ver: true },
-    { a: "/compras/stock", texto: "Stock", ver: usuario.rol !== "ventas" },
     { a: "/proveedores", texto: "Proveedores", ver: verPrecios },
     { a: "/compras/precios", texto: "Historial de precios", ver: verPrecios, activa: pathname.startsWith("/compras/precios") || /^\/materiales\/[^/]+\/precios/.test(pathname) },
     { a: "/facturas", texto: "Comprobantes", ver: verPrecios },
