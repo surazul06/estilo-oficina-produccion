@@ -19,6 +19,7 @@ import { Pendientes } from "./pages/Pendientes";
 import { Proveedores } from "./pages/Proveedores";
 import { Proyecto } from "./pages/Proyecto";
 import { Proyectos } from "./pages/Proyectos";
+import { ResumenCompras } from "./pages/Resumen";
 import { Requerimiento } from "./pages/Requerimiento";
 import { TrabajoArea } from "./pages/TrabajoArea";
 
@@ -57,6 +58,7 @@ export function App() {
           <Route path="/modelos/:id" element={<Modelo />} />
           <Route path="/materiales" element={<Materiales />} />
           <Route path="/materiales/:id/precios" element={<PreciosMaterial />} />
+          <Route path="/resumen" element={<ResumenCompras />} />
           <Route path="/facturas" element={<Facturas />} />
           <Route path="/proveedores" element={<Proveedores />} />
           <Route path="/checklists" element={<Checklists />} />

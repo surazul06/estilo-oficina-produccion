@@ -5,7 +5,7 @@ export type Accion =
   | "item.revisar" | "item.liberar" | "stock.editar" | "optimizado.registrar"
   | "avance.registrar" | "proyecto.fecha" | "proyecto.archivar" | "proyecto.eliminar" | "despacho.registrar"
   | "pedido.crear" | "pedido.corregir" | "cotizacion.registrar" | "compra.registrar" | "recepcion.registrar"
-  | "comprobante.subir" | "comprobante.controlar" | "pago.registrar";
+  | "comprobante.subir" | "comprobante.controlar" | "pago.registrar" | "resumen.ver";
 
 const PERMITIDOS: Record<Accion, readonly Rol[]> = {
   "proyecto.crear": ["ventas", "diseno", "gerencia"],
@@ -31,6 +31,8 @@ const PERMITIDOS: Record<Accion, readonly Rol[]> = {
   "comprobante.subir": ["almacen", "planta", "compras"],
   "comprobante.controlar": ["contabilidad"],
   "pago.registrar": ["compras"],
+  /** Vista general de Compras (pedidos, pagos pendientes, compras por proyecto). */
+  "resumen.ver": ["gerencia"],
 };
 
 /** El administrador puede todo; el visor, nada. */

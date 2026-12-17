@@ -6,7 +6,7 @@ const PERMITIDOS_PARA_PRUEBA: Record<Accion, true> = {
   "proyecto.crear": true, "item.cargar": true, "biblioteca.editar": true, "checklist.editar": true, "item.revisar": true,
   "item.liberar": true, "stock.editar": true, "optimizado.registrar": true, "avance.registrar": true, "proyecto.fecha": true, "proyecto.archivar": true, "proyecto.eliminar": true, "despacho.registrar": true,
   "pedido.crear": true, "pedido.corregir": true, "cotizacion.registrar": true, "compra.registrar": true, "recepcion.registrar": true,
-  "comprobante.subir": true, "comprobante.controlar": true, "pago.registrar": true,
+  "comprobante.subir": true, "comprobante.controlar": true, "pago.registrar": true, "resumen.ver": true,
 };
 
 test("matriz de permisos del spec", () => {
@@ -51,6 +51,7 @@ test("cada acción la pueden exactamente los roles del spec", () => {
     "comprobante.subir": ["almacen", "planta", "compras"],
     "comprobante.controlar": ["contabilidad"],
     "pago.registrar": ["compras"],
+    "resumen.ver": ["gerencia"],
   };
   for (const [accion, roles] of Object.entries(esperado) as [Accion, Rol[]][]) {
     expect(ROLES.filter((r) => r !== "admin" && puede(r, accion))).toEqual(ROLES.filter((r) => roles.includes(r)));
