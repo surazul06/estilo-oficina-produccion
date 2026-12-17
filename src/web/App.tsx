@@ -3,7 +3,7 @@ import { Layout } from "./Layout";
 import { SesionProvider, useSesion } from "./sesion";
 import { Checklists } from "./pages/Checklists";
 import { Facturas } from "./pages/Facturas";
-import { ComprasLayout } from "./pages/Compras";
+import { ComprasInicio, ComprasLayout } from "./pages/Compras";
 import { ComprasPrecios } from "./pages/ComprasPrecios";
 import { Despiece } from "./pages/Despiece";
 import { Etiquetas } from "./pages/Etiquetas";
@@ -22,6 +22,7 @@ import { Proveedores } from "./pages/Proveedores";
 import { Proyecto } from "./pages/Proyecto";
 import { Proyectos } from "./pages/Proyectos";
 import { ResumenCompras } from "./pages/Resumen";
+import { Inicio } from "./pages/Inicio";
 import { Requerimiento } from "./pages/Requerimiento";
 import { TrabajoArea } from "./pages/TrabajoArea";
 
@@ -43,7 +44,7 @@ export function App() {
       <Routes>
         <Route path="/entrar" element={<Login />} />
         <Route element={<Protegida />}>
-          <Route path="/" element={<Navigate to="/proyectos" replace />} />
+          <Route path="/" element={<Inicio />} />
           <Route path="/pendientes" element={<Pendientes />} />
           <Route path="/proyectos" element={<Proyectos />} />
           <Route path="/proyectos/:id" element={<Proyecto />} />
@@ -53,7 +54,7 @@ export function App() {
           <Route path="/proyectos/:id/optimizacion" element={<Optimizacion />} />
           <Route path="/proyectos/:id/trabajo" element={<TrabajoArea />} />
           <Route path="/proyectos/:id/etiquetas" element={<Etiquetas />} />
-          <Route path="/compras" element={<Navigate to="/pedidos" replace />} />
+          <Route path="/compras" element={<ComprasInicio />} />
           <Route element={<ComprasLayout />}>
             <Route path="/pedidos" element={<Pedidos />} />
             <Route path="/pedidos/nuevo" element={<NuevoPedido />} />

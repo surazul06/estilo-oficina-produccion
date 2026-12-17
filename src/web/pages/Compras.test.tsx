@@ -26,15 +26,15 @@ test("el menú tiene un solo «Compras» y las pestañas dependen del rol", asyn
   const menu = Array.from(document.querySelectorAll('nav[aria-label="Principal"] a')).map((a) => a.textContent);
   expect(menu).toContain("Compras");
   expect(menu).not.toContain("Pedidos");
-  expect(menu).not.toContain("Facturas");
-  expect(tabs()).toEqual(["Pedidos", "Por atender", "Stock", "Proveedores", "Historial de precios", "Facturas"]);
+  expect(menu).not.toContain("Comprobantes");
+  expect(tabs()).toEqual(["Pedidos", "Pendientes de compra", "Stock", "Proveedores", "Historial de precios", "Comprobantes"]);
 });
 
-test("ventas solo ve Pedidos y Por atender; el administrador además ve Resumen", async () => {
+test("ventas solo ve Pedidos y Pendientes de compra; el administrador además ve Resumen", async () => {
   await conDatos("ventas");
   montar("/pedidos");
   await screen.findByRole("heading", { name: "Pedidos" });
-  expect(tabs()).toEqual(["Pedidos", "Por atender"]);
+  expect(tabs()).toEqual(["Pedidos", "Pendientes de compra"]);
   document.body.innerHTML = "";
 });
 
@@ -42,7 +42,7 @@ test("el administrador ve todas las pestañas, con Resumen al final", async () =
   await conDatos("admin");
   montar("/pedidos");
   await screen.findByRole("heading", { name: "Pedidos" });
-  expect(tabs()).toEqual(["Pedidos", "Por atender", "Stock", "Proveedores", "Historial de precios", "Facturas", "Resumen"]);
+  expect(tabs()).toEqual(["Pedidos", "Pendientes de compra", "Stock", "Proveedores", "Historial de precios", "Comprobantes", "Resumen"]);
 });
 
 test("las pantallas de Compras (detalle de pedido, historial por material) mantienen las pestañas y marcan la suya", async () => {
@@ -50,15 +50,15 @@ test("las pantallas de Compras (detalle de pedido, historial por material) manti
   montar(`/materiales/${f.reg}/precios`);
   await screen.findByRole("heading", { name: /Historial de precios:/ });
   expect(tabs()).toContain("Pedidos");
-  const activa = Array.from(document.querySelectorAll('nav[aria-label="Compras"] a')).find((a) => a.className.includes("bg-white"));
+  const activa = Array.from(document.querySelectorAll('nav[aria-label="Compras"] a')).find((a) => a.className.includes("bg-blue-600"));
   expect(activa?.textContent).toBe("Historial de precios");
   expect(pedidoId).toBeTruthy();
 });
 
-test("«Por atender» muestra solo lo de pedidos, incluido el grupo Stock", async () => {
+test("«Pendientes de compra» muestra solo lo de pedidos, incluido el grupo Stock", async () => {
   await conDatos("compras");
   montar("/compras/pendientes");
-  await screen.findByRole("heading", { name: "Por atender en Compras" });
+  await screen.findByRole("heading", { name: "Pendientes de compra" });
   await screen.findByRole("heading", { name: "Stock" });
 });
 
@@ -100,4 +100,18 @@ test("quien no puede editar stock (planta) no ve la carga desde Excel", async ()
   montar("/materiales");
   await screen.findByRole("heading", { name: "Materiales" });
   expect(screen.queryByRole("heading", { name: "Cargar stock desde Excel" })).toBeNull();
+});
+
+test("al entrar a Compras cada rol cae en lo que más usa", async () => {
+  await conDatos("contabilidad");
+  montar("/compras");
+  await screen.findByRole("heading", { name: "Comprobantes" });
+});
+
+test("el inicio muestra los módulos del rol con su descripción", async () => {
+  await conDatos("ventas");
+  montar("/");
+  await screen.findByRole("heading", { name: "Inicio" });
+  expect(screen.queryByText("Biblioteca de materiales, colores e imágenes.")).toBeNull();
+  expect(screen.getByText("Pedidos, proveedores, precios, comprobantes y stock general.")).toBeTruthy();
 });
