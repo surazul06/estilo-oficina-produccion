@@ -1,7 +1,7 @@
 /**
  * Fotos de internet para los materiales; Almacén elige una.
- * Con GOOGLE_CSE_KEY y GOOGLE_CSE_CX (Google Programmable Search) se buscan fotos de productos reales;
- * sin ellas se usa Openverse (imágenes con licencia abierta, sin clave), que sirve poco para productos.
+ * Con SERPER_API_KEY (serper.dev, resultados de Google Imágenes) se buscan fotos de productos reales;
+ * sin ella se usa Openverse (imágenes con licencia abierta, sin clave), que sirve poco para productos.
  */
 export interface OpcionFoto { url: string; titulo: string; fuente: string }
 export interface BuscadorFotos {
@@ -33,27 +33,33 @@ async function descargar(url: string): Promise<Uint8Array> {
   return b;
 }
 
-/** Google Programmable Search (búsqueda de imágenes): 100 consultas al día gratis. Se guardan las miniaturas de Google. */
-export function buscadorGoogle(clave: string, cx: string): BuscadorFotos {
+/** Serper.dev (resultados de Google Imágenes): 2.500 búsquedas gratis al crear la cuenta. Se guardan las miniaturas de Google. */
+export function buscadorSerper(clave: string): BuscadorFotos {
   return {
     async buscar(consulta) {
-      const r = await fetch(`https://www.googleapis.com/customsearch/v1?${new URLSearchParams({ key: clave, cx, q: consulta, searchType: "image", num: "8", safe: "active", gl: "pe", hl: "es" })}`, { headers: UA, signal: AbortSignal.timeout(10_000) });
+      const r = await fetch("https://google.serper.dev/images", {
+        method: "POST",
+        headers: { ...UA, "x-api-key": clave, "content-type": "application/json" },
+        body: JSON.stringify({ q: consulta, gl: "pe", hl: "es", num: 8 }),
+        signal: AbortSignal.timeout(10_000),
+      });
       if (!r.ok) {
-        const e = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
-        throw new Error(`Google respondió ${r.status}${e?.error?.message ? `: ${e.error.message}`.slice(0, 220) : ""}`);
+        const e = (await r.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(`Serper respondió ${r.status}${e?.message ? `: ${e.message}`.slice(0, 220) : ""}`);
       }
-      const d = (await r.json()) as { items?: { title?: string; displayLink?: string; image?: { thumbnailLink?: string } }[] };
-      return (d.items ?? [])
-        .map((x) => ({ url: x.image?.thumbnailLink ?? "", titulo: x.title ?? "", fuente: x.displayLink ?? "" }))
-        .filter((x) => urlDeFotoValida(x.url));
+      const d = (await r.json()) as { images?: { title?: string; thumbnailUrl?: string; domain?: string; source?: string }[] };
+      return (d.images ?? [])
+        .map((x) => ({ url: x.thumbnailUrl ?? "", titulo: x.title ?? "", fuente: x.domain ?? x.source ?? "" }))
+        .filter((x) => urlDeFotoValida(x.url))
+        .slice(0, 8);
     },
     descargar,
   };
 }
 
-/** Google si hay clave y buscador configurados; si no, Openverse. */
+/** Serper si hay SERPER_API_KEY; si no, Openverse. */
 export function buscadorDeEntorno(env: Record<string, string | undefined>): BuscadorFotos {
-  return env.GOOGLE_CSE_KEY && env.GOOGLE_CSE_CX ? buscadorGoogle(env.GOOGLE_CSE_KEY, env.GOOGLE_CSE_CX) : buscadorOpenverse();
+  return env.SERPER_API_KEY ? buscadorSerper(env.SERPER_API_KEY) : buscadorOpenverse();
 }
 
 export function buscadorOpenverse(): BuscadorFotos {
