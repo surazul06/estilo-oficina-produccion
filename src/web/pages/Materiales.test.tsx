@@ -121,3 +121,19 @@ test("Planta ve la ubicación pero no puede editarla", async () => {
   await screen.findByText("estante 3");
   expect(screen.queryByRole("button", { name: "Editar ubicación" })).toBeNull();
 });
+
+test("almacén sube el Excel oficial: ve la vista previa y al confirmar quedan los materiales con su stock", async () => {
+  const { readFileSync } = await import("node:fs");
+  const bytes = readFileSync(new URL("../../api/rutas/fixtura-almacen.xlsx", import.meta.url));
+  await entornoWeb("almacen");
+  montar("/almacen");
+  const entrada = await screen.findByLabelText("Archivo Excel (.xlsx)");
+  const archivo = new File([bytes], "DICIEMBRE.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  fireEvent.change(entrada, { target: { files: [archivo] } });
+  await screen.findByText(/Vista previa/);
+  expect(screen.getByText("BISAGRAS LATERALES")).toBeTruthy();
+  expect(screen.getByText(/No se cargó: HERRAMIENTAS/)).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: /Cargar 4 filas al stock/ }));
+  await screen.findByText(/Listo, el stock quedó cargado/);
+  await waitFor(() => expect(screen.getAllByText("BISAGRAS CENTRAL").length).toBeGreaterThan(0));
+});

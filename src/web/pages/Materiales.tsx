@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
+import { CargaExcelAlmacen } from "../componentes/CargaExcelAlmacen";
 import { CargaStock } from "../componentes/CargaStock";
 import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { useSesion } from "../sesion";
@@ -86,6 +87,8 @@ export function Materiales() {
         <h1 className="text-2xl font-bold">Almacén</h1>
         <p className="text-sm text-gray-600">Materiales, ubicación y stock por color.</p>
       </div>
+
+      {editor && <CargaExcelAlmacen alAplicar={recargar} />}
 
       {editor && <CargaStock alAplicar={recargar} />}
 
