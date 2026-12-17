@@ -122,7 +122,7 @@ test("Planta ve la ubicación pero no puede editarla", async () => {
   expect(screen.queryByRole("button", { name: "Editar ubicación" })).toBeNull();
 });
 
-test("almacén sube el Excel oficial: ve la vista previa y al confirmar quedan los materiales con su stock", async () => {
+test("almacén sube el Excel oficial: se carga solo, sin confirmar, y muestra qué quedó", async () => {
   const { readFileSync } = await import("node:fs");
   const bytes = readFileSync(new URL("../../api/rutas/fixtura-almacen.xlsx", import.meta.url));
   await entornoWeb("almacen");
@@ -130,10 +130,18 @@ test("almacén sube el Excel oficial: ve la vista previa y al confirmar quedan l
   const entrada = await screen.findByLabelText("Archivo Excel (.xlsx)");
   const archivo = new File([bytes], "DICIEMBRE.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   fireEvent.change(entrada, { target: { files: [archivo] } });
-  await screen.findByText(/Vista previa/);
-  expect(screen.getByText("BISAGRAS LATERALES")).toBeTruthy();
-  expect(screen.getByText(/No se cargó: HERRAMIENTAS/)).toBeTruthy();
-  fireEvent.click(await screen.findByRole("button", { name: /Cargar 4 filas al stock/ }));
-  await screen.findByText(/Listo, el stock quedó cargado/);
+  await screen.findByText(/Listo, el stock quedó cargado. 3 materiales nuevos/);
+  expect(screen.queryByRole("button", { name: /Cargar .* al stock/ })).toBeNull();
   await waitFor(() => expect(screen.getAllByText("BISAGRAS CENTRAL").length).toBeGreaterThan(0));
+});
+
+test("almacén agrega a mano un material que no viene en el Excel, con su stock inicial", async () => {
+  await entornoWeb("almacen");
+  montar("/almacen");
+  fireEvent.click(await screen.findByText("Agregar un material nuevo"));
+  fireEvent.input(await screen.findByLabelText("Nombre"), { target: { value: "REMACHES POP" } });
+  fireEvent.input(screen.getByLabelText("Cantidad inicial (opcional)"), { target: { value: "12" } });
+  fireEvent.click(screen.getByRole("button", { name: "Agregar material" }));
+  await screen.findByText("Se agregó «REMACHES POP».");
+  await waitFor(() => expect(screen.getAllByText("REMACHES POP").length).toBeGreaterThan(0));
 });
