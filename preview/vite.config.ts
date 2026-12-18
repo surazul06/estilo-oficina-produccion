@@ -1,0 +1,27 @@
+import {defineConfig} from 'vite'
+import react from '@vitejs/plugin-react'
+import tailwind from '@tailwindcss/vite'
+import {resolve,dirname} from 'node:path'
+
+// Reutilizar las pantallas de la aplicación, con datos locales solo en esta compilación.
+export default defineConfig({
+  plugins:[{
+    name:'almacen-aislado',enforce:'pre',
+    resolveId(source,importer){
+      if(source==='/src/web/main.tsx')return resolve('preview/web/main.tsx')
+      if(!importer||!source.startsWith('.'))return
+      for(const name of ['api','subida','sesion']){
+        if(resolve(dirname(importer),source)===resolve('src/web',name))return resolve('preview/web',name+'.ts')
+      }
+    },
+    transformIndexHtml(html){
+      return html.replace(/<link rel="manifest".*?\/>/,'').replace('<title>Estilo Oficina</title>','<meta http-equiv="Content-Security-Policy" content="connect-src \'none\'; img-src \'self\' blob: data:; form-action \'none\'; object-src \'none\'"><title>Almacén · V8 de prueba</title>')
+    },
+    generateBundle(_,bundle){
+      const paths=Object.values(bundle).flatMap(x=>x.type==='chunk'?Object.keys(x.modules):[])
+      if(!paths.some(x=>x.endsWith('/preview/web/main.tsx'))||paths.some(x=>/\/src\/(api\/|web\/(api|sesion|subida|main)\.tsx?$)/.test(x)))this.error('No se pudo garantizar el aislamiento de la prueba')
+    }
+  },react(),tailwind()],
+  resolve:{alias:{'@':resolve('src')}},
+  build:{outDir:'dist'}
+})

@@ -1,0 +1,189 @@
+import {readGear,mergeGear} from './gear'
+import {plan} from './plan'
+import {move,reconcile} from './inventory'
+import {estadoPedido,estadoLinea,validarCompra,validarRecepcion} from '../../src/domain/pedidos'
+import {estadoPago,totalCompra,estadoInicialComprobante,redondear2} from '../../src/domain/pagos'
+import {masBarata,precioConIgv} from '../../src/domain/precios'
+import {esUnidadEntera} from '../../src/domain/unidades'
+import {normalizarTexto as norm} from '../../src/domain/texto'
+import {pendientesDe} from '../../src/domain/pendientes'
+import {leerExcelAlmacen,compararConPlataforma} from './excel'
+import {parsearCsvMateriales} from '../../src/domain/csv-materiales'
+import {analizarCargaStock} from '../../src/domain/carga-stock'
+import {puede,puedeVerPrecios} from '../../src/domain/permisos'
+import {rol} from './sesion'
+import {urlArchivo,subirArchivo} from './subida'
+import xlsx from 'read-excel-file/universal-single-thread'
+export class ErrorApi extends Error{}
+const now=()=>new Date().toISOString(),uid=()=>crypto.randomUUID(),sum=(xs,f)=>redondear2(xs.reduce((t,x)=>t+f(x),0)),eq=(x,y)=>norm(x||'')===norm(y||'')
+const check=(ok,msg='Operación no disponible')=>{if(!ok)throw Error(msg)}
+const allow=action=>check(puede(rol,action),'Cambia al rol autorizado para esta operación.')
+function material(id,nombre,tipo,unidadCompra,cantidad?,ubicacion=null,color=null){return {id,nombre,tipo,unidadCompra,unidadConsumo:unidadCompra,unidad:unidadCompra,ubicacion,stock:cantidad==null?[]:[{color,cantidad,actualizadoEn:now()}],imagenUrl:null,merma:0,factorConversion:1}}
+function stock(m,color){return m.stock.find(s=>eq(s.color,color))}
+export const projects=['Ejemplo A','Ejemplo B','Ejemplo C','Ejemplo D','Ejemplo E','Ejemplo F'].map((n,i)=>({id:'p'+i,nombre:'OP-'+(248-i)+' · '+n,items:[{id:'i'+i,descripcion:['Casilleros','Escritorios','Estanterías','Mesas de reunión','Archivadores','Módulos bajos'][i]}]}))
+const names={admin:'Administrador',almacen:'Almacén',planta:'Planta',compras:'Compras',coordinacion:'Coordinación',contabilidad:'Contabilidad',gerencia:'Gerencia',ventas:'Ventas',diseno:'Diseño',visor:'Visor'}
+function pedido(id,proyectoId,lineas,nota='',rolSolicitante=rol){return {id,proyectoId,proyecto:projects.find(p=>p.id==proyectoId)?.nombre||null,motivo:proyectoId?'proyecto':'stock',solicitante:names[rolSolicitante],rolSolicitante,creadoEn:now(),nota,lineas:lineas.map(l=>({id:uid(),cotizaciones:[],compras:[],color:null,...l}))}}
+export const demo=false,key='eo:v8:inventario'
+import {canon,oval} from './lotes'
+export function seed(sample=false){
+ const mats=[{...material('oval',oval,'tubo','m'),standard:3000},material('mel','Melamina 18 mm','melamina','plancha')]
+ if(sample)mats.unshift(material('a','Bisagra de cazoleta','accesorio','unidad',48,'Estante A'),material('b','Garrucha con freno','accesorio','unidad',2),material('c','Tornillo de madera','accesorio','unidad',0),material('d','Tirador metálico','accesorio','unidad',24),material('e','Cinta de embalaje','insumo','rollo',5))
+ return {mats,orders:[],docs:[],moves:[],pieces:[],imports:[],cutLog:[],pendingLengths:[],tools:[],sample}
+}
+export function db(){return JSON.parse(localStorage.getItem(key)||'null')||seed(true)}
+export function totals(d){
+ const {orders,mats,docs}=d,ks=[],history=[],providers=new Map()
+ for(const p of orders){
+ for(const l of p.lineas){
+ const m=mats.find(x=>x.id==l.materialId);l.material=m.nombre;l.unidad=m.unidadCompra
+ l.comprado=0;l.recibido=0
+ for(const k of l.compras){
+ k.recibido=k.recepciones.filter(r=>!r.anulada).reduce((s,r)=>s+r.cantidad,0)
+ k.total=totalCompra(k.cantidad,k.precioUnitario,k.incluyeIgv);k.pagado=sum(k.pagos,x=>x.monto);k.estadoPago=estadoPago(k.total,k.pagado);k.comprobantes=docs.filter(f=>f.compraIds.includes(k.id))
+ if(!k.anulada){l.comprado+=k.cantidad;l.recibido+=k.recibido;ks.push({...k,pedidoId:p.id,destino:p.proyecto||'Stock',proyectoId:p.proyectoId,pendiente:redondear2(k.total-k.pagado),sinComprobante:!k.comprobantes.length,compraId:k.id})}
+ }
+ l.estado=estadoLinea(l.cantidad,l.comprado,l.recibido)
+ const cheapest=masBarata(l.cotizaciones)
+ for(const x of [...l.cotizaciones,...l.compras]){
+ x.precioConIgv=precioConIgv(x.precioUnitario,x.incluyeIgv);x.masBarata=l.cotizaciones[cheapest]===x
+ if(x.anulada||p.cancelado)continue
+ const id=norm(x.proveedor);providers.set(id,{id,nombre:x.proveedor,contacto:null,telefono:null,enlace:null})
+ history.push({...x,materialId:m.id,color:l.color,tipo:x.pagos?'compra':'cotizacion',cantidad:x.cantidad??x.cantidadDisponible??null,precio:x.precioConIgv})
+ }
+ }
+ p.estado=p.cancelado?'anulado':estadoPedido(p.lineas.map(l=>l.estado))
+ }
+ history.sort((a,b)=>b.fecha.localeCompare(a.fecha))
+ const prov=[...providers.values()].map(v=>{let hits=ks.filter(x=>x.proveedorId==v.id);return {...v,compras:hits.length,ultimaCompra:hits.map(x=>x.fecha).sort().pop()||null}})
+ return {ks,history,prov}
+}
+export async function api(path,opt={}){
+ const u=new URL(path,location.origin),q=u.searchParams,route=u.pathname.slice(5),[type,id,act,sub,op]=route.split('/'),method=opt.method||'GET',input=type!='stock'&&id!='importar'&&typeof opt.body=='string'?JSON.parse(opt.body):{},d=db(),before=localStorage.getItem(key),{mats,orders,docs}=d,{ks,history,prov}=totals(d),m=mats.find(x=>x.id==id),p=orders.find(x=>x.id==id)
+ const all=orders.flatMap(p=>p.lineas.map(l=>({l,p}))),pairs=all.flatMap(v=>v.l.compras.map(k=>({...v,k}))),visible=puedeVerPrecios(rol)
+ const subset=(x)=>visible?x:{...x,lineas:x.lineas.map(({compras,cotizaciones,...l})=>l)}
+ if(method=='GET'){
+ if(type=='proyectos')return id?projects.find(x=>x.id==id):projects
+ if(type=='archivos')return {url:await urlArchivo(id)}
+ if(type=='materiales'){
+ if(!id)return Promise.all(mats.map(async x=>({...x,imagenUrl:x.archivoId?await urlArchivo(x.archivoId):x.imagenUrl,libre:x.stock.length?x.stock.reduce((sum,c)=>sum+plan(d,x,c.color).available,0):null})))
+ if(id=='parecidos'){const tokens=norm(q.get('nombre')).split(' ').filter(t=>t.length>2);return mats.filter(x=>tokens.some(t=>norm(x.nombre).includes(t))).slice(0,6)}
+ if(act=='fotos')throw Error('La búsqueda externa está desactivada en pruebas. Puedes cargar una foto local.')
+ if(act=='historial-precios')return {material:m,filas:history.filter(x=>x.materialId==id)}
+ }
+ if(type=='pedidos')return id?subset(p):orders.filter(x=>!q.get('estado')||q.get('estado')==x.estado).map(subset)
+ if(type=='pedidos-pendientes-de-material'){
+ const mid=q.get('materialId'),color=q.get('color')
+ return {enStock:stock(mats.find(x=>x.id==mid),color)?.cantidad??null,pendientes:all.filter(({p,l})=>!p.cancelado&&l.materialId==mid&&eq(l.color,color)&&l.cantidad>l.recibido+1e-9).map(({p,l})=>({pedidoId:p.id,solicitante:p.solicitante,proyecto:p.proyecto,pedido:l.cantidad,comprado:l.comprado,recibido:l.recibido,porRecibir:l.cantidad-l.recibido}))}}
+ if(type=='pendientes')return pendientesDe(rol,[],{liberacionActiva:false},orders.filter(x=>!x.cancelado).map(x=>({...x,proyectoActivo:true,lineas:x.lineas.map(l=>({...l,pedido:l.cantidad}))})))
+ if(type=='proveedores')return prov
+ if(type=='materiales-precios')return mats.flatMap(x=>{let h=history.filter(v=>v.materialId==x.id);return h.length?[{materialId:x.id,material:x.nombre,unidad:x.unidadCompra,ultimo:h[0],masBajo:h.reduce((a,b)=>a.precio<=b.precio?a:b),proveedores:new Set(h.map(y=>norm(y.proveedor))).size,registros:h.length}]:[]})
+ if(type=='comprobantes')return docs.filter(x=>x.estado==q.get('estado'))
+ if(type=='resumen-compras'){
+ const pendiente=ks.filter(x=>x.estadoPago!='pagado'),total=xs=>({comprado:sum(xs,x=>x.total),pagado:sum(xs,x=>x.pagado)}),count=s=>docs.filter(x=>x.estado==s).length
+ return {pedidosPorEstado:Object.fromEntries(['pedido','en_compra','recibido_parcial','recibido','anulado'].map(s=>[s,orders.filter(p=>p.estado==s).length])),pagos:{pendienteTotal:sum(pendiente,x=>x.pendiente),comprasPorPagar:pendiente.length,lista:pendiente},comprobantes:{porControlar:count('pendiente'),enRevision:count('en_revision'),controlados:count('controlado'),comprasSinComprobante:ks.filter(x=>x.sinComprobante).length},porProyecto:[...new Set(ks.map(x=>x.proyectoId))].map(proyectoId=>{let hits=ks.filter(x=>x.proyectoId==proyectoId);return {proyectoId,nombre:hits[0].destino,compras:hits.length,...total(hits)}}),totales:total(ks)}
+ }
+ throw Error('No se encontró la vista solicitada')
+ }
+ let result={},message='Cambios guardados localmente'
+ const addMat=(nombre,tipo,unidad)=>{check(nombre.trim()&&unidad.trim(),'Completa nombre y unidad');check(!mats.some(x=>eq(x.nombre,nombre)),'Ya hay un material con ese nombre');let v=material(uid(),nombre,tipo,unidad);mats.push(v);return v}
+ if(type=='stock'){
+ allow('stock.editar')
+ if(id=='excel'){
+ if(d.sample){
+ check(!localStorage.getItem(key+'-local'),'Hay un inventario local previo. Pulsa Abrir inventario local antes de cargar otro archivo.')
+ if(before&&!confirm('La carga iniciará un inventario local independiente. Los cambios de ejemplo se conservarán en el modo de muestra. ¿Continuar?'))throw Error('Importación cancelada')
+ if(before)localStorage.setItem(key+'-sample',before)
+ const fresh=seed();mats.splice(0,mats.length,...fresh.mats);for(const k of Object.keys(d))delete d[k]; Object.assign(d,fresh,{mats})
+ }
+ let sheets;try{sheets=await xlsx(opt.body)}catch{throw Error('No se pudo leer el Excel .xlsx')}
+ const {items,avisos,hojasOmitidas}=leerExcelAlmacen(sheets),filas=compararConPlataforma(items.map(x=>({...x,nombre:canon(x.nombre)})),mats)
+ check(!avisos.some(x=>x.includes('aparece dos veces')),'Hay filas repetidas. Corrige los duplicados antes de importar. '+avisos.filter(x=>x.includes('aparece dos veces')).map(x=>x.split(': se usó')[0]).join(' · '))
+ const gear=readGear(sheets,avisos);if(gear.length)hojasOmitidas.splice(0,hojasOmitidas.length,...hojasOmitidas.filter(x=>norm(x)!=='herramientas'))
+ check(filas.length||gear.length,'No encontré cantidades en el archivo oficial.')
+ const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',opt.body))).join('-')
+ check(!d.imports?.some(b=>b.fingerprint===fingerprint&&!b.undone),'Este Excel ya se procesó. Consulta el historial.')
+ check(localStorage.getItem(key)===before,'El inventario cambió durante la lectura. Vuelve a elegir el archivo.')
+ const fileId=typeof indexedDB!='undefined'?await subirArchivo(new Blob([opt.body])):null
+ for(const f of filas){
+ if(f.piezas&&!f.materialId&&f.piezas.some(p=>p.l>6000)&&f.piezas.some(p=>p.l>0&&p.l<=6000)){
+ f.observadas=f.piezas.filter(p=>p.l>6000)
+ f.piezas=f.piezas.filter(p=>p.l<=6000)
+ f.cantidad=f.piezas.reduce((sum,p)=>sum+p.l*p.n,0)/1000
+ avisos.push(f.material+' · largos mayores de 6 m apartados. Revisa Piezas y retazos.')
+ }
+ }
+ const batch=reconcile(d,filas,{fingerprint,name:opt.name||'Inventario.xlsx',fileId,avisos,hojasOmitidas},addMat)
+ for(const f of filas)if(f.move&&f.observadas){
+ f.held=[]
+ for(const p of f.observadas)d.pendingLengths.push({...p,mid:f.materialId,id:uid(),cell:f.hoja+' · '+p.l+' mm'})
+ }
+ mergeGear(d,batch,gear)
+ if(typeof DOMParser!=='undefined'&&typeof indexedDB!=='undefined')try{
+  const {attach}=await import('./images')
+  await attach(opt.body,sheets,d,batch,subirArchivo)
+ }catch{batch.avisos.push('No se pudieron recuperar las imágenes. El inventario se procesó sin ellas.')}
+ message='Excel procesado · '+filas.filter(x=>x.reason).length+' por revisar'
+ const count=s=>filas.filter(f=>!f.reason&&f.accion==s).length
+ result={aplicado:true,avisos,hojasOmitidas,filas,resumen:{materialesNuevos:filas.filter(x=>x.status=="Creado").length,actualiza:count('actualiza'),sinCambio:count('sin_cambio'),cambios:filas.length-count('sin_cambio')}}
+ }else{
+ const {filas,errorGeneral}=analizarCargaStock(opt.body,mats);check(!errorGeneral,errorGeneral)
+ for(let f of filas.filter(x=>['actualiza','crea'].includes(x.accion))){const v=mats.find(x=>x.id==f.materialId);move(d,v,f.color,f.cantidad,'Conteo CSV');if(f.ubicacion)v.ubicacion=f.ubicacion}
+ result={filas}
+ }
+ }else if(type=='materiales'){
+ allow(id=='desde-pedido'?'pedido.crear':'stock.editar')
+ if(id=='importar'){
+ const {validos,errores}=parsearCsvMateriales(opt.body)
+ for(const x of validos){const v=addMat(x.nombre,x.tipo,x.unidadCompra);Object.assign(v,x)}
+ result={importados:validos.length,errores}
+ }else if(!id||id=='desde-pedido')result=addMat(input.nombre,input.tipo,input.unidadCompra||input.unidad)
+ else if(act=='stock'){check(!(['tubo','perfil'].includes(m.tipo)&&m.unidadCompra==='m'),'Usa Piezas y retazos para modificar los largos.');move(d,m,input.color,input.cantidad,'Conteo manual')}
+ else if(act=='imagen'){m.archivoId=input.archivoId;m.imagenUrl=null;m.photo=input.archivoId?{source:input.source||'Archivo local',state:input.state||'Referencial',by:rol,at:now()}:null}
+ else if(act=='foto-web'){m.imagenUrl=input.url;m.archivoId=null;m.photo={state:"Referencial",source:input.source||'Catálogo de muestra',by:rol,at:now()}}
+ else Object.assign(m,input)
+ }else if(type=='pedidos'){
+ if(!id){
+ allow('pedido.crear');check(input.lineas.length,'Agrega una línea')
+ for(let l of input.lineas){let mat=mats.find(x=>x.id==l.materialId);check(l.cantidad>0&&(!esUnidadEntera(mat.unidadCompra)||Number.isInteger(l.cantidad)),'Revisa las cantidades')}
+ result=pedido(uid(),input.proyectoId||null,input.lineas,input.nota);result.itemId=input.itemId;orders.unshift(result)
+ }else if(id=='lineas'){
+ const {p,l}=all.find(v=>v.l.id==act);check(!p.cancelado)
+ if(!sub){allow('pedido.corregir')
+ if(method=='DELETE'){check(p.lineas.length>1&&!l.comprado,'No puedes quitar la única línea o una línea con compras.');p.lineas=p.lineas.filter(v=>v!==l)}
+ else{check(input.cantidad>0&&input.cantidad>=l.comprado&&(!esUnidadEntera(l.unidad)||Number.isInteger(input.cantidad)),'Revisa la cantidad y las unidades ya compradas.');l.cantidad=input.cantidad}
+ }else{
+ const v=input.proveedor.nombre.trim();check(v&&input.precioUnitario>=0,'Revisa proveedor y precio')
+ if(sub=='cotizaciones'){allow('cotizacion.registrar');l.cotizaciones.push({cantidadDisponible:null,plazoDias:null,referencia:null,...input,id:uid(),proveedor:v,fecha:now()})}
+ else{allow('compra.registrar');validarCompra(l.cantidad,l.comprado,input.cantidad);check(!esUnidadEntera(l.unidad)||Number.isInteger(input.cantidad),'Ingresa una cantidad entera');l.compras.push({...purchase(v,input.precioUnitario,input.cantidad),incluyeIgv:input.incluyeIgv});message='Compra registrada · Pendiente de recepción'}
+ }
+ }else{allow('pedido.corregir');check(!p.lineas.some(l=>l.comprado),'Anula las compras primero');p.cancelado=true}
+ }else if(type=='cotizaciones'){
+ allow('cotizacion.registrar');all.forEach(({l})=>l.cotizaciones=l.cotizaciones.filter(x=>x.id!=id))
+ }else if(type=='compras'){
+ let {l,k}=pairs.find(v=>v.k.id==id);check(!k.anulada)
+ if(act=='recepciones'){
+ allow('recepcion.registrar');validarRecepcion(k.cantidad,k.recibido,input.cantidad);const v=mats.find(x=>x.id==l.materialId);move(d,v,l.color,(stock(v,l.color)?.cantidad||0)+input.cantidad,'Recepción',k.proveedor);k.recepciones.push({id:uid(),fecha:now(),cantidad:input.cantidad});message='Recepción guardada · Stock actualizado'
+ }else if(act=='pagos'){
+ allow('pago.registrar');check(input.monto>0&&k.pagado+input.monto<=k.total+.100001,'El monto supera el saldo de la compra');k.pagos.push({id:uid(),fecha:now(),...input})
+ }else{allow('compra.registrar');check(!k.recibido&&!k.pagos.length,'Anula primero las recepciones y los pagos.');k.anulada=true}
+ }else if(type=='recepciones'){
+ allow('recepcion.registrar');const {k,l}=pairs.find(v=>v.k.recepciones.some(r=>r.id==id)),r=k.recepciones.find(x=>x.id==id);check(!r.anulada);const v=mats.find(x=>x.id==l.materialId);move(d,v,l.color,(stock(v,l.color)?.cantidad||0)-r.cantidad,'Anulación',k.proveedor);r.anulada=true
+ }else if(type=='pagos'){allow('pago.registrar');pairs.forEach(({k})=>k.pagos=k.pagos.filter(x=>x.id!=id))}
+ else if(type=='comprobantes'){
+ const f=docs.find(v=>v.id==id)
+ if(act=='controlar'){allow('comprobante.controlar');f.estado='controlado'}
+ else if(id){allow('comprobante.subir');check(f.estado!='controlado');d.docs=docs.filter(v=>v.id!=id)}
+ else{
+ allow('comprobante.subir');check(!docs.some(x=>eq(x.numero,input.numero)&&x.proveedorId==input.proveedorId),'Número repetido para el proveedor')
+ const group=ks.filter(k=>input.compraIds.includes(k.id)),esperado=sum(group,x=>x.total)
+ check(group.length&&group.every(x=>x.proveedorId===input.proveedorId),'Compras de proveedores distintos')
+ docs.unshift({...input,id:uid(),proveedor:group[0].proveedor,esperado,estado:estadoInicialComprobante(input.monto,esperado),subidoPor:names[rol],pedidos:[...new Set(group.map(x=>x.pedidoId))],fecha:now()})
+ }
+ }else throw Error('Operación desconocida')
+ totals(d)
+ for(let {k} of pairs)delete k.comprobantes
+ check(localStorage.getItem(key)===before,"El inventario cambió. Recarga e inténtalo de nuevo.")
+ localStorage.setItem(key,JSON.stringify(d))
+ window.dispatchEvent(new CustomEvent('saved',{detail:message}))
+ return result
+}

@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { Fragment, useState, type FormEvent } from "react";
 import { puede } from "../../domain/permisos";
 import { api } from "../api";
@@ -18,6 +19,7 @@ const DIA_MS = 24 * 60 * 60 * 1000;
 
 interface StockFila { color: string | null; cantidad: number; actualizadoEn: string }
 interface MaterialLista {
+  libre?: number;
   id: string; nombre: string; tipo: string; espesorMm: number | null; unidadCompra: string; unidadConsumo: string;
   factorConversion: number; merma: number; stock: StockFila[]; imagenUrl: string | null; ubicacion: string | null;
 }
@@ -25,6 +27,8 @@ interface MaterialLista {
 /** Cómo se llama cada tipo y su ícono (cuando el material no tiene foto). */
 const GRUPOS: { tipo: string; titulo: string; icono: string }[] = [
   { tipo: "tablero", titulo: "Tableros", icono: "🪵" }, { tipo: "tubo", titulo: "Tubos y perfiles", icono: "📏" },
+  { tipo: "perfil", titulo: "Perfiles", icono: "📐" }, { tipo: "melamina", titulo: "Melamina", icono: "🪵" },
+  { tipo: "vidrio", titulo: "Vidrios", icono: "🪟" }, { tipo: "acrilico", titulo: "Acrílicos", icono: "◻" },
   { tipo: "accesorio", titulo: "Accesorios", icono: "🔩" }, { tipo: "insumo", titulo: "Insumos", icono: "🧴" }, { tipo: "pintura", titulo: "Pinturas", icono: "🎨" }, { tipo: "electrico", titulo: "Eléctricos", icono: "🔌" },
   { tipo: "embalaje", titulo: "Embalaje", icono: "📦" }, { tipo: "herramienta", titulo: "Herramientas", icono: "🛠️" }, { tipo: "otro", titulo: "Vidrios y otros", icono: "🪟" },
 ];
@@ -66,6 +70,7 @@ function StockBloque({ m, estado }: { m: MaterialLista; estado: EstadoStock }) {
             {vencido(s) && <Etiqueta tono="aviso">Desactualizado</Etiqueta>}
           </span>
         ))}
+      {m.libre != null && <small>Libre · {formato(m.libre)}</small>}
       {sem.aviso && <span className="mt-0.5"><Etiqueta tono={estado === "agotado" ? "error" : "aviso"}>{sem.aviso}</Etiqueta></span>}
     </div>
   );
@@ -97,12 +102,13 @@ function Acciones({ m, abierto, menuAbierto, alternar, setMenu }: {
 
 function Miniatura({ m, grande }: { m: MaterialLista; grande: boolean }) {
   if (m.imagenUrl) {
-    return <ImagenAmpliable src={m.imagenUrl} alt={`Imagen de ${m.nombre}`} className={grande ? "h-full w-full object-cover" : "h-10 w-10 shrink-0 rounded-md border border-gray-200 object-cover"} />;
+    return <ImagenAmpliable src={m.imagenUrl} alt={`Imagen de ${m.nombre}`} className={grande ? "h-full w-full object-contain" : "h-10 w-10 shrink-0 rounded-md border border-gray-200 object-contain"} />;
   }
   return <span aria-hidden="true" className={grande ? "grid h-full w-full place-items-center bg-gray-100 text-5xl" : "grid h-10 w-10 shrink-0 place-items-center rounded-md bg-gray-100 text-xl"}>{iconoDe(m.tipo)}</span>;
 }
 
-export function Materiales() {
+export function Materiales({ local = false }: { local?: boolean } = {}) {
+  const [estadoFiltro, filtrarEstado] = useState<EstadoStock | null>(null);
   const { usuario } = useSesion();
   const { datos, error, cargando, recargar } = useCarga<MaterialLista[]>("/api/materiales");
   /** Qué material tiene abierto su panel y cuál (se abre dentro de su propia tarjeta o fila). */
@@ -112,13 +118,13 @@ export function Materiales() {
   const [busqueda, setBusqueda] = useState("");
   const [tipoFiltro, setTipoFiltro] = useState<string | null>(null);
   const [filtros, setFiltros] = useState<FiltroRapido[]>([]);
-  /** Tarjetas en celular y tablet; tabla en computadora (se puede cambiar a mano). */
+  /** Edición rápida. Mantiene ambas vistas del catálogo original. */
   const [vista, setVista] = useState<Vista>(() => (typeof matchMedia === "function" && matchMedia("(min-width: 1024px)").matches ? "tabla" : "tarjetas"));
   const editor = usuario ? puede(usuario.rol, "stock.editar") : false;
   const materiales = (datos ?? []).map((m) => ({ m, estado: estadoStock(m.stock, m.unidadCompra) }))
     .sort((a, b) => urgenciaStock(a.estado) - urgenciaStock(b.estado) || a.m.nombre.localeCompare(b.m.nombre, "es"));
   const cumpleFiltros = ({ m, estado }: { m: MaterialLista; estado: EstadoStock }) =>
-    normalizarTexto(m.nombre).includes(normalizarTexto(busqueda)) && FILTROS.every((f) => !filtros.includes(f.clave) || f.cumple(m, estado));
+    (estadoFiltro === null || estadoFiltro === estado) && normalizarTexto([m.nombre,m.ubicacion,...m.stock.map(s=>s.color)].join(" ")).includes(normalizarTexto(busqueda)) && FILTROS.every((f) => !filtros.includes(f.clave) || f.cumple(m, estado));
   const coinciden = materiales.filter(cumpleFiltros);
   const visibles = coinciden.filter(({ m }) => tipoFiltro === null || m.tipo === tipoFiltro);
   const pestanas = [{ tipo: null as string | null, titulo: "Todos", cantidad: coinciden.length },
@@ -195,7 +201,7 @@ export function Materiales() {
     );
   }
 
-  const acciones = (m: MaterialLista) => <Acciones m={m} abierto={abierto} menuAbierto={menuAbierto} alternar={alternar} setMenu={setMenuAbierto} />;
+  const acciones = (m: MaterialLista) => local && ["tubo","perfil"].includes(m.tipo) && m.unidadCompra==="m" ? <Link to={"/almacen/retazos/"+m.id}>Ver piezas →</Link> : <Acciones m={m} abierto={abierto} menuAbierto={menuAbierto} alternar={alternar} setMenu={setMenuAbierto} />;
   const ubicacionTexto = (m: MaterialLista) => (m.ubicacion ? <>Ubicación: <span>{m.ubicacion}</span></> : "Sin ubicación");
 
   return (
@@ -207,9 +213,17 @@ export function Materiales() {
         </div>
       </div>
 
+      {materiales.length > 0 && <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Filtrar por estado">
+        {(["normal","bajo","agotado","sin_dato"] as const).map(e => <button type="button" key={e}
+          aria-pressed={estadoFiltro===e} onClick={()=>filtrarEstado(estadoFiltro===e ? null : e)}
+          className="flex items-center justify-between gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-sm aria-pressed:border-orange-500 aria-pressed:bg-orange-50">
+          <span>{{normal:"Disponibles",bajo:"Nivel bajo",agotado:"Sin existencias",sin_dato:"Sin conteo"}[e]}</span>
+          <b className={SEMAFORO[e].numero}>{materiales.filter(x=>x.estado===e).length}</b>
+        </button>)}
+      </div>}
       {editor && (
         <div className="grid gap-3 md:grid-cols-2">
-          <CargaExcelAlmacen alAplicar={recargar} />
+          {local ? <Link to="/almacen/importaciones" className="rounded-xl border bg-white p-4">Importar Excel y revisar diferencias →</Link> : <CargaExcelAlmacen alAplicar={recargar} />}
           <NuevoMaterial alCrear={recargar} />
         </div>
       )}
@@ -221,7 +235,7 @@ export function Materiales() {
       {materiales.length > 0 && (
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <input type="search" aria-label="Buscar material" placeholder="Buscar material…" defaultValue="" onInput={(e) => setBusqueda(e.currentTarget.value)}
+            <input type="search" aria-label="Buscar material" placeholder="Material, ubicación o color…" defaultValue="" onInput={(e) => setBusqueda(e.currentTarget.value)}
               className="w-full max-w-xs rounded-md border border-gray-300 px-3 py-2 text-sm" />
             <div className="flex flex-wrap gap-1.5">
               {FILTROS.map((f) => (

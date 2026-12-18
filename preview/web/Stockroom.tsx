@@ -1,0 +1,144 @@
+import {Art} from './Art'
+import {useState,useEffect,useRef} from 'react'
+import {Link,useLocation,useNavigate} from 'react-router-dom'
+import {db,api,demo,totals} from './api'
+import {rol} from './sesion'
+import {puede} from '../../src/domain/permisos'
+import {estadoStock} from '../../src/domain/semaforo-stock'
+import {normalizarTexto as norm} from '../../src/domain/texto'
+import {NuevoMaterial} from '../../src/web/componentes/NuevoMaterial'
+import {Photo} from './WarehouseTools'
+import {urlArchivo} from './subida'
+import {Control} from './Operations'
+import {plan} from './plan'
+import icons from './ico.json'
+const edit=puede(rol,'stock.editar'),buy=puede(rol,'pedido.crear')
+function I({n,size=17}){return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{__html:icons[n]||icons.box}}/>}
+const cat={accesorio:'Accesorios',insumo:'Insumos',pintura:'Pinturas',vidrio:'Vidrios',acrilico:'Acrílicos',melamina:'Melamina',tubo:'Tubos',perfil:'Perfiles',tablero:'Tableros',herramienta:'Herramientas',embalaje:'Embalaje',electrico:'Eléctricos',otro:'Otros'}
+const ico={accesorio:'nut',insumo:'package',pintura:'paint-bucket',vidrio:'layers',acrilico:'layers',melamina:'layers',perfil:'ruler',tubo:'cylinder',herramienta:'wrench'}
+const states={normal:'Disponible',bajo:'Stock bajo',agotado:'Agotado',sin_dato:'Sin conteo',check:'Revisar'}
+const qty=m=>m.stock.length?+m.stock.reduce((n,s)=>n+s.cantidad,0).toFixed(3):null
+const num=n=>n==null?'—':n.toLocaleString('es-PE',{maximumFractionDigits:3})
+const unit=u=>({unidad:'ud',plancha:'pl',galón:'gal',pieza:'pz'}[u]||u)
+const dt=s=>s?new Date(s.slice(0,10)+'T12:00:00').toLocaleDateString('es-PE',{day:'numeric',month:'short'}).replace('.',''):'Sin fecha'
+const label=s=>s.replace(/^GARRUCHAS 1 Y MEDIA C\/ FRENO$/,'Garruchas 1½″ con freno').replace(/^GARRUCHAS 1 Y MEDIA S\/ FRENO$/,'Garruchas 1½″ sin freno').replace(/^PASACABLE CIRCULAR PESTILLOS$/,'PESTILLOS').replace(/^CHAPAS (?=CANOPLA|ESTOBOLES|PISTONES)/,'').replace(/^CIERRE LENTO (?=CORREDOR|SOPORTE)/,'').replace(/^[A-ZÁÉÍÓÚÑ ]+$/,x=>x[0]+x.slice(1).toLowerCase()).replace(/^[A-ZÁÉÍÓÚÑ ]{4,}/,x=>x[0]+x.slice(1).toLowerCase()).replace('Alumnio','Aluminio').replace('Acrilico','Acrílico').replace('Zocalo','Zócalo').replace(' led',' LED')
+function Pic({m}){
+ const excel=null
+ const [src,set]=useState(m.imagenUrl||excel)
+ useEffect(()=>{if(m.archivoId){let u;urlArchivo(m.archivoId).then(v=>{u=v;set(v)}).catch(()=>set(excel));return()=>{if(u)URL.revokeObjectURL(u)}}set(m.imagenUrl||excel)},[m.archivoId,m.imagenUrl,excel])
+ return <span className="art7">{src?<img loading="lazy" src={src} onError={()=>set(null)} alt={label(m.nombre)}/>:<Art m={m}/>}<small>{src?m.photo?.source==='Excel'?'Excel':m.photo?.state||'Referencia':'Ilustración'}</small></span>
+}
+function Flag({s}){return <span className={'vflag '+s}>{states[s]}</span>}
+function group(d,m){
+ const refs=d.imports?.filter(b=>!b.undone).flatMap(b=>b.filas.filter(f=>f.materialId===m.id&&!['Pendiente','Conservado'].includes(f.status)).map(f=>({...f,file:b.name})))||[]
+ const f=refs[0],held=d.pendingLengths.some(x=>x.mid===m.id),pp=m.stock.map(s=>plan(d,m,s.color)),status=held?'check':!m.stock.length?'sin_dato':qty(m)===0?'agotado':pp.some(x=>x.available<=x.min)?'bajo':'normal'
+ return {m,f,status,held,refs,total:qty(m),reserved:pp.reduce((a,x)=>a+x.res,0),pieces:d.pieces.filter(x=>x.mid===m.id&&x.n)}
+}
+function History({f}){
+ const a=f.serie
+ if(!a?.length)return null
+ const max=Math.max(1,...a.map(x=>x[1])),min=Math.min(...a.map(x=>x[1])),diff=a.at(-1)[1]-a[0][1]
+ const xy=a.map((x,i)=>[4+272*i/Math.max(a.length-1,1),9+(max-x[1])*49/Math.max(1,max-min)])
+ return <div className="vchart"><div className="vbetween"><strong>Conteos en Excel</strong><span>{diff>0?'+':''}{num(diff)} {unit(f.unidad)}</span></div>
+ <svg viewBox="0 0 280 70" role="img" aria-label={'De '+a[0][1]+' a '+a.at(-1)[1]}>
+ <defs><linearGradient id="area" x2="0" y2="1"><stop stopColor="#228d75" stopOpacity=".24"/><stop offset="1" stopColor="#228d75" stopOpacity="0"/></linearGradient></defs>
+ <path d={'M4 70 L'+xy.join(' L')+' L276 70 Z'} fill="url(#area)"/><polyline points={xy.join(' ')} stroke="#16866d" strokeWidth="2.4" fill="none" strokeLinejoin="round"/>{xy.map(([x,y],i)=><circle key={i} cx={x} cy={y} r="3.3" fill="#16866d" stroke="white"><title>{dt(a[i][0])+' · '+a[i][1]}</title></circle>)}</svg>
+ <div className="vbetween"><span>{dt(a[0][0])} · {a[0][1]}</span><span>{dt(a.at(-1)[0])} · {a.at(-1)[1]}</span></div>
+ <details><summary>Ver {a.length} conteos diarios</summary>{a.map(([date,n,c])=><div key={c} className="vbetween"><span>{dt(date)} · {c}</span><b>{n}</b></div>)}</details></div>
+}
+function Detail({r,d,close}){
+ const {m,f,status,held,pieces,total,refs}=r,linear=['perfil','tubo'].includes(m.tipo)&&m.unidadCompra==='m'
+ const [tab,set]=useState('Ficha'),[err,error]=useState(''),[delta,D]=useState('Salida'),[idx,S]=useState(0)
+ const moves=(d.moves||[]).filter(x=>x.mid===m.id),open=d.orders.filter(x=>!x.cancelado&&x.lineas.some(l=>l.materialId===m.id))
+ async function update(e){
+ e.preventDefault();const a=new FormData(e.currentTarget),note=String(a.get('nota')||'').trim(),n=Number(a.get('n'))
+ try{
+ if(tab==='Ubicación')await api('/api/materiales/'+m.id,{method:'PATCH',body:JSON.stringify({ubicacion:String(a.get('loc')).trim()||null})})
+ else{
+ if(!note)throw Error('Indica el motivo o la OP.')
+ const {move}=await import('./inventory'),{key}=await import('./api')
+ const z=db(),v=z.mats.find(x=>x.id===m.id),s=v.stock[idx]
+ if(s?.cantidad!==m.stock[idx]?.cantidad)throw Error('El saldo cambió. Vuelve a abrir la ficha.')
+ const q=delta==='Conteo manual'?n:+((s?.cantidad||0)+(delta==='Salida'?-n:n)).toFixed(3)
+ if(q<0)throw Error('La salida supera el saldo disponible.')
+ move(z,v,s?.color||String(a.get('color')||'').trim()||null,q,delta,note)
+ localStorage.setItem(key,JSON.stringify(z));window.dispatchEvent(new CustomEvent('saved',{detail:'Saldo actualizado en esta copia'}))
+ }
+ error('');set('Ficha')
+ }catch(ex){error(ex.message)}
+ }
+ return <div className="vdetail">
+ <div className="vbetween"><span className="vlabel">{cat[m.tipo]}</span><button aria-label="Cerrar ficha" onClick={close}><I n="x"/></button></div>
+ <h2>{label(m.nombre)}</h2>{tab==='Ficha'&&<Pic m={m}/>}
+ <div className="vsaldo"><span><b>{num(total)}</b> {total>1?({unidad:'unidades',plancha:'planchas',caja:'cajas',par:'pares',bolsa:'bolsas',balde:'baldes',galón:'galones'}[m.unidadCompra]||m.unidadCompra):m.unidadCompra}</span><Flag s={status}/></div>
+ {m.stock.some(x=>x.color)&&<p>{m.stock.map(x=>(x.color||'Sin color')+' · '+num(x.cantidad)).join(' / ')}</p>}
+ {held&&<div className="vwarn">Hay largos pendientes de confirmar. El saldo excluye esas piezas.</div>}
+ {f?.piezas&&!held&&<p>Sin fecha de conteo en el Excel.</p>}
+
+ <div className="vactions">{linear?<Link className="vmain" to={'/almacen/retazos/'+m.id}>Ver piezas y cortar</Link>:edit&&<button className="vmain" onClick={()=>{D(total===null?'Conteo manual':'Salida');set('Movimiento')}}><I n="arrow-up-down"/>Mover stock</button>}{buy&&<Link className="vbtn" to={'/pedidos/nuevo?material='+encodeURIComponent(m.id)}><I n="shopping-cart"/>Pedir</Link>}</div>
+ {m.tipo==='melamina'&&<Link className="vlink" to={'/almacen/retazos/'+m.id}>Planchas y retazos →</Link>}
+ <div className="vtabs">{['Ficha','Historial','Foto'].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{set(t);error('')}}>{t}</button>)}</div>
+ {tab==='Ficha'&&<><Control d={d} m={m}/>
+ <button className="vbetween vloc" disabled={!edit} onClick={()=>set('Ubicación')}><span><I n="map-pin"/>{m.ubicacion||'Sin ubicación'}</span>{edit&&<I n="pencil" size={14}/>}</button>
+ {f?<><Link to="/almacen/importaciones" className="vsource"><I n="file-spreadsheet" size={22}/><div><strong>{f.file}</strong><small>{f.hoja} · {f.cell||'Fila '+f.fila}</small><small>{dt(f.fecha)} · {num(f.cantidad)} {unit(f.unidad)} en origen</small></div><I n="chevron-right"/></Link>
+ {f.fecha&&Date.now()-Date.parse(f.fecha)>30*86400000&&<div className="vwarn">Conteo de hace más de 30 días. Verifica su vigencia antes de usar el saldo.</div>}
+ {f.piezas&&<p>{pieces.reduce((n,x)=>n+x.n,0)} piezas medidas · {num(total)} m</p>}
+ <History f={f}/></>:<p>Ficha independiente del Excel. La cantidad se registra en Almacén.</p>}
+ {open.map(o=><Link className="vlink" key={o.id} to={'/pedidos/'+o.id}>Ver pedido · {o.proyecto||'Reposición'} →</Link>)}
+ </>}
+ {tab==='Foto'&&<Photo id={m.id} done={()=>set('Ficha')}/>}
+ {tab==='Historial' &&<div className="vlog">{moves.map(x=><p key={x.id}><b>{x.kind} · {num(x.before)} → {num(x.after)}</b><br/>{dt(x.at)} · {x.note}</p>)}{refs.map((x,i)=><p key={i}><b>{x.file} · {num(x.cantidad)} {x.unidad}</b><br/>{dt(x.fecha)} · {x.hoja} · fila {x.fila}</p>)}{!moves.length&&!refs.length&&<p>Aún no hay movimientos.</p>}</div>}
+ {['Movimiento','Ubicación'].includes(tab)&&<form onSubmit={update} className="vform"><strong>{tab}</strong>
+ {tab==='Ubicación'?<input placeholder="Ej. Rack B · 03" name="loc" defaultValue={m.ubicacion||''}/>:<>
+ <select aria-label="Operación" value={delta} onChange={e=>D(e.target.value)}>{(total===null?['Conteo manual']:['Salida','Devolución','Conteo manual']).map(x=><option key={x}>{x}</option>)}</select>
+ {m.stock.length>1&&<select aria-label="Variante" value={idx} onChange={e=>S(+e.target.value)}>{m.stock.map((s,i)=><option value={i} key={i}>{s.color} · {s.cantidad}</option>)}</select>}
+ {total===null&&<input name="color" placeholder="Color o acabado"/>}
+ <input name="n" type="number" required step="any" min={delta==='Conteo manual'?0:0.001} placeholder={delta==='Conteo manual'?'Saldo contado':'Cantidad en '+m.unidadCompra}/>
+ <input name="nota" required placeholder="Motivo u orden de producción"/></>}
+ {err&&<p role="alert">{err}</p>}<button className="vmain">Guardar en esta copia</button><button type="button" onClick={()=>set('Ficha')}>Cancelar</button></form>}
+ </div>
+}
+export function Warehouse(){
+ const d=db();totals(d)
+ const init=useLocation().pathname.split('/')[2],from=init&&d.mats.find(x=>x.id===init)
+ const [selected,pick]=useState(from?.id),[opened,expand]=useState(!!from),[q,search]=useState(''),[family,filter]=useState(''),[scope,change]=useState('all'),[sort,order]=useState('visual'),[extra,more]=useState(false)
+ const [grid,view]=useState(localStorage.getItem('view7')!=='list')
+ const list=d.mats.map(m=>group(d,m)),b=d.imports?.find(x=>!x.undone),filters=[
+ ['all','Catálogo','boxes',()=>true],['excel','Desde Excel','file-spreadsheet',x=>!!x.f],['agotado','Agotados','package-x',x=>x.status==='agotado'],['bajo','Stock bajo','triangle-alert',x=>x.status==='bajo'],['check','Por revisar','circle-alert',x=>x.held||x.total===null||d.imports?.some(y=>!y.undone&&y.filas.some(f=>f.status==='Pendiente'&&f.materialId===x.m.id))]]
+ const matches=filters.find(x=>x[0]===scope)[3]
+ const visible=list.filter(x=>matches(x)&&(!family||family===x.m.tipo)&&norm([x.m.nombre,cat[x.m.tipo],x.m.ubicacion,x.f?.cell,...x.m.stock.map(y=>y.color)].join(' ')).includes(norm(q)))
+ if(sort==='visual'){
+ const rank=x=>x.m.archivoId||x.m.imagenUrl?0:x.total==null?2:1
+ visible.sort((a,b)=>rank(a)-rank(b))
+ }
+ if(sort==='name')visible.sort((a,b)=>a.m.nombre.localeCompare(b.m.nombre,'es'))
+ if(sort==='status')visible.sort((a,b)=>['agotado','check','bajo','sin_dato','normal'].indexOf(a.status)-['agotado','check','bajo','sin_dato','normal'].indexOf(b.status))
+ const chosen=visible.find(x=>x.m.id===selected)||visible[0]
+ function reset(v='all'){change(v);search('');filter('');expand(false)}
+ const mobileDialog=useRef(null)
+ useEffect(()=>{const el=mobileDialog.current;if(opened&&chosen){if(!el.open){el.showModal();el.scrollTop=0}}else el.close()},[opened,chosen?.m.id])
+ const detail=chosen&&<Detail key={chosen.m.id} r={chosen} d={d} close={()=>{expand(false);pick(null)}}/>
+ return <section className="v5 seven">
+ <div className="vtop"><div><h1>Catálogo de materiales</h1><div className="vmeta">{b?<Link to="/almacen/importaciones"><I n="file-spreadsheet" size={15}/>{b.name}</Link>:d.sample?'Datos de ejemplo':'Inventario local'}<span>· Copia local</span></div></div>
+ <div className="vactions"><button className="vbtn" onClick={()=>more(!extra)} aria-label="Más opciones" aria-expanded={extra}>•••</button><Link className="vmain" to="/almacen/importaciones"><I n="upload"/>Importar Excel</Link></div></div>
+ {extra&&<div className="vextras"><div className="vactions">{edit&&<Link to="/almacen/csv" className="vbtn">Cargar CSV</Link>}{buy&&<Link className="vbtn" to="/pedidos/nuevo">Nuevo pedido</Link>}<Link className="vbtn" to="/edicion">Edición rápida</Link></div>{edit&&<NuevoMaterial alCrear={()=>more(false)}/>}</div>}
+ <div className="vstats">{filters.map(([key,title,ic,fn])=><button key={key} aria-pressed={scope===key} className={'vs '+key} onClick={()=>reset(key)}><I n={ic} size={19}/><span><span className="vlong">{title}</span><span className="vshort">{{all:'Todos',excel:'Excel',agotado:'Agotados',bajo:'Bajos',check:'Revisar'}[key]}</span></span><b>{list.filter(fn).length}</b></button>)}</div>
+ <div className="bar7"><div className="vlist">
+ <div className="vtools"><label><I n="search"/><input type="search" aria-label="Buscar material" placeholder="Buscar material, color o ubicación" value={q} onChange={e=>{search(e.target.value)}}/></label><select aria-label="Familia" value={family} onChange={e=>filter(e.target.value)}><option value="">Familias</option>{Object.entries(cat).map(([k,t])=>list.some(x=>x.m.tipo===k)&&<option value={k} key={k}>{t}</option>)}</select><select aria-label="Ordenar" value={sort} onChange={e=>order(e.target.value)}><option value="visual">Destacados</option><option value="excel">Orden Excel</option><option value="name">Nombre A–Z</option><option value="status">Prioridad</option></select>
+ <div className="switch7">{[true,false].map(k=><button key={String(k)} aria-label={k?'Cuadrícula':'Lista'} aria-pressed={grid===k} onClick={()=>{view(k);localStorage.setItem('view7',k?'grid':'list')}}><I n={k?'layout-grid':'list'}/></button>)}</div></div>
+ <div className="quick7"><b>{visible.length} resultados · saldo libre</b>{(q||family||scope!=='all')&&<button onClick={()=>reset()}>Limpiar filtros ×</button>}<Link to="/almacen/retazos">Piezas y retazos →</Link></div>
+ {grid?<div className="catalog7">{visible.map(({m,f,status,total,reserved,pieces})=><button className="card7" key={m.id} onClick={()=>{pick(m.id);expand(true)}}>
+ <Pic m={m}/><span className="body7"><span className="family7">{cat[m.tipo]||m.tipo}{m.stock[0]?.color?' · '+m.stock[0].color:''}</span><strong>{label(m.nombre)}</strong>
+ <span className="free7"><b>{num(total==null?null:total-reserved)} <small>{total!=null&&(m.unidadCompra==='plancha'?'planchas':unit(m.unidadCompra))}</small></b><Flag s={status}/></span>
+ <span className="foot7">{reserved?num(reserved)+' en reserva':pieces.length?pieces.reduce((a,x)=>a+x.n,0)+' piezas':m.ubicacion||f?.cell&&'Origen · '+f.cell||'Ver ficha'}<I n="chevron-right" size={15}/></span></span></button>)}</div>:<>
+ 
+ <div className="vrow vh"><span>Material · {visible.length}</span><span>Libre</span><span>Estado</span><span/></div>
+ <div className="vrows">{visible.map(({m,f,total,status,pieces,reserved})=><button key={m.id} className="vrow" aria-pressed={!!selected&&chosen?.m.id===m.id} onClick={()=>{pick(m.id);expand(true)}}>
+ <span className="vname"><Pic m={m}/><span><b>{label(m.nombre)}</b><small>{reserved?'Total '+num(total)+' · ':''}{cat[m.tipo]}{m.stock[0]?.color?' · '+m.stock[0].color:''}{m.ubicacion?' · '+m.ubicacion:pieces.length?' · '+pieces.reduce((a,p)=>a+p.n,0)+' pz':''}</small></span></span>
+ <span className="vtotal">{num(total==null?null:total-reserved)} <small>{total!==null&&unit(m.unidadCompra)}</small></span><Flag s={status}/><I n="chevron-right" size={15}/></button>)}
+ </div></>}
+ {!visible.length&&<div className="vempty">Sin coincidencias. <button onClick={()=>reset()}>Limpiar filtros</button></div>}
+ </div></div>
+ <dialog ref={mobileDialog} className="vdialog" onClick={e=>{if(e.target===mobileDialog.current)expand(false)}} onCancel={()=>expand(false)}>{opened&&detail}</dialog>
+ </section>
+}
