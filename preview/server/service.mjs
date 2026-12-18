@@ -1,0 +1,66 @@
+import {createHash} from 'node:crypto'
+const hash=s=>createHash('sha256').update(s).digest('hex')
+export const branch='codex/almacen-v8-preview'
+export const storeId='store_tB5Z9lsU5wPY3IFg'
+const fail=status=>{throw Object.assign(Error('Solicitud rechazada'),{status})}
+export function settings(e){
+ let users=[]
+ try{users=JSON.parse(e.V81_USERS||'[]').filter(u=>/^[a-z0-9._-]{1,48}$/i.test(u.id)&&/^[0-9a-f]{64}$/.test(u.hash)&&['admin','editor','consulta'].includes(u.role))}catch{}
+ const sql=!!(e.V81_TURSO_TOKEN&&/^libsql:\/\/eo-v81-[a-z0-9-]+\.turso\.io$/.test(e.V81_TURSO_URL)&&e.V81_TURSO_URL!==e.TURSO_DATABASE_URL&&e.V81_TURSO_TOKEN!==e.TURSO_AUTH_TOKEN)
+ const files=!!(e.V81_BLOB_TOKEN?.startsWith('vercel_blob_rw_'+storeId.slice(6)+'_')&&e.V81_BLOB_TOKEN!==e.BLOB_READ_WRITE_TOKEN)
+ return {users,sql,files,images:!!e.V81_SERPER_KEY}
+}
+export function allowed(e){
+ return e.VERCEL_ENV==='preview'&&e.VERCEL_GIT_COMMIT_REF===branch
+}
+export async function state(db,user,method,body,head=false){
+ const row=(await db.execute('SELECT revision, actor, saved '+(head?'':', payload')+' FROM eo_v81 WHERE id=1')).rows[0]
+ if(method==='GET')return row?{rev:Number(row.revision),by:row.actor,at:row.saved,...(head?{}:{data:JSON.parse(row.payload)})}:{rev:0}
+ if(user.role==='consulta'||method!=='PUT')fail(403)
+ const {rev,data}=body||{}
+ if(!Number.isSafeInteger(rev)||rev<0||rev!==Number(row?.revision||0))fail(409)
+ if(!data||data.sample!==false||!['mats','orders','docs','imports','pieces','moves','tools','pendingLengths','cutLog'].every(k=>Array.isArray(data[k]))||!data.mats.length)fail(422)
+ if(data.mats.some(m=>!m?.id||typeof m.nombre!=='string'||!Array.isArray(m.stock)||m.stock.some(s=>!Number.isFinite(s.cantidad)||s.cantidad<0)))fail(422)
+ const payload=JSON.stringify(data)
+ if(Buffer.byteLength(payload)>1500000)fail(413)
+ const saved=new Date().toISOString()
+ const result=await db.execute(rev?{sql:'UPDATE eo_v81 SET revision=revision+1,payload=?,actor=?,saved=? WHERE id=1 AND revision=?',args:[payload,user.id,saved,rev]}:{sql:'INSERT OR IGNORE INTO eo_v81(id,revision,payload,actor,saved) VALUES(1,1,?,?,?)',args:[payload,user.id,saved]})
+ if(result.rowsAffected!==1)fail(409)
+ return {rev:rev+1,by:user.id,at:saved}
+}
+export async function serve(e,req,db,blob,fetcher=fetch){
+ if(!allowed(e))fail(403)
+ const c=settings(e),{op,method,key,body,file}=req
+ if(op==='status'&&method==='GET')return {version:'8.1',users:!!c.users.length,sql:c.sql,files:c.files,images:c.images}
+ if(!/^[a-f0-9]{64}$/.test(key||''))fail(401)
+ const user=c.users.find(u=>u.hash===hash(key))
+ if(!user)fail(401)
+ if(op==='me'&&method==='GET')return {id:user.id,role:user.role}
+ if(user.role==='consulta'&&method!=='GET')fail(403)
+ if(op==='state'||op==='head'){
+ if(!c.sql)fail(503)
+ return state(await db(),user,method,body,op==='head')
+ }
+ if(op==='file'){
+ if(!c.files)fail(503)
+ if(!/^[0-9a-f-]{36}$/.test(file||''))fail(400)
+ const name='v81/'+file,options={access:'private',token:e.V81_BLOB_TOKEN}
+ if(method==='GET'){
+ const obj=await blob.get(name,{...options,useCache:false})
+ if(!obj?.stream)fail(404)
+ return {binary:obj.stream,type:obj.blob.contentType}
+ }
+ if(method!=='PUT'||!Buffer.isBuffer(body)||!body.length||body.length>4000000)fail(413)
+ const type=['image/jpeg','image/png','image/webp','application/pdf'].includes(req.mime)?req.mime:'application/octet-stream'
+ await blob.put(name,body,{...options,addRandomSuffix:false,allowOverwrite:false,contentType:type})
+ return {ok:true}
+ }
+ if(op==='images'&&method==='POST'){
+ if(!c.images)fail(503)
+ if(typeof body?.q!=='string'||!body.q.trim()||body.q.length>150)fail(400)
+ const r=await fetcher('https://google.serper.dev/images',{method:'POST',headers:{'X-API-KEY':e.V81_SERPER_KEY,'content-type':'application/json'},body:JSON.stringify({q:body.q.trim(),gl:'pe',hl:'es',num:8}),signal:AbortSignal.timeout(9000)})
+ if(!r.ok)fail(502)
+ return {items:(await r.json()).images?.filter(i=>/^https:\/\/encrypted-tbn[0-9]\.gstatic\.com\//.test(i.thumbnailUrl)).slice(0,8).map(i=>({url:i.thumbnailUrl,title:String(i.title||''),source:String(i.domain||'')}))||[]}
+ }
+ fail(404)
+}

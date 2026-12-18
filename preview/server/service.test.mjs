@@ -1,0 +1,55 @@
+import {test,expect} from 'bun:test'
+import {Database} from 'bun:sqlite'
+import {createHash,randomBytes} from 'node:crypto'
+import {readFileSync} from 'node:fs'
+import {branch,serve,settings} from './service.mjs'
+const users=['admin','editor','consulta'].map(role=>({role,key:randomBytes(32).toString('hex')}))
+const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:branch,
+ V81_USERS:JSON.stringify(users.map(({key,role})=>({id:role,role,hash:createHash('sha256').update(key).digest('hex')}))),
+ V81_TURSO_URL:'libsql://eo-v81-test.turso.io',V81_TURSO_TOKEN:'mock'}
+const data={mats:[{id:'a',nombre:'a',stock:[]}],orders:[],pieces:[],docs:[],tools:[],imports:[],moves:[],cutLog:[],pendingLengths:[],sample:false}
+function setup(){
+ const sql=new Database(':memory:')
+ sql.exec(readFileSync(new URL('schema.sql',import.meta.url),'utf8'))
+ const db=()=>({execute:q=>typeof q==='string'?{rows:sql.query(q).all()}:{rowsAffected:sql.query(q.sql).run(...q.args).changes}})
+ return (id,method='GET',body)=>serve(env,{op:'state',method,body,key:users[id]?.key},db)
+}
+test('Nunca usa las credenciales heredadas ni funciona en producción',async()=>{
+ const prod={...env,VERCEL_ENV:'production'}
+ expect(settings({TURSO_DATABASE_URL:'url',TURSO_AUTH_TOKEN:'t',SERPER_API_KEY:'x',BLOB_READ_WRITE_TOKEN:'x'}).sql).toBe(false)
+ expect(settings({...env,TURSO_DATABASE_URL:env.V81_TURSO_URL}).sql).toBe(false)
+ await expect(serve(prod,{op:'status',method:'GET'})).rejects.toMatchObject({status:403})
+})
+test('Sesión, lectura y dos escrituras concurrentes',async()=>{
+ const call=setup()
+ await expect(call(99)).rejects.toMatchObject({status:401})
+ await expect(call(2,'PUT',{rev:0,data})).rejects.toMatchObject({status:403})
+ expect((await call(0,'PUT',{rev:0,data})).rev).toBe(1)
+ expect((await call(2)).data).toEqual(data)
+ const results=await Promise.allSettled([0,1].map(i=>call(i,'PUT',{rev:1,data})))
+ expect(results.filter(r=>r.status==='fulfilled')).toHaveLength(1)
+ expect(results.find(r=>r.status==='rejected').reason.status).toBe(409)
+ expect((await call(2)).rev).toBe(2)
+})
+test('No se admite un saldo negativo ni una muestra',async()=>{
+ for(const d of [{...data,sample:true},{...data,mats:[{id:'m',nombre:'m',stock:[{cantidad:-1}]}]}])
+ await expect(setup()(0,'PUT',{rev:0,data:d})).rejects.toMatchObject({status:422})
+})
+test('Serper recibe solo la consulta y descarta orígenes ajenos',async()=>{
+ const req={method:'POST',op:'images',body:{q:'bisagra',secret:'excluir'},key:users[1].key}
+ await expect(serve(env,req)).rejects.toMatchObject({status:503})
+ const r=await serve({...env,V81_SERPER_KEY:'mock'},req,null,null,async (url,opt)=>{
+ expect(opt.body).not.toContain('excluir')
+ return Response.json({images:[{thumbnailUrl:'https://encrypted-tbn0.gstatic.com/a'},{thumbnailUrl:'http://localhost'}]})})
+ expect(r.items.length).toBe(1)
+})
+test('Adjuntos requieren el almacén privado y rechazan cambios de lectores',async()=>{
+ const {storeId}=await import('./service.mjs')
+ const file=crypto.randomUUID(),req={op:'file',method:'PUT',file,body:Buffer.from('prueba'),key:users[1].key}
+ const config={...env,V81_BLOB_TOKEN:'vercel_blob_rw_'+storeId.slice(6)+'_mock'}
+ await expect(serve(env,req)).rejects.toMatchObject({status:503})
+ await expect(serve(config,{...req,key:users[2].key})).rejects.toMatchObject({status:403})
+ await expect(serve(config,{...req,file:'../otro'})).rejects.toMatchObject({status:400})
+ const result=await serve(config,req,null,{put:async (name,b,o)=>{expect(name).toBe('v81/'+file);expect(o.access).toBe('private');expect(o.allowOverwrite).toBe(false)}})
+ expect(result.ok).toBe(true)
+})

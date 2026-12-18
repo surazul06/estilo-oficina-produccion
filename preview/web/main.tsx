@@ -1,3 +1,5 @@
+import {Connection,Team} from './Team'
+import {team} from './session81'
 import {Shelf} from "./WarehouseTools"
 import {createRoot} from 'react-dom/client'
 import {useEffect,useState} from 'react'
@@ -41,6 +43,8 @@ function Module(){
  useEffect(()=>{const saved=e=>{update(x=>x+1);notice(e.detail)};const sync=e=>{if(e.key==key)location.reload()};window.addEventListener('saved',saved);window.addEventListener('storage',sync);return()=>{window.removeEventListener('saved',saved);window.removeEventListener('storage',sync)}},[])
  const [msg,notice]=useState('')
  useEffect(()=>{const t=setTimeout(()=>notice(''),3600);return()=>clearTimeout(t)},[msg])
+ const [remote,received]=useState(0)
+ useEffect(()=>{const update=()=>received(n=>n+1);window.addEventListener('received',update);return()=>window.removeEventListener('received',update)},[])
  const data=db()
  function swap(){
  const target=data.sample?'local':'sample'
@@ -50,12 +54,12 @@ function Module(){
  if(previous)localStorage.setItem(key,previous);else localStorage.removeItem(key)
  location.assign('/#/almacen');location.reload()
  }
- return <><header className="bar8"><Link to="/almacen"><b>Estilo Oficina</b> / V8</Link>
+ return <><header className="bar8"><Link to="/almacen"><b>Estilo Oficina</b> / V8.1</Link>
  <Link to="/almacen">Almacén</Link><Link to="/edicion">Edición rápida</Link><Link to="/pedidos">Compras</Link>
- <button onClick={swap}>{data.sample?'Abrir inventario local':'Ver ejemplos'}</button></header>
- <div className="note8">Prueba aislada · {data.sample?'Datos de ejemplo':'Datos de este navegador'} · Sin conexión a producción</div>
+ {team?<Link to="/equipo">Mi sesión</Link>:<button onClick={swap}>{data.sample?'Abrir inventario local':'Ver ejemplos'}</button>}</header>
+ <Connection/>
  {msg&&<div className="toast8" role="status">{msg}</div>}
- <Routes key={pathname}><Route path="/edicion" element={<Materiales local/>}/><Route path="*" element={<Navigate to="/almacen" replace/>}/>
+ <Routes key={pathname+remote}><Route path="/equipo" element={<Team/>}/><Route path="/edicion" element={<Materiales local/>}/><Route path="*" element={<Navigate to="/almacen" replace/>}/>
  <Route path="/almacen/*" element={<Shelf><Warehouse/></Shelf>}/><Route path="/almacen/csv" element={puede(rol,'stock.editar')?<CSV/>:<Warehouse/>}/>
  <Route path="/compras" element={<ComprasInicio/>}/>
  <Route element={<ComprasLayout/>}>

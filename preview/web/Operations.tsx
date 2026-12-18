@@ -1,3 +1,4 @@
+import {team,storage,write} from './session81'
 import {useState,useRef,useEffect} from 'react'
 import {Link,useNavigate,useLocation} from 'react-router-dom'
 import {plan,held,round,reserve,minSet,closeReserve,checkout,toolState} from './plan'
@@ -14,7 +15,7 @@ const date=t=>new Date(t).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'s
 const code=m=>m.name?m.id:'EO-'+m.id
 function store(fn,msg){
  if(!edit)return false
- try{const z=db();fn(z);localStorage.setItem(key,JSON.stringify(z));window.dispatchEvent(new CustomEvent('saved',{detail:msg}));return true}catch(e){alert(e.message);return false}
+ try{const z=db();fn(z);write(JSON.stringify(z));window.dispatchEvent(new CustomEvent('saved',{detail:msg}));return true}catch(e){alert(e.message);return false}
 }
 const mat=(z,m)=>z.mats.find(x=>x.id===m.id)
 function Lines({d,mid}){

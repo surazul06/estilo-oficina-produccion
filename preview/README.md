@@ -1,13 +1,19 @@
-# Almacén V8 · evaluación aislada
+# Almacén V8.1 · evaluación en Vercel Preview
 
-Rama derivada del PR 21. **No fusionar esta configuración de Vercel a main ni promover este despliegue.** El instalador acepta únicamente Preview de esta rama, sustituye la función por un 403 en el directorio temporal de compilación y deja intacto el paquete de producción en Git. La directiva connect-src bloquea solicitudes del navegador. No se deben configurar secretos aquí.
+No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
 
-Las pantallas existentes de edición rápida y Compras se compilan con adaptadores locales. Inventario, pedidos, reservas, piezas y herramientas se guardan en este origen del navegador. Los archivos y fotos usan IndexedDB. No hay sesión de equipo, Serper, Turso ni Blob en esta prueba. Las existencias de ejemplo y las importadas se mantienen separadas. No subir libros, credenciales ni fotos al repositorio.
+## Preparación de pruebas
+
+Usar exclusivamente variables sensibles de Preview limitadas a esta rama. Nunca reutilizar secretos oficiales ni incluirlos en Git.
+
+- Crear una base independiente en Turso con nombre que empiece por eo-v81-, aplicar preview/server/schema.sql allí y asignar V81_TURSO_URL y V81_TURSO_TOKEN. El token debe limitarse a esa base.
+- Asignar V81_BLOB_TOKEN del almacén privado eo-almacen-v81-pruebas. No conectar el almacén a producción. Por archivo se admiten 4 MB y por inventario 1,5 MB.
+- Asignar V81_SERPER_KEY con cuota de prueba. Solo se consulta al pulsar Buscar. Se conservan enlaces de miniaturas referenciales que pueden caducar.
+- Definir V81_USERS como arreglo JSON de objetos con id, role y hash. Cada persona genera una clave aleatoria de 32 bytes en hexadecimal y conserva la clave en un gestor de contraseñas. El administrador recibe solo el SHA-256 hexadecimal del texto de la clave. Los roles admin y editor pueden enviar la copia compartida completa. El editor utiliza las acciones de Almacén en pantalla. El rol consulta puede leer el conjunto completo y los adjuntos, sin grabar. No habilitar usuarios que requieran restricciones por campo. Retirar el hash y volver a desplegar para revocar acceso al nuevo despliegue. Cerrar también las vistas anteriores.
+- Volver a desplegar en Preview. En Equipo comprobar la configuración e ingresar con la clave individual. No distribuir enlaces sin protección. Cerrar sesión al terminar. El acceso local a los ejemplos no equivale a identificarse en el equipo.
 
 ## Validación
-- Instalar con `bun install --frozen-lockfile`. Probar con `bun test preview/v8.test.ts src/domain/semaforo-stock.test.ts`.
-- Compilar con `bunx vite build --config preview/vite.config.ts`. Para probar localmente servir dist en localhost. No ejecutar prepare.mjs en el árbol local.
-- Comprobar filtros, edición, importación, diferencias, QR, reservas y pedido. No procesar datos sensibles en un dispositivo compartido.
 
-## Antes de una entrega oficial
-Preparar otro PR con persistencia de servidor, validación de roles, migraciones revisadas, pruebas contra datos aislados y conciliación de compras. Mantener el contrato de API oficial. Sustituir los adaptadores de esta prueba y retirar su configuración de instalación.
+Instalar con bun install --frozen-lockfile. Probar con bun test preview src/domain/semaforo-stock.test.ts. Compilar con bunx vite build --config preview/vite.config.ts. El instalador preview/prepare.mjs está reservado para la compilación remota.
+
+El inventario compartido empieza vacío, separado del local. Importar el Excel desde una sesión de equipo. Se consulta la revisión cada 12 segundos. Si hay conflicto, descargar los cambios pendientes y revisar antes de recuperar la copia remota. No hay fusión automática. Los adjuntos se guardan aparte. La prueba no incluye migración de datos reales, permisos granulares de producción ni restauración integral. Se requiere otra revisión antes de una integración oficial.

@@ -1,3 +1,4 @@
+import {team,storage,write} from './session81'
 import {readGear,mergeGear} from './gear'
 import {plan} from './plan'
 import {move,reconcile} from './inventory'
@@ -23,14 +24,16 @@ function stock(m,color){return m.stock.find(s=>eq(s.color,color))}
 export const projects=['Ejemplo A','Ejemplo B','Ejemplo C','Ejemplo D','Ejemplo E','Ejemplo F'].map((n,i)=>({id:'p'+i,nombre:'OP-'+(248-i)+' · '+n,items:[{id:'i'+i,descripcion:['Casilleros','Escritorios','Estanterías','Mesas de reunión','Archivadores','Módulos bajos'][i]}]}))
 const names={admin:'Administrador',almacen:'Almacén',planta:'Planta',compras:'Compras',coordinacion:'Coordinación',contabilidad:'Contabilidad',gerencia:'Gerencia',ventas:'Ventas',diseno:'Diseño',visor:'Visor'}
 function pedido(id,proyectoId,lineas,nota='',rolSolicitante=rol){return {id,proyectoId,proyecto:projects.find(p=>p.id==proyectoId)?.nombre||null,motivo:proyectoId?'proyecto':'stock',solicitante:names[rolSolicitante],rolSolicitante,creadoEn:now(),nota,lineas:lineas.map(l=>({id:uid(),cotizaciones:[],compras:[],color:null,...l}))}}
-export const demo=false,key='eo:v8:inventario'
+import {key} from './session81'
+export {key}
+export const demo=false
 import {canon,oval} from './lotes'
 export function seed(sample=false){
  const mats=[{...material('oval',oval,'tubo','m'),standard:3000},material('mel','Melamina 18 mm','melamina','plancha')]
  if(sample)mats.unshift(material('a','Bisagra de cazoleta','accesorio','unidad',48,'Estante A'),material('b','Garrucha con freno','accesorio','unidad',2),material('c','Tornillo de madera','accesorio','unidad',0),material('d','Tirador metálico','accesorio','unidad',24),material('e','Cinta de embalaje','insumo','rollo',5))
  return {mats,orders:[],docs:[],moves:[],pieces:[],imports:[],cutLog:[],pendingLengths:[],tools:[],sample}
 }
-export function db(){return JSON.parse(localStorage.getItem(key)||'null')||seed(true)}
+export function db(){return JSON.parse(storage.getItem(key)||'null')||seed(!team)}
 export function totals(d){
  const {orders,mats,docs}=d,ks=[],history=[],providers=new Map()
  for(const p of orders){
@@ -58,7 +61,7 @@ export function totals(d){
  return {ks,history,prov}
 }
 export async function api(path,opt={}){
- const u=new URL(path,location.origin),q=u.searchParams,route=u.pathname.slice(5),[type,id,act,sub,op]=route.split('/'),method=opt.method||'GET',input=type!='stock'&&id!='importar'&&typeof opt.body=='string'?JSON.parse(opt.body):{},d=db(),before=localStorage.getItem(key),{mats,orders,docs}=d,{ks,history,prov}=totals(d),m=mats.find(x=>x.id==id),p=orders.find(x=>x.id==id)
+ const u=new URL(path,location.origin),q=u.searchParams,route=u.pathname.slice(5),[type,id,act,sub,op]=route.split('/'),method=opt.method||'GET',input=type!='stock'&&id!='importar'&&typeof opt.body=='string'?JSON.parse(opt.body):{},d=db(),before=storage.getItem(key),{mats,orders,docs}=d,{ks,history,prov}=totals(d),m=mats.find(x=>x.id==id),p=orders.find(x=>x.id==id)
  const all=orders.flatMap(p=>p.lineas.map(l=>({l,p}))),pairs=all.flatMap(v=>v.l.compras.map(k=>({...v,k}))),visible=puedeVerPrecios(rol)
  const subset=(x)=>visible?x:{...x,lineas:x.lineas.map(({compras,cotizaciones,...l})=>l)}
  if(method=='GET'){
@@ -90,7 +93,7 @@ export async function api(path,opt={}){
  allow('stock.editar')
  if(id=='excel'){
  if(d.sample){
- check(!localStorage.getItem(key+'-local'),'Hay un inventario local previo. Pulsa Abrir inventario local antes de cargar otro archivo.')
+ check(!storage.getItem(key+'-local'),'Hay un inventario local previo. Pulsa Abrir inventario local antes de cargar otro archivo.')
  if(before&&!confirm('La carga iniciará un inventario local independiente. Los cambios de ejemplo se conservarán en el modo de muestra. ¿Continuar?'))throw Error('Importación cancelada')
  if(before)localStorage.setItem(key+'-sample',before)
  const fresh=seed();mats.splice(0,mats.length,...fresh.mats);for(const k of Object.keys(d))delete d[k]; Object.assign(d,fresh,{mats})
@@ -102,7 +105,7 @@ export async function api(path,opt={}){
  check(filas.length||gear.length,'No encontré cantidades en el archivo oficial.')
  const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',opt.body))).join('-')
  check(!d.imports?.some(b=>b.fingerprint===fingerprint&&!b.undone),'Este Excel ya se procesó. Consulta el historial.')
- check(localStorage.getItem(key)===before,'El inventario cambió durante la lectura. Vuelve a elegir el archivo.')
+ check(storage.getItem(key)===before,'El inventario cambió durante la lectura. Vuelve a elegir el archivo.')
  const fileId=typeof indexedDB!='undefined'?await subirArchivo(new Blob([opt.body])):null
  for(const f of filas){
  if(f.piezas&&!f.materialId&&f.piezas.some(p=>p.l>6000)&&f.piezas.some(p=>p.l>0&&p.l<=6000)){
@@ -182,8 +185,8 @@ export async function api(path,opt={}){
  }else throw Error('Operación desconocida')
  totals(d)
  for(let {k} of pairs)delete k.comprobantes
- check(localStorage.getItem(key)===before,"El inventario cambió. Recarga e inténtalo de nuevo.")
- localStorage.setItem(key,JSON.stringify(d))
+ check(storage.getItem(key)===before,"El inventario cambió. Recarga e inténtalo de nuevo.")
+ write(JSON.stringify(d))
  window.dispatchEvent(new CustomEvent('saved',{detail:message}))
  return result
 }

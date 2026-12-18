@@ -1,3 +1,5 @@
+import {SearchImage} from './Team'
+import {team,storage,write} from './session81'
 import {useState,useEffect} from 'react'
 import {Link,useLocation} from 'react-router-dom'
 import {api,db,key,totals,demo} from './api'
@@ -15,7 +17,7 @@ import {Operations} from './Operations'
 import {Pieces} from './Pieces'
 function save(fn,msg){
  if(!edit)return
- try{const d=db();fn(d);localStorage.setItem(key,JSON.stringify(d));window.dispatchEvent(new CustomEvent('saved',{detail:msg}));return true}catch(e){alert(e.message);return false}
+ try{const d=db();fn(d);write(JSON.stringify(d));window.dispatchEvent(new CustomEvent('saved',{detail:msg}));return true}catch(e){alert(e.message);return false}
 }
 export function Shelf({children}){
  const [more,show]=useState(false)
@@ -38,7 +40,7 @@ function Imports({d}){
  try{select('');const body=await file.arrayBuffer();await api('/api/stock/excel?aplicar=1',{method:'POST',body,name:file.name||'Ejemplo de Almacén.xlsx'});select('')}catch(e){setErr(e.message)}finally{setBusy(false)}
  }
  return <><h1>Importar inventario</h1><p className="desc">Al elegir el archivo se actualizan los saldos, las piezas y las herramientas. Las diferencias que requieren revisión quedan separadas.</p>
- {edit&&<div className="drop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void load(e.dataTransfer.files[0])}}><strong>{busy?'Procesando…':'Arrastra tu Excel de Almacén aquí'}</strong><p>Formato habitual .xlsx · Solo en este navegador</p><div className="flex gap-3 flex-wrap items-center justify-center mt-4"><label className="action">Seleccionar Excel<input disabled={busy} type="file" className="sr-only" accept=".xlsx" onChange={e=>{void load(e.target.files[0]);e.target.value=''}}/></label></div></div>}
+ {edit&&<div className="drop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void load(e.dataTransfer.files[0])}}><strong>{busy?'Procesando…':'Arrastra tu Excel de Almacén aquí'}</strong><p>{team?'Se guardará en el equipo de prueba':'Formato habitual .xlsx · Solo en este navegador'}</p><div className="flex gap-3 flex-wrap items-center justify-center mt-4"><label className="action">Seleccionar Excel<input disabled={busy} type="file" className="sr-only" accept=".xlsx" onChange={e=>{void load(e.target.files[0]);e.target.value=''}}/></label></div></div>}
  {err&&<p role="alert" className="warn">{err}</p>}
  {b?<><div className="spread mb-4"><h2>Historial · {list.length}</h2><select className="pick" aria-label="Carga" value={b.id} onChange={e=>select(e.target.value)}>{list.map(x=><option value={x.id} key={x.id}>{x.name} · {fmt(x.at)} · {pending(x).length} pendientes</option>)}</select></div>
  {b.images>0&&<p>{b.images} imágenes vinculadas desde el Excel.</p>}
@@ -79,7 +81,7 @@ export function Photo({id,done}){
  await api('/api/materiales/'+id+'/imagen',{method:'PUT',body:JSON.stringify({archivoId:await subirArchivo(blob),source:source.trim()||'Cámara de Almacén',state:own?'Fotografía propia':'Referencial'})});done()
  }catch(e){error(e.message)}}
  return <div className="photo" key={id} onPaste={e=>{if(e.clipboardData.files[0])file(e.clipboardData.files[0])}}>
- <Reference id={id}/>{edit&&<><p>Puedes subir una imagen autorizada, pegarla aquí o tomar una foto.</p>
+ <Reference id={id}/>{edit&&<><SearchImage key={id} term={term} select={i=>{if(confirm('¿Usar la referencia de '+i.source+'?'))api('/api/materiales/'+id+'/foto-web',{method:'POST',body:JSON.stringify({url:i.url,source:i.source})}).then(done).catch(e=>error(e.message))}}/><p>Puedes subir una imagen autorizada, pegarla aquí o tomar una foto.</p>
  <div className="flex flex-wrap gap-2"><label className="sub">Elegir imagen<input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{file(e.target.files[0]);flag(false)}}/></label><label className="sub">Tomar foto<input className="sr-only" type="file" accept="image/*" capture="environment" onChange={e=>{file(e.target.files[0]);flag(true)}}/></label></div>
  {blob&&<><img src={preview} alt="Vista previa" className="max-h-44 object-contain"/><label><input type="checkbox" checked={own} onChange={e=>flag(e.target.checked)}/> Fotografía propia</label><input placeholder="Fuente, proveedor o enlace" className="pick" value={source} onChange={e=>src(e.target.value)}/><button className="action" onClick={commit}>Guardar y continuar</button></>}
  {err&&<p role="alert">{err}</p>}

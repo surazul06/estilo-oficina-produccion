@@ -1,3 +1,4 @@
+import {team,storage,write} from './session81'
 import {Art} from './Art'
 import {useState,useEffect,useRef} from 'react'
 import {Link,useLocation,useNavigate} from 'react-router-dom'
@@ -62,7 +63,7 @@ function Detail({r,d,close}){
  const q=delta==='Conteo manual'?n:+((s?.cantidad||0)+(delta==='Salida'?-n:n)).toFixed(3)
  if(q<0)throw Error('La salida supera el saldo disponible.')
  move(z,v,s?.color||String(a.get('color')||'').trim()||null,q,delta,note)
- localStorage.setItem(key,JSON.stringify(z));window.dispatchEvent(new CustomEvent('saved',{detail:'Saldo actualizado en esta copia'}))
+ write(JSON.stringify(z));window.dispatchEvent(new CustomEvent('saved',{detail:'Saldo actualizado en esta copia'}))
  }
  error('');set('Ficha')
  }catch(ex){error(ex.message)}
