@@ -83,7 +83,8 @@ export function Team(){
  useEffect(()=>{request('status').then(set).catch(e=>say(e.message))},[])
  async function enter(e){
  e.preventDefault()
- const token=String(new FormData(e.currentTarget).get('key')).trim()
+ const token=String(new FormData(e.currentTarget).get('key')).trim().toLowerCase()
+ if(!/^[a-f0-9]{64}$/.test(token)){say('La clave privada debe tener 64 caracteres hexadecimales. Comprueba que la copiaste completa.');return}
  wait(true)
  try{
  const user=await request('me',undefined,token)
@@ -106,7 +107,7 @@ export function Team(){
  <div className="v6actions"><button className="sub" onClick={refresh}>Recuperar versión del equipo</button><button className="sub" onClick={()=>{
  const url=URL.createObjectURL(new Blob([storage.getItem(key)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='respaldo-v81.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
  }}>Descargar copia sin adjuntos</button><button className="sub" onClick={exit}>Cerrar sesión</button></div></div>:
- info?.users&&info?.sql?<form className="box vform" onSubmit={enter}><label>Clave individual de pruebas<input name="key" type="password" autoComplete="off" required/></label><button disabled={loading} className="action">Entrar al inventario compartido</button></form>:<p className="box">El acceso compartido requiere una base de prueba y usuarios configurados. Puedes seguir trabajando en este navegador.</p>}
+ info?.users&&info?.sql?<form className="box vform" onSubmit={enter}><h2>Inventario compartido</h2><label>Clave privada de pruebas<input name="key" type="password" autoComplete="current-password" autoCapitalize="none" spellCheck={false} aria-describedby="key-help" required/></label><p id="key-help">Pega la clave privada que guardaste al crear tu acceso. La huella SHA-256 solo sirve para la activación.</p><button disabled={loading} className="action">Entrar al inventario compartido</button></form>:<p className="box">El acceso compartido requiere una base de prueba y usuarios configurados. Puedes seguir trabajando en este navegador.</p>}
  {!team&&<PersonalKey/>}
  <p role="alert">{msg}</p><Link to="/almacen">← Volver al catálogo</Link></section>
 }

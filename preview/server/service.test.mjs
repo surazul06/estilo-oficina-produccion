@@ -85,3 +85,9 @@ test('Diagnóstico de Blob exige acceso real sin devolver nombres de adjuntos',a
  expect(JSON.stringify(ok)).not.toContain('confidencial')
  expect((await serve(config,req,null,{list:async()=>{throw Error('denegado')}})).files).toBe(false)
 })
+test('La clave habilita el rol administrador y su huella no permite iniciar sesión',async()=>{
+ const req={op:'me',method:'GET',key:users[0].key}
+ expect(await serve(env,req)).toEqual({id:'admin',role:'admin'})
+ const fingerprint=JSON.parse(env.V81_USERS)[0].hash
+ await expect(serve(env,{...req,key:fingerprint})).rejects.toMatchObject({status:401})
+})
