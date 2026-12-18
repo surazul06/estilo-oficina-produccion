@@ -1,6 +1,6 @@
 import {serve} from './service.mjs'
 import {createClient} from '@libsql/client/web'
-import {get,put} from '@vercel/blob'
+import {get,put,list} from '@vercel/blob'
 import {Readable} from 'node:stream'
 const e=process.env
 let client
@@ -20,7 +20,7 @@ export default async function handler(req,res){
  if(op==='file'&&typeof body==='string')body=Buffer.from(body,'base64')
  if(op!=='file'&&(typeof body==='string'||Buffer.isBuffer(body)))body=JSON.parse(body.toString())
  }
- const result=await serve(e,{key:req.headers['x-eo-key'],method:req.method,op,body,mime,file:url.searchParams.get('id')},database,{get,put})
+ const result=await serve(e,{key:req.headers['x-eo-key'],method:req.method,op,body,mime,file:url.searchParams.get('id')},database,{get,put,list})
  if(result.binary){
  res.setHeader('Content-Type',result.type)
  res.setHeader('Content-Disposition','attachment')

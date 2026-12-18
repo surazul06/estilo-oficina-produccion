@@ -72,3 +72,16 @@ test('Estado verifica la tabla de prueba sin leer registros ni publicar errores'
  expect(called).toBe(false)
  sql.close()
 })
+test('Diagnóstico de Blob exige acceso real sin devolver nombres de adjuntos',async()=>{
+ const {storeId}=await import('./service.mjs')
+ const config={...env,V81_BLOB_TOKEN:'vercel_blob_rw_'+storeId.slice(6)+'_mock'}
+ const req={op:'status',method:'GET'}
+ const ok=await serve(config,req,null,{list:async opts=>{
+  expect(opts.token).toBe(config.V81_BLOB_TOKEN)
+  expect(opts.prefix).toBe('v81/health/')
+  return {blobs:[{pathname:'confidencial'}]}
+ }})
+ expect(ok.files).toBe(true)
+ expect(JSON.stringify(ok)).not.toContain('confidencial')
+ expect((await serve(config,req,null,{list:async()=>{throw Error('denegado')}})).files).toBe(false)
+})

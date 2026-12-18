@@ -37,7 +37,12 @@ export async function serve(e,req,db,blob,fetcher=fetch){
    await (await db()).execute('SELECT id,revision,actor,saved,payload FROM eo_v81 LIMIT 0')
    sql=true
   }catch{ /* No exponer detalles de conexión ni credenciales en el diagnóstico. */ }
-  return {version:'8.1',users:!!c.users.length,sql,files:c.files,images:c.images}
+  let files=false
+  if(c.files)try{
+   const result=await blob.list({prefix:'v81/health/',limit:1,token:e.V81_BLOB_TOKEN,abortSignal:AbortSignal.timeout(6000)})
+   files=Array.isArray(result.blobs)
+  }catch{ /* No devolver rutas ni errores del proveedor. */ }
+  return {version:'8.1',users:!!c.users.length,sql,files,images:c.images}
  }
  if(!/^[a-f0-9]{64}$/.test(key||''))fail(401)
  const user=c.users.find(u=>u.hash===hash(key))

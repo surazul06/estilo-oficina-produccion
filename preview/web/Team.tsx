@@ -52,6 +52,32 @@ export function Connection(){
  },[])
  return <div className="note8"><Link to="/equipo">Equipo →</Link> · {team?session.id+' · ':''}{msg} · Pruebas</div>
 }
+function PersonalKey(){
+ const [pair,save]=useState(null),[message,notify]=useState('')
+ const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
+ async function create(){
+  try{
+   const secret=hex(crypto.getRandomValues(new Uint8Array(32)))
+   const digest=hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(secret)))
+   save({secret,digest})
+  }catch{notify('Abre la página en un navegador con conexión HTTPS.')}
+ }
+ async function copy(value,label){
+  try{await navigator.clipboard.writeText(value);notify(label+' copiada.')}
+  catch{notify('No se pudo copiar. Selecciona el contenido del campo manualmente.')}
+ }
+ return <details className="box"><summary style={{cursor:'pointer'}}>Crear mi clave de pruebas</summary>
+ <p>La clave se genera en este dispositivo. Solo el administrador puede activar el acceso.</p>
+ {!pair?<button className="sub" onClick={create}>Generar clave personal</button>:<>
+ <p><b>1. Guarda la clave en tu gestor de contraseñas.</b> Se pierde al salir de esta página. No la compartas.</p>
+ <label>Clave privada<input className="pick" style={{width:'100%',boxSizing:'border-box'}} type="password" readOnly autoComplete="off" value={pair.secret}/></label>
+ <button className="sub" onClick={()=>copy(pair.secret,'Clave privada')}>Copiar clave privada</button>
+ <p><b>2. Envía solo la huella al administrador.</b> Cuando se active tu acceso, entra con la clave privada.</p>
+ <label>Huella SHA-256<input className="pick" style={{width:'100%',boxSizing:'border-box'}} readOnly value={pair.digest}/></label>
+ <button className="action" onClick={()=>copy(pair.digest,'Huella')}>Copiar huella para activar</button>
+ </>}
+ <p role="status">{message}</p></details>
+}
 export function Team(){
  const [info,set]=useState(null),[msg,say]=useState(''),[loading,wait]=useState(false)
  useEffect(()=>{request('status').then(set).catch(e=>say(e.message))},[])
@@ -74,13 +100,14 @@ export function Team(){
  return <section className="v6"><h1>Equipo y sincronización</h1>
  <p className="desc">V8.1 · Entorno de pruebas independiente. El inventario local y el compartido se mantienen separados.</p>
  <div className="box"><h2>Configuración de pruebas</h2>
- {info?Object.entries({sql:'Inventario · Turso',files:'Adjuntos · Blob privado',users:'Acceso individual',images:'Imágenes · Serper'}).map(([k,t])=><div key={k} className="v6line"><b>{t}</b><span>{info[k]?'Configurado':'Pendiente'}</span></div>):'Consultando…'}</div>
+ {info?Object.entries({sql:'Inventario · Turso',files:'Adjuntos · Blob privado',users:'Acceso individual',images:'Imágenes · Serper'}).map(([k,t])=><div key={k} className="v6line"><b>{t}</b><span>{info[k]?(k==='sql'||k==='files'?'Conectado':'Configurado'):'Pendiente'}</span></div>):'Consultando…'}</div>
  {team?<div className="box"><h2>{session.id} · {session.role}</h2>
  <p>Los cambios se envían automáticamente. La copia en esta pestaña se comprueba cada 12 segundos.</p>
  <div className="v6actions"><button className="sub" onClick={refresh}>Recuperar versión del equipo</button><button className="sub" onClick={()=>{
  const url=URL.createObjectURL(new Blob([storage.getItem(key)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='respaldo-v81.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
  }}>Descargar copia sin adjuntos</button><button className="sub" onClick={exit}>Cerrar sesión</button></div></div>:
  info?.users&&info?.sql?<form className="box vform" onSubmit={enter}><label>Clave individual de pruebas<input name="key" type="password" autoComplete="off" required/></label><button disabled={loading} className="action">Entrar al inventario compartido</button></form>:<p className="box">El acceso compartido requiere una base de prueba y usuarios configurados. Puedes seguir trabajando en este navegador.</p>}
+ {!team&&<PersonalKey/>}
  <p role="alert">{msg}</p><Link to="/almacen">← Volver al catálogo</Link></section>
 }
 export function SearchImage({term,select}){
