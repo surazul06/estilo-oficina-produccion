@@ -6,7 +6,7 @@ const fail=status=>{throw Object.assign(Error('Solicitud rechazada'),{status})}
 export function settings(e){
  let users=[]
  try{users=JSON.parse(e.V81_USERS||'[]').filter(u=>/^[a-z0-9._-]{1,48}$/i.test(u.id)&&/^[0-9a-f]{64}$/.test(u.hash)&&['admin','editor','consulta'].includes(u.role))}catch{}
- const sql=!!(e.V81_TURSO_TOKEN&&/^libsql:\/\/eo-v81-[a-z0-9-]+\.turso\.io$/.test(e.V81_TURSO_URL)&&e.V81_TURSO_URL!==e.TURSO_DATABASE_URL&&e.V81_TURSO_TOKEN!==e.TURSO_AUTH_TOKEN)
+ const sql=!!(e.V81_TURSO_TOKEN&&e.V81_TURSO_URL==='libsql://eo-v81-pruebas-surazul06.aws-sa-east-1.turso.io'&&e.V81_TURSO_URL!==e.TURSO_DATABASE_URL&&e.V81_TURSO_TOKEN!==e.TURSO_AUTH_TOKEN)
  const files=!!(e.V81_BLOB_TOKEN?.startsWith('vercel_blob_rw_'+storeId.slice(6)+'_')&&e.V81_BLOB_TOKEN!==e.BLOB_READ_WRITE_TOKEN)
  return {users,sql,files,images:!!e.V81_SERPER_KEY}
 }

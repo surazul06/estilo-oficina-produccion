@@ -6,7 +6,7 @@ import {branch,serve,settings} from './service.mjs'
 const users=['admin','editor','consulta'].map(role=>({role,key:randomBytes(32).toString('hex')}))
 const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:branch,
  V81_USERS:JSON.stringify(users.map(({key,role})=>({id:role,role,hash:createHash('sha256').update(key).digest('hex')}))),
- V81_TURSO_URL:'libsql://eo-v81-test.turso.io',V81_TURSO_TOKEN:'mock'}
+ V81_TURSO_URL:'libsql://eo-v81-pruebas-surazul06.aws-sa-east-1.turso.io',V81_TURSO_TOKEN:'mock'}
 const data={mats:[{id:'a',nombre:'a',stock:[]}],orders:[],pieces:[],docs:[],tools:[],imports:[],moves:[],cutLog:[],pendingLengths:[],sample:false}
 function setup(){
  const sql=new Database(':memory:')
@@ -52,4 +52,11 @@ test('Adjuntos requieren el almacén privado y rechazan cambios de lectores',asy
  await expect(serve(config,{...req,file:'../otro'})).rejects.toMatchObject({status:400})
  const result=await serve(config,req,null,{put:async (name,b,o)=>{expect(name).toBe('v81/'+file);expect(o.access).toBe('private');expect(o.allowOverwrite).toBe(false)}})
  expect(result.ok).toBe(true)
+})
+
+test('Solo acepta la base regional de prueba y un token independiente',()=>{
+ expect(settings(env).sql).toBe(true)
+ for(const url of [env.V81_TURSO_URL+'.example.com',env.V81_TURSO_URL.replace('eo-v81-pruebas','estilo-oficina'),'libsql://eo-v81-test.turso.io'])
+  expect(settings({...env,V81_TURSO_URL:url}).sql).toBe(false)
+ expect(settings({...env,TURSO_AUTH_TOKEN:env.V81_TURSO_TOKEN}).sql).toBe(false)
 })
