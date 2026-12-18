@@ -60,3 +60,15 @@ test('Solo acepta la base regional de prueba y un token independiente',()=>{
   expect(settings({...env,V81_TURSO_URL:url}).sql).toBe(false)
  expect(settings({...env,TURSO_AUTH_TOKEN:env.V81_TURSO_TOKEN}).sql).toBe(false)
 })
+test('Estado verifica la tabla de prueba sin leer registros ni publicar errores',async()=>{
+ const req={op:'status',method:'GET'}
+ const sql=new Database(':memory:')
+ const db=()=>({execute:q=>sql.query(q).all()})
+ expect((await serve(env,req,db)).sql).toBe(false)
+ sql.exec(readFileSync(new URL('schema.sql',import.meta.url),'utf8'))
+ expect((await serve(env,req,db)).sql).toBe(true)
+ let called=false
+ expect((await serve({...env,V81_TURSO_TOKEN:''},req,()=>{called=true})).sql).toBe(false)
+ expect(called).toBe(false)
+ sql.close()
+})
