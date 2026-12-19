@@ -65,7 +65,8 @@ function Detail({r,d,close}){
  if(s?.cantidad!==m.stock[idx]?.cantidad||s?.color!==m.stock[idx]?.color)throw Error('El saldo cambió. Vuelve a abrir la ficha.')
  const q=delta==='Conteo manual'?n:+((s?.cantidad||0)+(delta==='Salida'?-n:n)).toFixed(3)
  if(q<0)throw Error('La salida supera el saldo disponible.')
- move(z,v,s?.color||String(a.get('color')||'').trim()||null,q,delta,note)
+ const entry=move(z,v,s?.color||String(a.get('color')||'').trim()||null,q,delta,note)
+ entry.project=String(a.get('project')||'').trim();entry.op=String(a.get('op')||'').trim()
  write(JSON.stringify(z));window.dispatchEvent(new CustomEvent('saved',{detail:'Saldo actualizado en esta copia'}))
  }
  error('');set('Ficha')
@@ -80,7 +81,7 @@ function Detail({r,d,close}){
  {held&&<div className="vwarn">Hay largos pendientes de confirmar. El saldo excluye esas piezas.</div>}
  {f?.piezas&&!held&&<p>Sin fecha de conteo en el Excel.</p>}
 
- <div className="vactions">{linear?<Link className="vmain" to={'/almacen/retazos/'+m.id}>Ver piezas y cortar</Link>:edit&&total===null&&<button className="vmain" onClick={()=>{D('Conteo manual');set('Movimiento')}}>Registrar conteo</button>}{buy&&<Link className="vbtn" to={'/pedidos/nuevo?material='+encodeURIComponent(m.id)}><I n="shopping-cart"/>Pedir</Link>}</div>
+ <div className="vactions"><Link className="vbtn" to={'/almacen/movimientos/kardex/'+m.id}>Kardex</Link>{linear?<Link className="vmain" to={'/almacen/retazos/'+m.id}>Ver piezas y cortar</Link>:edit&&total===null&&<button className="vmain" onClick={()=>{D('Conteo manual');set('Movimiento')}}>Registrar conteo</button>}{buy&&<Link className="vbtn" to={'/pedidos/nuevo?material='+encodeURIComponent(m.id)}><I n="shopping-cart"/>Pedir</Link>}</div>
  {edit&&!linear&&total!==null&&<div className="fast83">{['Entrada','Salida','Conteo manual','Ubicación'].map(k=><button key={k} onClick={()=>{error('');D(k);set(k==='Ubicación'?k:'Movimiento')}}>{k==='Conteo manual'?'Ajustar':k==='Ubicación'?'Trasladar':k}</button>)}</div>}
  {m.tipo==='melamina'&&<Link className="vlink" to={'/almacen/retazos/'+m.id}>Planchas y retazos →</Link>}
  <div className="vtabs">{['Ficha','Historial','Foto'].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{set(t);error('')}}>{t}</button>)}</div>
@@ -93,14 +94,15 @@ function Detail({r,d,close}){
  {open.map(o=><Link className="vlink" key={o.id} to={'/pedidos/'+o.id}>Ver pedido · {o.proyecto||'Reposición'} →</Link>)}
  </>}
  {tab==='Foto'&&<Photo id={m.id} done={()=>set('Ficha')}/>}
- {tab==='Historial' &&<div className="vlog">{activity.map((x,i)=><p key={i}><b>{x.text}</b><br/>{dt(x.at)} · {x.by}</p>)}{moves.map(x=><p key={x.id}><b>{x.kind} · {num(x.before)} → {num(x.after)}</b><br/>{dt(x.at)} · {x.by} · {x.note}</p>)}{refs.map((x,i)=><p key={i}><b>{x.file} · {num(x.cantidad)} {x.unidad}</b><br/>{dt(x.fecha)} · {x.hoja} · fila {x.fila}</p>)}{!activity.length&&!moves.length&&!refs.length&&<p>Aún no hay movimientos.</p>}</div>}
+ {tab==='Historial' &&<div className="vlog"><Link className="vlink" to={'/almacen/movimientos/kardex/'+m.id}>Kardex completo y CSV →</Link>{activity.map((x,i)=><p key={i}><b>{x.text}</b><br/>{dt(x.at)} · {x.by}</p>)}{moves.map(x=><p key={x.id}><b>{x.kind} · {num(x.before)} → {num(x.after)}</b><br/>{dt(x.at)} · {x.by} · {x.note}</p>)}{refs.map((x,i)=><p key={i}><b>{x.file} · {num(x.cantidad)} {x.unidad}</b><br/>{dt(x.fecha)} · {x.hoja} · fila {x.fila}</p>)}{!activity.length&&!moves.length&&!refs.length&&<p>Aún no hay movimientos.</p>}</div>}
  {['Movimiento','Ubicación'].includes(tab)&&<form onSubmit={update} className="vform"><strong>{tab}</strong>
  {tab==='Ubicación'?<input placeholder="Ej. Rack B · 03" name="loc" defaultValue={m.ubicacion||''}/>:<>
  <select aria-label="Operación" value={delta} onChange={e=>D(e.target.value)}>{(total===null?['Conteo manual']:['Entrada','Salida','Devolución','Conteo manual']).map(x=><option key={x}>{x}</option>)}</select>
  {m.stock.length>1&&<select aria-label="Variante" value={idx} onChange={e=>S(+e.target.value)}>{m.stock.map((s,i)=><option value={i} key={i}>{s.color} · {s.cantidad}</option>)}</select>}
  {total===null&&<input name="color" placeholder="Color o acabado"/>}
  <input name="n" type="number" required step="any" min={delta==='Conteo manual'?0:0.001} placeholder={delta==='Conteo manual'?'Saldo contado':'Cantidad en '+m.unidadCompra}/>
- <input name="nota" required placeholder="Motivo u orden de producción"/></>}
+ <input name="op" maxLength={60} placeholder="Orden de producción (opcional)"/><input name="project" maxLength={80} placeholder="Proyecto (opcional)"/><input name="nota" required maxLength={120} placeholder="Responsable o motivo"/>
+ {delta==='Devolución'&&<Link to="/almacen/movimientos/reservas">Para devolver una entrega reservada, usa Reservas → Con entregas</Link>}</>}
  {err&&<p role="alert">{err}</p>}<button className="vmain">{team?'Guardar cambio':'Guardar en esta copia'}</button><button type="button" onClick={()=>set('Ficha')}>Cancelar</button></form>}
  </div>
 }
@@ -132,6 +134,7 @@ export function Warehouse(){
  <div className="vactions"><button className="vbtn" onClick={()=>more(!extra)} aria-label="Más opciones" aria-expanded={extra}>•••</button><Link className="vmain" to="/almacen/importaciones"><I n="upload"/>Importar Excel</Link></div></div>
  {extra&&<div className="vextras"><div className="vactions">{edit&&<Link to="/almacen/csv" className="vbtn">Cargar CSV</Link>}{buy&&<Link className="vbtn" to="/pedidos/nuevo">Nuevo pedido</Link>}<Link className="vbtn" to="/edicion">Edición rápida</Link></div>{edit&&<NuevoMaterial alCrear={()=>more(false)}/>}</div>}
  {team&&openCount>0&&<Link className="inbox82" to="/almacen/importaciones"><b>{openCount} {openCount===1?'revisión abierta':'revisiones abiertas'}</b><span>Ver pendientes de Almacén →</span></Link>}
+ <div className="launch84"><Link to="/almacen/movimientos">Kardex</Link><Link to="/almacen/movimientos/reservas">Reservas · {(d.reservas||[]).filter(r=>!r.closed).length}</Link><Link to="/almacen/movimientos/conteo">Conteo físico</Link><Link to="/almacen/movimientos/ubicaciones">Ubicaciones</Link><Link to="/almacen/movimientos/etiquetas">Etiquetas</Link><Link to="/almacen/escanear">Escanear ↗</Link></div>
  <div className="vstats">{filters.map(([key,title,ic,fn])=><button key={key} aria-pressed={scope===key} className={'vs '+key} onClick={()=>reset(key)}><I n={ic} size={19}/><span><span className="vlong">{title}</span><span className="vshort">{{all:'Todos',excel:'Excel',agotado:'Agotados',bajo:'Bajos',check:'Sin validar'}[key]}</span></span><b>{list.filter(fn).length}</b></button>)}</div>
  <div className="bar7"><div className="vlist">
  <div className="vtools"><label><I n="search"/><input type="search" aria-label="Buscar material" placeholder="Buscar material, color o ubicación" value={q} onChange={e=>{search(e.target.value)}}/></label><select aria-label="Familia" value={family} onChange={e=>filter(e.target.value)}><option value="">Familias</option>{Object.entries(cat).map(([k,t])=>list.some(x=>x.m.tipo===k)&&<option value={k} key={k}>{t}</option>)}</select><select aria-label="Ordenar" value={sort} onChange={e=>order(e.target.value)}><option value="visual">Destacados</option><option value="excel">Orden Excel</option><option value="name">Nombre A–Z</option><option value="status">Prioridad</option></select>

@@ -13,7 +13,7 @@ export function move(d,m,color,n,kind,note='',cut=today(),batch=null){
  if(n!=null&&(!Number.isFinite(n)||n<0||esUnidadEntera(m.unidadCompra)&&!Number.isInteger(n)))throw Error('Cantidad inválida para '+m.unidadCompra)
  const locked=held(d,m.id,color)
  if((n??0)+1e-8<locked)throw Error('Hay '+locked+' reservados. Libera la reserva antes de reducir el saldo.')
- let stamp=new Date().toISOString(),row={id:crypto.randomUUID(),at:stamp,by:session?.id||rol,kind,note,mid:m.id,name:m.nombre,color,prev:prev||null,before:prev?.cantidad??null,after:n,cut,batch}
+ let stamp=new Date().toISOString(),row={id:crypto.randomUUID(),at:stamp,by:session?.id||rol,kind,note,mid:m.id,name:m.nombre,loc:m.ubicacion,unit:m.unidadCompra,locked,color,prev:prev||null,before:prev?.cantidad??null,after:n,cut,batch}
  if(n===null){if(prev)m.stock.splice(index,1)}
  else{let next={cantidad:n,color:color||null,actualizadoEn:cut===today()?stamp:cut?cut+'T17:00:00Z':prev?.actualizadoEn||stamp};if(prev)m.stock[index]=next;else m.stock.push(next)}
  ;(d.moves??=[]).unshift(row)

@@ -1,7 +1,7 @@
 import {useState,useRef} from 'react'
 import {useLocation,Link} from 'react-router-dom'
 import {cut} from './lotes'
-import {held} from './plan'
+import {held,actor,audit} from './plan'
 import {api} from './api'
 import {move} from './inventory'
 const types={tubo:'Tubos',perfil:'Perfiles',melamina:'Melamina'}
@@ -33,7 +33,8 @@ function Bench({d,m,edit,save}){
  const put=(l,w,n,source,full=false)=>z.pieces.push({mid:m.id,id:crypto.randomUUID(),l,w,n,source,full,color:variant})
  const delta=fn(z,put,v)
  if(!board)move(z,v,null,+((v.stock[0]?.cantidad||0)+delta/1000).toFixed(3),'Piezas',reason)
- z.cutLog.unshift({mid:m.id,at:new Date().toISOString(),reason})
+ if(board&&reason.startsWith('Corte de '))audit(z,v,'Corte de retazo',reason,{color:variant,op:note.trim()})
+ z.cutLog.unshift({mid:m.id,at:new Date().toISOString(),reason,by:actor()})
  },reason)
  if(ok)show(reason);return ok
  }
@@ -65,5 +66,5 @@ function Bench({d,m,edit,save}){
  <div style={{width:Math.max(4,100*p.l/Math.max(...pieces.map(x=>x.l)))+'%',height:board?46:12}}>{usable.includes(p)&&<i style={{width:100*l/p.l+'%',height:board?100*w/p.w+'%':'100%'}}/>}</div></button>)}
  {best&&<><p><b>Resultado por corte</b> · {rem.length?'Se conservan '+rem.map(([l,w])=>size({l,w})).join(' y '):'Pieza consumida'}</p>
  {edit&&<div className="spread mt-3"><input className="pick grow" aria-label="Orden de producción" placeholder="OP o destino (opcional)" value={note} onChange={e=>N(e.target.value)}/><button className="action" disabled={!board&&left<0||!Number.isInteger(qty)||qty<1} onClick={usePiece}>Registrar 1 corte</button></div>}</>}</div></>}
- <div className="box"><h2>Historial de piezas</h2>{d.cutLog.filter(x=>x.mid===m.id).map((x,i)=><p className="py-2" key={i}>{new Date(x.at).toLocaleString('es-PE')} · {x.reason}</p>)}{!d.cutLog.some(x=>x.mid===m.id)&&<p>Los registros y cortes aparecerán aquí.</p>}</div></>
+ <div className="box"><h2>Historial de piezas</h2>{d.cutLog.filter(x=>x.mid===m.id).map((x,i)=><p className="py-2" key={i}>{new Date(x.at).toLocaleString('es-PE')} · {x.by} · {x.reason}</p>)}{!d.cutLog.some(x=>x.mid===m.id)&&<p>Los registros y cortes aparecerán aquí.</p>}</div></>
 }

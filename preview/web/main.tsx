@@ -24,6 +24,7 @@ import {analizarCargaStock} from '../../src/domain/carga-stock'
 import './theme.css'
 import './v82.css'
 import './v83.css'
+import './v84.css'
 import {Navigate} from 'react-router-dom'
 function CSV(){
  const [catalog,mode]=useState(false)
@@ -48,7 +49,7 @@ function Module(){
  const [remote,received]=useState(0)
  useEffect(()=>{const update=()=>received(n=>n+1);window.addEventListener('received',update);return()=>window.removeEventListener('received',update)},[])
  const data=db()
- return <><header className="bar8"><Link to="/almacen"><b>Estilo Oficina</b> / V8.3</Link>
+ return <><header className="bar8"><Link to="/almacen"><b>Estilo Oficina</b> / V8.4</Link>
  <Link to="/almacen">Almacén</Link><Link to="/edicion">Edición rápida</Link><Link to="/pedidos">Compras</Link>
  <Link to="/equipo">{team?'Mi sesión':'Entrar al equipo'}</Link></header>
  <Connection sample={data.sample}/>

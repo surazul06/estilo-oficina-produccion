@@ -1,3 +1,4 @@
+import {Daily} from './Daily84'
 import {Pic} from './Stockroom'
 import {Batch83} from './Batch83'
 import {Compare83} from './Compare83'
@@ -31,11 +32,11 @@ export function Shelf({children}){
  if(rol==='ventas')return <p>Sin acceso a Almacén</p>
  const rows=d.orders.filter(p=>!p.cancelado).flatMap(p=>p.lineas.filter(l=>l.comprado>l.recibido+1e-9).map(l=>({...l,p})))
  const n=review(d).total
- const tabs=[['','Inventario'],['reposicion','Reposición'],['herramientas','Herramientas'],['escanear','Escanear'],['importaciones','Excel'+(n?' · '+n:'')],['retazos','Piezas y retazos'],['recepciones','Recepciones'+(rows.length?' · '+rows.length:'')],['movimientos','Movimientos'],['identificacion','Fotos']]
+ const tabs=[['','Inventario'],['reposicion','Reposición'],['herramientas','Herramientas'],['escanear','Escanear'],['importaciones','Excel'+(n?' · '+n:'')],['retazos','Piezas y retazos'],['recepciones','Recepciones'+(rows.length?' · '+rows.length:'')],['movimientos','Operación'],['identificacion','Fotos']]
  const link=([v,t])=><Link key={v} className={v===path?'active':''} to={'/almacen'+(v?'/'+v:'')}>{t}</Link>
  return <><nav className="nav7">{[tabs[0],tabs[4],tabs[2],tabs[1]].map(link)}<button aria-expanded={more} onClick={()=>show(!more)}>{[tabs[3],...tabs.slice(5)].find(x=>x[0]===path)?.[1]||'Más'} {more?'−':'+'}</button></nav>
  {more&&<nav className="more7">{[tabs[3],...tabs.slice(5)].map(link)}</nav>}
- {['reposicion','herramientas','escanear'].includes(path)?<Operations path={path} d={d}/>:path==='retazos'?<Pieces d={d} save={save} edit={edit}/>:path==='importaciones'?<Imports d={d}/>:path==='movimientos'?<Moves d={d}/>:path==='identificacion'?<Batch83 d={d} save={save} edit={edit} Pic={Pic} Photo={Photo}/>:path==='recepciones'?<><h1>Recepciones</h1><p className="desc">Abre el pedido para confirmar la cantidad recibida o anular una recepción.</p>{rows.map(l=><div className="box" key={l.id}><div className="spread"><div><b>{l.material} {l.color}</b><p>{l.p.proyecto||'Reposición'} · {l.recibido} de {l.comprado} recibidas</p></div><Link className="action" to={'/pedidos/'+l.p.id}>Pendiente · {+(l.comprado-l.recibido).toFixed(4)} {l.unidad} →</Link></div></div>)}{!rows.length&&'Todo recibido.'}<Link to="/pedidos">Ver todos los pedidos →</Link></>:children}</>
+ {['reposicion','herramientas','escanear'].includes(path)?<Operations path={path} d={d}/>:path==='retazos'?<Pieces d={d} save={save} edit={edit}/>:path==='importaciones'?<Imports d={d}/>:path==='movimientos'?<Daily d={d} save={save} edit={edit}/>:path==='identificacion'?<Batch83 d={d} save={save} edit={edit} Pic={Pic} Photo={Photo}/>:path==='recepciones'?<><h1>Recepciones</h1><p className="desc">Abre el pedido para confirmar la cantidad recibida o anular una recepción.</p>{rows.map(l=><div className="box" key={l.id}><div className="spread"><div><b>{l.material} {l.color}</b><p>{l.p.proyecto||'Reposición'} · {l.recibido} de {l.comprado} recibidas</p></div><Link className="action" to={'/pedidos/'+l.p.id}>Pendiente · {+(l.comprado-l.recibido).toFixed(4)} {l.unidad} →</Link></div></div>)}{!rows.length&&'Todo recibido.'}<Link to="/pedidos">Ver todos los pedidos →</Link></>:children}</>
 }
 function Imports({d}){
  const [busy,setBusy]=useState(false),[err,setErr]=useState(''),[sel,select]=useState(''),list=d.imports||[],b=list.find(x=>x.id===sel)||list[0]
@@ -77,17 +78,6 @@ function Imports({d}){
  <details><summary>Detalle de {b.filas.length} filas</summary>{b.filas.map((f,i)=><div className="ledger" key={i}><span>{f.materialId?<Link to={"/almacen/"+f.materialId}>{f.material}</Link>:f.material} {f.color}<small>{f.hoja} · fila {f.fila} · {f.fecha||'Sin fecha'} · Excel {f.cantidad}</small></span><b>{f.antes??'—'} → {f.move?f.resolved??f.proposed:f.antes??'—'} {f.unidad}</b><span>{f.status} {f.resolvedBy&&"· "+f.resolvedBy}</span></div>)}</details>
  {edit&&team&&!b.undone&&<button className="sub self-start" onClick={()=>{if(confirm('Se restaurarán los saldos anteriores. Las fichas nuevas se conservan.'))save(d=>undo(d,d.imports.find(x=>x.id==b.id)),'Carga revertida')}}>Revertir saldos de esta carga</button>}
  </div></>:<p className="box">{team?"El equipo aún no tiene importaciones.":"No hay importaciones locales."}</p>}</div>
-}
-function Moves({d}){
- const [q,set]=useState(''),[id,pick]=useState(d.mats[0].id),m=d.mats.find(x=>x.id===id)
- return <><h1>Movimientos</h1><p className="desc">Entradas, conteos, salidas y devoluciones registrados desde esta versión. Horario de Lima.</p>
- {edit&&<details className="box"><summary>＋ Registrar salida o devolución</summary>
- <form className="flow mt-4" onSubmit={e=>{e.preventDefault();const form=e.currentTarget,t=form.kind.value,idx=Number(form.variant.value),n=Number(form.qty.value),note=form.note.value.trim();if(save(d=>{const v=d.mats.find(x=>x.id===id),s=v.stock[idx];if(!s||!note||n<=0)throw Error('Revisa el material, la cantidad y el destino.');move(d,v,s.color,s.cantidad+(t==='Salida'?-n:n),t,note)},'Movimiento registrado'))form.qty.value=''}}>
- <label>Operación<select name="kind"><option>Salida</option><option>Devolución</option></select></label>
- <label>Material<select value={id} onChange={e=>pick(e.target.value)}>{d.mats.filter(x=>!(['tubo','perfil'].includes(x.tipo)&&x.unidadCompra==='m')).map(x=><option value={x.id} key={x.id}>{x.nombre}</option>)}</select></label>
- <label>Color y saldo<select key={id} name="variant">{m.stock.map((s,i)=><option key={i} value={i}>{s.color||'Sin color'} · {s.cantidad} {m.unidadCompra}</option>)}</select></label>
- <label>Cantidad<input required type="number" min="0" step="any" name="qty"/></label><label>OP o motivo<input name="note" required placeholder="OP-248 · Armado"/></label><button className="action" disabled={!m.stock.length}>Guardar movimiento</button></form></details>}
- <div className="box"><input className="pick" type="search" placeholder="Buscar material, movimiento u OP" onChange={e=>set(e.target.value)}/>{(d.moves||[]).filter(x=>norm([x.name,x.note,x.kind,x.color].join(' ')).includes(norm(q))).map(x=><div className="ledger" key={x.id}><span><b>{x.name} {x.color}</b><small>{fmt(x.at)} · {x.by}</small></span><span>{x.kind}<small>{x.note}</small></span><b>{x.before??'—'} → {x.after??'—'}</b></div>)}{!d.moves?.length&&'Aún no hay movimientos.'}</div></>
 }
 export function Reference({id}){
  const m=db().mats.find(x=>x.id===id),[src,set]=useState(m?.imagenUrl)

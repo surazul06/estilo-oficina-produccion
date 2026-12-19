@@ -1,7 +1,8 @@
 import {team,session,storage,write} from './session81'
 import {clean,unitKey,logChange,identity} from './quality83'
 import {readGear,mergeGear} from './gear'
-import {plan} from './plan'
+import {plan,linear,held} from './plan'
+import {relocate} from './ledger84'
 import {move,reconcile} from './inventory'
 import {estadoPedido,estadoLinea,validarCompra,validarRecepcion} from '../../src/domain/pedidos'
 import {estadoPago,totalCompra,estadoInicialComprobante,redondear2} from '../../src/domain/pagos'
@@ -142,7 +143,7 @@ export async function api(path,opt={}){
  result={aplicado:true,avisos,hojasOmitidas,filas,resumen:{materialesNuevos:filas.filter(x=>x.status=="Creado").length,actualiza:count('actualiza'),sinCambio:count('sin_cambio'),cambios:filas.length-count('sin_cambio')}}
  }else{
  const {filas,errorGeneral}=analizarCargaStock(opt.body,mats);check(!errorGeneral,errorGeneral)
- for(let f of filas.filter(x=>['actualiza','crea'].includes(x.accion))){const v=mats.find(x=>x.id==f.materialId);move(d,v,f.color,f.cantidad,'Conteo CSV');if(f.ubicacion)v.ubicacion=f.ubicacion}
+ for(let f of filas.filter(x=>['actualiza','crea'].includes(x.accion))){const v=mats.find(x=>x.id==f.materialId);check(!linear(v),'Usa Piezas y retazos para el conteo de largos.');move(d,v,f.color,f.cantidad,'Conteo CSV');if(f.ubicacion)relocate(d,v,f.ubicacion)}
  result={filas}
  }
  }else if(type=='materiales'){
@@ -156,7 +157,7 @@ export async function api(path,opt={}){
  else if(act=='imagen'){m.archivoId=input.archivoId;m.imagenUrl=null;m.photo=input.archivoId?{source:input.source||'Archivo local',page:input.page,provider:input.provider,state:input.state||'Referencial',by:session?.id||rol,at:now()}:null}
  else if(act=='foto-web'){m.imagenUrl=input.url;m.archivoId=null;m.photo={state:"Referencial",source:input.source||'Catálogo de muestra',by:rol,at:now()}}
  else {
- if('ubicacion' in input&&m.ubicacion!==input.ubicacion)logChange(d,m,'Ubicación · '+(m.ubicacion||'Sin asignar')+' → '+(input.ubicacion||'Sin asignar'),session?.id||rol)
+ if('ubicacion' in input)relocate(d,m,input.ubicacion)
  Object.assign(m,input)
  }
  if(act==='imagen')logChange(d,m,'Foto · '+(m.photo?.source||'Retirada'),session?.id||rol)
@@ -179,14 +180,16 @@ export async function api(path,opt={}){
  }else if(type=='cotizaciones'){
  allow('cotizacion.registrar');all.forEach(({l})=>l.cotizaciones=l.cotizaciones.filter(x=>x.id!=id))
  }else if(type=='compras'){
- let {l,k}=pairs.find(v=>v.k.id==id);check(!k.anulada)
+ let {l,k,p:order}=pairs.find(v=>v.k.id==id);check(!k.anulada)
  if(act=='recepciones'){
- allow('recepcion.registrar');validarRecepcion(k.cantidad,k.recibido,input.cantidad);const v=mats.find(x=>x.id==l.materialId);move(d,v,l.color,(stock(v,l.color)?.cantidad||0)+input.cantidad,'Recepción',k.proveedor);k.recepciones.push({id:uid(),fecha:now(),cantidad:input.cantidad});message='Recepción guardada · Stock actualizado'
+ allow('recepcion.registrar');validarRecepcion(k.cantidad,k.recibido,input.cantidad);const v=mats.find(x=>x.id==l.materialId);Object.assign(move(d,v,l.color,(stock(v,l.color)?.cantidad||0)+input.cantidad,'Recepción',k.proveedor),{orderId:order.id,project:order.proyecto,batch:k.id});k.recepciones.push({id:uid(),fecha:now(),cantidad:input.cantidad});message='Recepción guardada · Stock actualizado'
  }else if(act=='pagos'){
  allow('pago.registrar');check(input.monto>0&&k.pagado+input.monto<=k.total+.100001,'El monto supera el saldo de la compra');k.pagos.push({id:uid(),fecha:now(),...input})
  }else{allow('compra.registrar');check(!k.recibido&&!k.pagos.length,'Anula primero las recepciones y los pagos.');k.anulada=true}
  }else if(type=='recepciones'){
- allow('recepcion.registrar');const {k,l}=pairs.find(v=>v.k.recepciones.some(r=>r.id==id)),r=k.recepciones.find(x=>x.id==id);check(!r.anulada);const v=mats.find(x=>x.id==l.materialId);move(d,v,l.color,(stock(v,l.color)?.cantidad||0)-r.cantidad,'Anulación',k.proveedor);r.anulada=true
+ allow('recepcion.registrar');const {k,l,p:order}=pairs.find(v=>v.k.recepciones.some(r=>r.id==id)),r=k.recepciones.find(x=>x.id==id);check(!r.anulada);const v=mats.find(x=>x.id==l.materialId);const remaining=+((stock(v,l.color)?.cantidad||0)-r.cantidad).toFixed(4)
+ if(linear(v))check(remaining>=held(d,v.id,l.color)+d.pieces.filter(x=>x.mid===v.id).reduce((n,x)=>n+x.n*x.l,0)/1000,'El saldo ya está asignado a piezas. Revisa el desglose antes de anular.')
+ Object.assign(move(d,v,l.color,remaining,'Anulación',k.proveedor),{orderId:order.id,project:order.proyecto,batch:k.id});r.anulada=true
  }else if(type=='pagos'){allow('pago.registrar');pairs.forEach(({k})=>k.pagos=k.pagos.filter(x=>x.id!=id))}
  else if(type=='comprobantes'){
  const f=docs.find(v=>v.id==id)

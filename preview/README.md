@@ -1,4 +1,4 @@
-# Almacén V8.3 · evaluación en Vercel Preview
+# Almacén V8.4 · evaluación en Vercel Preview
 
 No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
 
@@ -33,3 +33,14 @@ La confirmación de guardado depende de la revisión devuelta por el servidor. L
 - Comparar cargas contrasta cantidades de los archivos por nombre y color, con las unidades equivalentes normalizadas. No suma filas ausentes ni aplica cambios. Es independiente de la conciliación del saldo y de las entradas posteriores al conteo. Las medidas dudosas repetidas siguen pendientes sin duplicarse cuando el desglose coincide exactamente.
 - Trasladar cambia la ubicación de la ficha completa. La distribución entre varios racks queda fuera de esta versión. Los movimientos de tubos y perfiles lineales siguen en Piezas y retazos.
 - El historial registra datos del usuario de la sesión en la copia compartida. No es un registro inmutable. La consola de Excel agrupa las revisiones y los cambios recientes de herramientas, fotos y ubicaciones.
+
+## Operación diaria de V8.4
+
+Desde Inventario, abrir Kardex, Reservas, Conteo físico, Ubicaciones o Etiquetas. Los nuevos datos se añaden a la copia del equipo V81. No se requiere importar de nuevo. Completar las sincronizaciones y cerrar las pestañas de versiones anteriores antes de operar.
+
+- Kardex muestra el historial físico disponible, reservas y traslados. Los filtros de fecha usan la hora de registro en Lima. Los conteos no se suman como entradas y salidas. Los saldos iniciales se muestran sin inventar un saldo previo. La exportación CSV incluye todas las filas filtradas.
+- Reservar desde una ficha con la OP obligatoria y el proyecto opcional. Son referencias escritas por el equipo. Los proyectos no se sincronizan con Producción. Para entregar, liberar o devolver, abrir Reservas. Las devoluciones vinculadas se registran en Con entregas. El historial previo no permite reconstruir automáticamente devoluciones de reservas cerradas en versiones anteriores.
+- Los tubos y perfiles se entregan y devuelven por pieza completa. Registrar los sobrantes cortados en Piezas y retazos. Los traslados cambian la ubicación de la ficha completa.
+- Conteo físico conserva en memoria las filas editadas al filtrar. Al salir de la página se pierden los borradores. Los blancos se excluyen y el cero se registra. Confirmar las diferencias y comprobar la sincronización antes de salir.
+- Etiquetas imprime hasta 24 fichas seleccionadas con QR. Code 39 se añade a códigos compatibles de hasta 14 caracteres. Verificar legibilidad física antes de imprimir en serie. Herramientas admite fecha prevista y filtro de asignaciones vencidas.
+- Se mantiene el límite de 1,5 MB de la copia completa. El historial no es inmutable. Para producción se requiere almacenamiento transaccional por operación y controles en servidor.
