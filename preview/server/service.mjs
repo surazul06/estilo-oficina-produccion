@@ -1,3 +1,4 @@
+import {searchImages,storeImage} from './serper.mjs'
 import {createHash} from 'node:crypto'
 const hash=s=>createHash('sha256').update(s).digest('hex')
 export const branch='codex/almacen-v8-preview'
@@ -8,7 +9,7 @@ export function settings(e){
  try{users=JSON.parse(e.V81_USERS||'[]').filter(u=>/^[a-z0-9._-]{1,48}$/i.test(u.id)&&/^[0-9a-f]{64}$/.test(u.hash)&&['admin','editor','consulta'].includes(u.role))}catch{}
  const sql=!!(e.V81_TURSO_TOKEN&&e.V81_TURSO_URL==='libsql://eo-v81-pruebas-surazul06.aws-sa-east-1.turso.io'&&e.V81_TURSO_URL!==e.TURSO_DATABASE_URL&&e.V81_TURSO_TOKEN!==e.TURSO_AUTH_TOKEN)
  const files=!!(e.V81_BLOB_TOKEN?.startsWith('vercel_blob_rw_'+storeId.slice(6)+'_')&&e.V81_BLOB_TOKEN!==e.BLOB_READ_WRITE_TOKEN)
- return {users,sql,files,images:!!e.V81_SERPER_KEY}
+ return {users,sql,files,images:!!e.V81_SERPER_KEY?.trim()&&e.V81_SERPER_KEY!==e.SERPER_API_KEY}
 }
 export function allowed(e){
  return e.VERCEL_ENV==='preview'&&e.VERCEL_GIT_COMMIT_REF===branch
@@ -69,10 +70,12 @@ export async function serve(e,req,db,blob,fetcher=fetch){
  }
  if(op==='images'&&method==='POST'){
  if(!c.images)fail(503)
+ if(body?.action==='save'){
+  if(!c.files)fail(503)
+  return storeImage(body.url,e.V81_BLOB_TOKEN,blob,fetcher)
+ }
  if(typeof body?.q!=='string'||!body.q.trim()||body.q.length>150)fail(400)
- const r=await fetcher('https://google.serper.dev/images',{method:'POST',headers:{'X-API-KEY':e.V81_SERPER_KEY,'content-type':'application/json'},body:JSON.stringify({q:body.q.trim(),gl:'pe',hl:'es',num:8}),signal:AbortSignal.timeout(9000)})
- if(!r.ok)fail(502)
- return {items:(await r.json()).images?.filter(i=>/^https:\/\/encrypted-tbn[0-9]\.gstatic\.com\//.test(i.thumbnailUrl)).slice(0,8).map(i=>({url:i.thumbnailUrl,title:String(i.title||''),source:String(i.domain||'')}))||[]}
+ return searchImages(e.V81_SERPER_KEY.trim(),body.q.trim(),fetcher)
  }
  fail(404)
 }

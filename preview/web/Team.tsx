@@ -122,15 +122,3 @@ export function Team(){
  {!team&&<PersonalKey/>}
  <p role="alert">{msg}</p><Link to="/almacen">← Volver al catálogo</Link></section>
 }
-export function SearchImage({term,select}){
- const [items,set]=useState([]),[msg,say]=useState(''),[q,query]=useState(term)
- const [enabled,enable]=useState(null)
- useEffect(()=>{if(team&&session.role!=='consulta')request('status').then(r=>enable(r.images)).catch(()=>enable(false))},[])
- if(!team||session.role==='consulta'||enabled===null)return null
- if(!enabled)return <p className="muted82">Búsqueda web pendiente de conexión con Serper. Puedes añadir una foto real aquí.</p>
- return <details><summary>Buscar referencia con Serper</summary><p>Solo se enviará el texto de búsqueda. Verifica el modelo y la autorización de uso.</p>
- <input className="pick" value={q} onChange={e=>query(e.target.value)}/><button className="sub" onClick={async()=>{
- try{say('Buscando…');const r=await request('images',{q});set(r.items);say(r.items.length?'Selecciona una referencia':'Sin imágenes compatibles')}catch(e){say(e.message)}
- }}>Buscar</button><p>{msg}</p>
- {items.map(i=><button className="sub" key={i.url} onClick={()=>select(i)}><img referrerPolicy="no-referrer" src={i.url} width="84" alt={i.title}/>{i.source}</button>)}</details>
-}

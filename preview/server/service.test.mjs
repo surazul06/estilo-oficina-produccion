@@ -91,3 +91,43 @@ test('La clave habilita el rol administrador y su huella no permite iniciar sesi
  const fingerprint=JSON.parse(env.V81_USERS)[0].hash
  await expect(serve(env,{...req,key:fingerprint})).rejects.toMatchObject({status:401})
 })
+test('Serper no usa claves heredadas ni permite consultar a usuarios de lectura',async()=>{
+ const req={method:'POST',op:'images',key:users[1].key,body:{q:'perfil'}}
+ let calls=0
+ const send=(e,r)=>serve(e,r,null,null,async()=>{calls++})
+ await expect(send({...env,SERPER_API_KEY:'prod'},req)).rejects.toMatchObject({status:503})
+ await expect(send({...env,SERPER_API_KEY:'prod',V81_SERPER_KEY:'prod'},req)).rejects.toMatchObject({status:503})
+ await expect(send({...env,V81_SERPER_KEY:'mock'},{...req,key:users[2].key})).rejects.toMatchObject({status:403})
+ expect(calls).toBe(0)
+})
+test('Serper elimina duplicados, conserva la fuente y distingue falta de cuota',async()=>{
+ const req={method:'POST',op:'images',key:users[1].key,body:{q:' perfil '}}
+ const send=fetcher=>serve({...env,V81_SERPER_KEY:'mock'},req,null,null,fetcher)
+ const img={thumbnailUrl:'https://encrypted-tbn0.gstatic.com/images?q=sample',link:'https://marca.example/perfil'}
+ const r=await send(async (url,init)=>{
+  expect(url).toBe('https://google.serper.dev/images')
+  expect(JSON.parse(init.body)).toEqual({q:'perfil',gl:'pe',hl:'es',num:10})
+  return Response.json({images:[img,img,{thumbnailUrl:'https://other.example/a'}]})
+ })
+ expect(r.items.length).toBe(1)
+ expect(r.items[0].source).toBe('marca.example')
+ expect(await send(()=>new Response('',{status:429}))).toEqual({error:'quota'})
+})
+test('La referencia se guarda en Blob privado sin enviar la clave al servidor de miniaturas',async()=>{
+ const {storeId}=await import('./service.mjs')
+ const config={...env,V81_SERPER_KEY:'mock',V81_BLOB_TOKEN:'vercel_blob_rw_'+storeId.slice(6)+'_mock'}
+ const url='https://encrypted-tbn1.gstatic.com/images?q=test'
+ let files=0
+ const send=(source,type='image/jpeg')=>serve(config,{method:'POST',op:'images',key:users[1].key,body:{action:'save',url:source}},null,{
+  put:async(name,data,opts)=>{expect(opts.access).toBe('private');expect(opts.token).toBe(config.V81_BLOB_TOKEN);expect(name.startsWith('v81/')).toBe(true);files++}
+ },async (u,opt)=>{
+  expect(u).toBe(url)
+  expect(opt.headers).toBeUndefined()
+  expect(opt.redirect).toBe('error')
+  return new Response(new Uint8Array([255,216,255,224]),{headers:{'Content-Type':type}})
+ })
+ expect((await send(url)).archivoId).toHaveLength(36)
+ expect(await send('https://other.example/')).toEqual({error:'invalid'})
+ expect(await send(url,'text/html')).toEqual({error:'invalid'})
+ expect(files).toBe(1)
+})

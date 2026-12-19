@@ -143,7 +143,7 @@ export async function api(path,opt={}){
  result={importados:validos.length,errores}
  }else if(!id||id=='desde-pedido')result=addMat(input.nombre,input.tipo,input.unidadCompra||input.unidad)
  else if(act=='stock'){check(!(['tubo','perfil'].includes(m.tipo)&&m.unidadCompra==='m'),'Usa Piezas y retazos para modificar los largos.');move(d,m,input.color,input.cantidad,'Conteo manual')}
- else if(act=='imagen'){m.archivoId=input.archivoId;m.imagenUrl=null;m.photo=input.archivoId?{source:input.source||'Archivo local',state:input.state||'Referencial',by:rol,at:now()}:null}
+ else if(act=='imagen'){m.archivoId=input.archivoId;m.imagenUrl=null;m.photo=input.archivoId?{source:input.source||'Archivo local',page:input.page,provider:input.provider,state:input.state||'Referencial',by:session?.id||rol,at:now()}:null}
  else if(act=='foto-web'){m.imagenUrl=input.url;m.archivoId=null;m.photo={state:"Referencial",source:input.source||'Catálogo de muestra',by:rol,at:now()}}
  else Object.assign(m,input)
  }else if(type=='pedidos'){

@@ -1,5 +1,5 @@
 import {review,Review82} from './Review82'
-import {SearchImage} from './Team'
+import {SearchImage} from './SearchImage'
 import {team,storage,write} from './session81'
 import {useState,useEffect} from 'react'
 import {Link,useLocation} from 'react-router-dom'
@@ -86,7 +86,7 @@ function Moves({d}){
 export function Reference({id}){
  const m=db().mats.find(x=>x.id===id),[src,set]=useState(m?.imagenUrl)
  useEffect(()=>{set(m?.imagenUrl);if(m?.archivoId)urlArchivo(m.archivoId).then(set).catch(()=>set(null))},[m?.archivoId,m?.imagenUrl])
- return src?<div className="flex items-center gap-3"><a target="_blank" rel="noopener" href={src}><img className="ref" src={src} alt={m.nombre}/></a><div><strong>{state(m)}</strong><small>{m.photo?.source||'Catálogo de muestra'}</small></div></div>:<small>Sin imagen</small>
+ return src?<div className="flex items-center gap-3"><a target="_blank" rel="noopener" href={src}><img className="ref" src={src} alt={m.nombre}/></a><div><strong>{state(m)}</strong><small>{m.photo?.page?.startsWith('https://')?<a href={m.photo.page} target="_blank" rel="noopener noreferrer">{m.photo.source} ↗</a>:m.photo?.source||'Catálogo de muestra'}</small></div></div>:<small>Sin imagen</small>
 }
 export function Photo({id,done}){
  const m=db().mats.find(x=>x.id===id),[term,set]=useState(m.nombre),[blob,file]=useState(null),[source,src]=useState(''),[own,flag]=useState(false),[err,error]=useState(''),[preview,url]=useState('')
@@ -98,11 +98,16 @@ export function Photo({id,done}){
  await api('/api/materiales/'+id+'/imagen',{method:'PUT',body:JSON.stringify({archivoId:await subirArchivo(blob),source:source.trim()||'Cámara de Almacén',state:own?'Fotografía propia':'Referencial'})});done()
  }catch(e){error(e.message)}}
  return <div className="photo" key={id} onPaste={e=>{if(e.clipboardData.files[0])file(e.clipboardData.files[0])}}>
- <Reference id={id}/>{edit&&<><SearchImage key={id} term={term} select={i=>{if(confirm('¿Usar la referencia de '+i.source+'?'))api('/api/materiales/'+id+'/foto-web',{method:'POST',body:JSON.stringify({url:i.url,source:i.source})}).then(done).catch(e=>error(e.message))}}/><p>Puedes subir una imagen autorizada, pegarla aquí o tomar una foto.</p>
+ <Reference id={id}/>{edit&&<><SearchImage key={id} term={term} replace={!!pics(m)} select={async i=>{
+ const current=db().mats.find(x=>x.id===id)
+ if(!current||current.archivoId!==m.archivoId||current.imagenUrl!==m.imagenUrl)throw Error('La imagen cambió. Reabre la ficha para revisarla.')
+ await api('/api/materiales/'+id+'/imagen',{method:'PUT',body:JSON.stringify({archivoId:i.archivoId,source:i.source,page:i.page,provider:'Serper',state:'Referencial'})})
+ done()
+ }}/><p>Puedes subir una imagen autorizada, pegarla aquí o tomar una foto.</p>
  <div className="flex flex-wrap gap-2"><label className="sub">Elegir imagen<input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{file(e.target.files[0]);flag(false)}}/></label><label className="sub">Tomar foto<input className="sr-only" type="file" accept="image/*" capture="environment" onChange={e=>{file(e.target.files[0]);flag(true)}}/></label></div>
  {blob&&<><img src={preview} alt="Vista previa" className="max-h-44 object-contain"/><label><input type="checkbox" checked={own} onChange={e=>flag(e.target.checked)}/> Fotografía propia</label><input placeholder="Fuente, proveedor o enlace" className="pick" value={source} onChange={e=>src(e.target.value)}/><button className="action" onClick={commit}>Guardar y continuar</button></>}
  {err&&<p role="alert">{err}</p>}
- {pics(m)&&<div className="flex gap-2 flex-wrap">{state(m)==='Referencial'&&<button className="action" onClick={()=>{if(confirm('¿Confirmas que la imagen corresponde a este material?')&&save(d=>{const v=d.mats.find(x=>x.id==id);v.photo={source:v.photo?.source||'Catálogo de muestra',state:'Verificada',by:rol,at:new Date().toISOString()}},'Referencia verificada'))done()}}>Verificar imagen</button>}<button className="sub" onClick={()=>{if(confirm('¿Quitar la imagen?')&&save(d=>{let v=d.mats.find(x=>x.id==id);v.archivoId=v.imagenUrl=v.photo=null},'Imagen retirada'))done()}}>Quitar imagen</button></div>}</>}</div>
+ {pics(m)&&<div className="flex gap-2 flex-wrap">{state(m)==='Referencial'&&<button className="action" onClick={()=>{if(confirm('¿Confirmas que la imagen corresponde a este material?')&&save(d=>{const v=d.mats.find(x=>x.id==id);v.photo={...v.photo,source:v.photo?.source||'Catálogo de muestra',state:'Verificada',by:rol,at:new Date().toISOString()}},'Referencia verificada'))done()}}>Verificar imagen</button>}<button className="sub" onClick={()=>{if(confirm('¿Quitar la imagen?')&&save(d=>{let v=d.mats.find(x=>x.id==id);v.archivoId=v.imagenUrl=v.photo=null},'Imagen retirada'))done()}}>Quitar imagen</button></div>}</>}</div>
 }
 function Identify({d}){
  const [idx,select]=useState(0),[f,filter]=useState('Sin imagen'),[q,search]=useState('')
