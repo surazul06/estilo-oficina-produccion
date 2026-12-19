@@ -1,4 +1,4 @@
-# Almacén V8.4 · evaluación en Vercel Preview
+# Almacén y Compras V8.5 · evaluación en Vercel Preview
 
 No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
 
@@ -44,3 +44,14 @@ Desde Inventario, abrir Kardex, Reservas, Conteo físico, Ubicaciones o Etiqueta
 - Conteo físico conserva en memoria las filas editadas al filtrar. Al salir de la página se pierden los borradores. Los blancos se excluyen y el cero se registra. Confirmar las diferencias y comprobar la sincronización antes de salir.
 - Etiquetas imprime hasta 24 fichas seleccionadas con QR. Code 39 se añade a códigos compatibles de hasta 14 caracteres. Verificar legibilidad física antes de imprimir en serie. Herramientas admite fecha prevista y filtro de asignaciones vencidas.
 - Se mantiene el límite de 1,5 MB de la copia completa. El historial no es inmutable. Para producción se requiere almacenamiento transaccional por operación y controles en servidor.
+
+## Compras V8.5
+
+En la sesión de prueba, abrir Compras → Nueva solicitud o Almacén → Reposición. Las cantidades sugeridas descuentan reservas del saldo libre y pedidos abiertos del faltante. Proyecto y OP son referencias de texto. Una solicitud puede tener varias líneas y etapas simultáneas. El avance de varias líneas es el promedio de sus porcentajes recibidos.
+
+1. Administración registra proveedores y cotizaciones. Comparar costo con IGV, disponibilidad y plazo. Proponer una cantidad y aprobar o rechazar indicando el motivo. En esta prueba el mismo administrador puede proponer y aprobar.
+2. Cada aprobación genera una orden interna imprimible por línea y oferta. La aprobación no incrementa stock. No se envían pedidos a proveedores ni se realizan pagos bancarios.
+3. Almacén o Administración registra entregas desde el pedido o Recepciones. Ingresar cada guía una vez por orden. Para tubos y perfiles en metros, indicar piezas y largo en mm. Verificar el movimiento en el Kardex del material. Para corregir, anular una recepción mientras el saldo y el desglose lo permitan.
+4. Registrar pagos y comprobantes en la orden. Revisar Resumen. Las sesiones comparten el documento de prueba de V8.4, con control de revisión. Cerrar las pestañas anteriores una vez sincronizadas. No hace falta volver a importar el Excel.
+
+Los roles de la interfaz no garantizan confidencialidad por campo en el documento compartido. Antes de pasar a producción separar permisos y validaciones en el servidor por operación, exigir doble aprobación si corresponde y validar contra el sistema oficial.

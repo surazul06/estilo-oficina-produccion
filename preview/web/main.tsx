@@ -5,16 +5,8 @@ import {createRoot} from 'react-dom/client'
 import {useEffect,useState} from 'react'
 import {HashRouter,Routes,Route,Link,useParams,useLocation,useNavigate} from 'react-router-dom'
 import {Materiales} from '../../src/web/pages/Materiales'
-import {Pedidos} from '../../src/web/pages/Pedidos'
-import {NuevoPedido} from '../../src/web/pages/NuevoPedido'
-import {Pedido} from '../../src/web/pages/Pedido'
-import {ComprasLayout,ComprasInicio} from '../../src/web/pages/Compras'
-import {PreciosMaterial} from '../../src/web/pages/PreciosMaterial'
-import {ComprasPrecios} from '../../src/web/pages/ComprasPrecios'
-import {ResumenCompras} from '../../src/web/pages/Resumen'
-import {Proveedores} from '../../src/web/pages/Proveedores'
+import {Supply,Board,Order,Request,Suppliers,Prices,Finance,PurchasePrint} from './Supply85'
 import {Facturas} from '../../src/web/pages/Facturas'
-import {Pendientes} from '../../src/web/pages/Pendientes'
 import {api,db,totals,key} from './api'
 import {rol} from './sesion'
 import {puede} from '../../src/domain/permisos'
@@ -25,6 +17,7 @@ import './theme.css'
 import './v82.css'
 import './v83.css'
 import './v84.css'
+import './v85.css'
 import {Navigate} from 'react-router-dom'
 function CSV(){
  const [catalog,mode]=useState(false)
@@ -49,17 +42,18 @@ function Module(){
  const [remote,received]=useState(0)
  useEffect(()=>{const update=()=>received(n=>n+1);window.addEventListener('received',update);return()=>window.removeEventListener('received',update)},[])
  const data=db()
- return <><header className="bar8"><Link to="/almacen"><b>Estilo Oficina</b> / V8.4</Link>
+ return <><header className="bar8"><Link to="/almacen"><b>Estilo Oficina</b> / V8.5</Link>
  <Link to="/almacen">Almacén</Link><Link to="/edicion">Edición rápida</Link><Link to="/pedidos">Compras</Link>
  <Link to="/equipo">{team?'Mi sesión':'Entrar al equipo'}</Link></header>
  <Connection sample={data.sample}/>
  {msg&&<div className="toast8" role="status">{msg}</div>}
  <Routes key={pathname+remote}><Route path="/equipo" element={<Team/>}/><Route path="/edicion" element={<Materiales local/>}/><Route path="*" element={<Navigate to="/almacen" replace/>}/>
  <Route path="/almacen/*" element={<Shelf><Warehouse/></Shelf>}/><Route path="/almacen/csv" element={puede(rol,'stock.editar')?<CSV/>:<Warehouse/>}/>
- <Route path="/compras" element={<ComprasInicio/>}/>
- <Route element={<ComprasLayout/>}>
- <Route path="/pedidos" element={<Pedidos/>}/><Route path="/pedidos/nuevo/:mid" element={<NuevoPedido/>}/><Route path="/pedidos/nuevo" element={<NuevoPedido/>}/><Route path="/pedidos/:id" element={<Pedido/>}/>
- <Route path="/compras/pendientes" element={<Pendientes soloPedidos/>}/><Route path="/proveedores" element={<Proveedores/>}/><Route path="/compras/precios" element={<ComprasPrecios/>}/><Route path="/materiales/:id/precios" element={<PreciosMaterial/>}/><Route path="/facturas" element={<Facturas/>}/><Route path="/resumen" element={<ResumenCompras/>}/>
+ <Route element={<Supply/>}>
+ <Route path="/compras" element={<Board/>}/><Route path="/pedidos" element={<Board/>}/>
+ <Route path="/pedidos/nuevo/:mid" element={<Request/>}/><Route path="/pedidos/nuevo" element={<Request/>}/><Route path="/pedidos/:id" element={<Order/>}/>
+ <Route path="/compras/pendientes" element={<Board/>}/><Route path="/proveedores" element={<Suppliers/>}/><Route path="/compras/precios" element={<Prices/>}/><Route path="/materiales/:id/precios" element={<Prices/>}/><Route path="/facturas" element={<Facturas/>}/><Route path="/resumen" element={<Finance/>}/>
+ <Route path="/compras/orden/:id" element={<PurchasePrint/>}/>
  </Route></Routes></>
 }
 createRoot(document.getElementById('root')).render(<HashRouter><Module/></HashRouter>)

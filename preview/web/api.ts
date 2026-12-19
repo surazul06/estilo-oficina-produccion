@@ -1,10 +1,11 @@
 import {team,session,storage,write} from './session81'
 import {clean,unitKey,logChange,identity} from './quality83'
 import {readGear,mergeGear} from './gear'
-import {plan,linear,held} from './plan'
+import {pending,quote,propose,decideOrder,receive,reverseReceipt,validateQty} from './purchasing85'
+import {plan,linear,actor} from './plan'
 import {relocate} from './ledger84'
 import {move,reconcile} from './inventory'
-import {estadoPedido,estadoLinea,validarCompra,validarRecepcion} from '../../src/domain/pedidos'
+import {estadoPedido,estadoLinea} from '../../src/domain/pedidos'
 import {estadoPago,totalCompra,estadoInicialComprobante,redondear2} from '../../src/domain/pagos'
 import {masBarata,precioConIgv} from '../../src/domain/precios'
 import {esUnidadEntera} from '../../src/domain/unidades'
@@ -53,12 +54,13 @@ export function totals(d){
  x.precioConIgv=precioConIgv(x.precioUnitario,x.incluyeIgv);x.masBarata=l.cotizaciones[cheapest]===x
  if(x.anulada||p.cancelado)continue
  const id=norm(x.proveedor);providers.set(id,{id,nombre:x.proveedor,contacto:null,telefono:null,enlace:null})
- history.push({...x,materialId:m.id,color:l.color,tipo:x.pagos?'compra':'cotizacion',cantidad:x.cantidad??x.cantidadDisponible??null,precio:x.precioConIgv})
+ history.push({...x,orderId:p.id,materialId:m.id,color:l.color,tipo:x.pagos?'compra':'cotizacion',cantidad:x.cantidad??x.cantidadDisponible??null,precio:x.precioConIgv})
  }
  }
  p.estado=p.cancelado?'anulado':estadoPedido(p.lineas.map(l=>l.estado))
  }
  history.sort((a,b)=>b.fecha.localeCompare(a.fecha))
+ for(const v of d.suppliers85||[])providers.set(v.id,v)
  const prov=[...providers.values()].map(v=>{let hits=ks.filter(x=>x.proveedorId==v.id);return {...v,compras:hits.length,ultimaCompra:hits.map(x=>x.fecha).sort().pop()||null}})
  return {ks,history,prov}
 }
@@ -161,35 +163,55 @@ export async function api(path,opt={}){
  Object.assign(m,input)
  }
  if(act==='imagen')logChange(d,m,'Foto · '+(m.photo?.source||'Retirada'),session?.id||rol)
+ }else if(type==='proveedores'){
+ allow('compra.registrar')
+ const nombre=input.nombre.trim(),key85=norm(nombre)
+ check(nombre&&(!id||decodeURIComponent(id)===key85),'Revisa el nombre del proveedor.')
+ const list=d.suppliers85??=[]
+ const old=list.find(x=>x.id===key85)
+ check(id||!prov.some(x=>x.id===key85),'Ya existe este proveedor. Usa Editar.')
+ const data={id:key85,nombre,telefono:input.telefono,contacto:input.contacto,nota:input.nota,ruc:input.ruc,by:actor(),at:now()}
+ if(data.ruc)check(/^\d{11}$/.test(data.ruc)&&!list.some(x=>x.id!==key85&&x.ruc===data.ruc),'Revisa los 11 dígitos del RUC y que no esté repetido.')
+ if(old)Object.assign(old,data);else list.push(data)
  }else if(type=='pedidos'){
  if(!id){
  allow('pedido.crear');check(input.lineas.length,'Agrega una línea')
- for(let l of input.lineas){let mat=mats.find(x=>x.id==l.materialId);check(l.cantidad>0&&(!esUnidadEntera(mat.unidadCompra)||Number.isInteger(l.cantidad)),'Revisa las cantidades')}
- result=pedido(uid(),input.proyectoId||null,input.lineas,input.nota);result.itemId=input.itemId;orders.unshift(result)
+ const seen=new Set()
+ const lines=input.lineas.map(l=>{
+ const mat=mats.find(x=>x.id===l.materialId);check(mat,'Material desconocido')
+ validateQty(mat.unidadCompra,l.cantidad)
+ const color=l.color?.trim()||null,pk=JSON.stringify([mat.id,norm(color||'')])
+ check(!seen.has(pk),'Agrupa las cantidades del mismo material y color.');seen.add(pk)
+ if(input.restock)check(plan(d,mat,color).need===l.cantidad&&!d.pendingLengths.some(x=>x.mid===mat.id),'Cambió la necesidad. Vuelve a Reposición.')
+ return {materialId:mat.id,color,cantidad:l.cantidad}
+ })
+ result=pedido(uid(),input.proyectoId||null,lines,input.nota)
+ if(input.project?.trim()){result.proyecto=input.project.trim();result.proyectoId='ref-'+norm(result.proyecto);result.motivo='proyecto'}
+ Object.assign(result,{op:input.op?.trim(),itemId:input.itemId,solicitante:actor(),restock:!!input.restock})
+ orders.unshift(result)
  }else if(id=='lineas'){
  const {p,l}=all.find(v=>v.l.id==act);check(!p.cancelado)
- if(!sub){allow('pedido.corregir')
+ if(!sub){allow('pedido.corregir');check(!pending(l),'Resuelve la aprobación pendiente.');check(method!=='DELETE'||!l.compras.length&&!l.proposals?.length,'Conserva la línea con historial de compras.')
  if(method=='DELETE'){check(p.lineas.length>1&&!l.comprado,'No puedes quitar la única línea o una línea con compras.');p.lineas=p.lineas.filter(v=>v!==l)}
  else{check(input.cantidad>0&&input.cantidad>=l.comprado&&(!esUnidadEntera(l.unidad)||Number.isInteger(input.cantidad)),'Revisa la cantidad y las unidades ya compradas.');l.cantidad=input.cantidad}
  }else{
- const v=input.proveedor.nombre.trim();check(v&&input.precioUnitario>=0,'Revisa proveedor y precio')
- if(sub=='cotizaciones'){allow('cotizacion.registrar');l.cotizaciones.push({cantidadDisponible:null,plazoDias:null,referencia:null,...input,id:uid(),proveedor:v,fecha:now()})}
- else{allow('compra.registrar');validarCompra(l.cantidad,l.comprado,input.cantidad);check(!esUnidadEntera(l.unidad)||Number.isInteger(input.cantidad),'Ingresa una cantidad entera');l.compras.push({...purchase(v,input.precioUnitario,input.cantidad),incluyeIgv:input.incluyeIgv});message='Compra registrada · Pendiente de recepción'}
+ if(sub==='cotizaciones'){allow('cotizacion.registrar');quote(l,input)}
+ else if(sub==='propuestas'){allow('compra.registrar');propose(l,input)}
+ else if(sub==='decision'){check(rol==='admin','Se requiere aprobación de administración.');decideOrder(l,input)}
+ else throw Error('Selecciona una cotización y solicita aprobación.')
  }
- }else{allow('pedido.corregir');check(!p.lineas.some(l=>l.comprado),'Anula las compras primero');p.cancelado=true}
+ }else{allow('pedido.corregir');check(!p.lineas.some(l=>l.comprado||pending(l)),'Resuelve las propuestas y anula las compras primero');p.cancelado=true}
  }else if(type=='cotizaciones'){
- allow('cotizacion.registrar');all.forEach(({l})=>l.cotizaciones=l.cotizaciones.filter(x=>x.id!=id))
+ allow('cotizacion.registrar');check(!all.some(({l})=>l.proposals?.some(a=>a.quoteId===id)),'Conserva la oferta asociada a una decisión.');all.forEach(({l})=>l.cotizaciones=l.cotizaciones.filter(x=>x.id!=id))
  }else if(type=='compras'){
  let {l,k,p:order}=pairs.find(v=>v.k.id==id);check(!k.anulada)
  if(act=='recepciones'){
- allow('recepcion.registrar');validarRecepcion(k.cantidad,k.recibido,input.cantidad);const v=mats.find(x=>x.id==l.materialId);Object.assign(move(d,v,l.color,(stock(v,l.color)?.cantidad||0)+input.cantidad,'Recepción',k.proveedor),{orderId:order.id,project:order.proyecto,batch:k.id});k.recepciones.push({id:uid(),fecha:now(),cantidad:input.cantidad});message='Recepción guardada · Stock actualizado'
+ allow('recepcion.registrar');receive(d,order,l,k,input);message='Recepción registrada · Revisa la sincronización'
  }else if(act=='pagos'){
  allow('pago.registrar');check(input.monto>0&&k.pagado+input.monto<=k.total+.100001,'El monto supera el saldo de la compra');k.pagos.push({id:uid(),fecha:now(),...input})
- }else{allow('compra.registrar');check(!k.recibido&&!k.pagos.length,'Anula primero las recepciones y los pagos.');k.anulada=true}
+ }else{allow('compra.registrar');check(!k.recibido&&!k.pagos.length&&!k.comprobantes.length,'Revisa recepciones, comprobantes y pagos antes de anular.');k.anulada=true;k.voidBy=actor();k.voidAt=now()}
  }else if(type=='recepciones'){
- allow('recepcion.registrar');const {k,l,p:order}=pairs.find(v=>v.k.recepciones.some(r=>r.id==id)),r=k.recepciones.find(x=>x.id==id);check(!r.anulada);const v=mats.find(x=>x.id==l.materialId);const remaining=+((stock(v,l.color)?.cantidad||0)-r.cantidad).toFixed(4)
- if(linear(v))check(remaining>=held(d,v.id,l.color)+d.pieces.filter(x=>x.mid===v.id).reduce((n,x)=>n+x.n*x.l,0)/1000,'El saldo ya está asignado a piezas. Revisa el desglose antes de anular.')
- Object.assign(move(d,v,l.color,remaining,'Anulación',k.proveedor),{orderId:order.id,project:order.proyecto,batch:k.id});r.anulada=true
+ allow('recepcion.registrar');const {k,l,p:order}=pairs.find(v=>v.k.recepciones.some(r=>r.id==id)),r=k.recepciones.find(x=>x.id==id);reverseReceipt(d,order,l,k,r)
  }else if(type=='pagos'){allow('pago.registrar');pairs.forEach(({k})=>k.pagos=k.pagos.filter(x=>x.id!=id))}
  else if(type=='comprobantes'){
  const f=docs.find(v=>v.id==id)
@@ -203,7 +225,7 @@ export async function api(path,opt={}){
  }
  }else throw Error('Operación desconocida')
  totals(d)
- for(let {k} of pairs)delete k.comprobantes
+ for(const o of orders)for(const l of o.lineas)for(const k of l.compras)delete k.comprobantes
  check(storage.getItem(key)===before,"El inventario cambió. Recarga e inténtalo de nuevo.")
  write(JSON.stringify(d))
  window.dispatchEvent(new CustomEvent('saved',{detail:message}))

@@ -53,7 +53,7 @@ function Detail({r,d,close}){
  const activity=(d.activity83||[]).filter(x=>x.mid===m.id),linear=['perfil','tubo'].includes(m.tipo)&&m.unidadCompra==='m'
  const free=total===null?null:+(total-reserved).toFixed(4)
  const [tab,set]=useState('Ficha'),[err,error]=useState(''),[delta,D]=useState('Salida'),[idx,S]=useState(0)
- const moves=(d.moves||[]).filter(x=>x.mid===m.id),open=d.orders.filter(x=>!x.cancelado&&x.lineas.some(l=>l.materialId===m.id))
+ const moves=(d.moves||[]).filter(x=>x.mid===m.id),open=d.orders.filter(x=>!x.cancelado&&x.lineas.some(l=>l.materialId===m.id&&l.cantidad>(l.recibido||0)+1e-9))
  async function update(e){
  e.preventDefault();const a=new FormData(e.currentTarget),note=String(a.get('nota')||'').trim(),n=Number(a.get('n'))
  try{
@@ -91,7 +91,7 @@ function Detail({r,d,close}){
  {f.fecha&&Date.now()-Date.parse(f.fecha)>30*86400000&&<div className="vwarn">Conteo de hace más de 30 días. Verifica su vigencia antes de usar el saldo.</div>}
  {f.piezas&&<p>{pieceCount(pieces)} · {num(total)} m</p>}
  <History f={f}/></>:<p>Ficha independiente del Excel. La cantidad se registra en Almacén.</p>}
- {open.map(o=><Link className="vlink" key={o.id} to={'/pedidos/'+o.id}>Ver pedido · {o.proyecto||'Reposición'} →</Link>)}
+ {open.map(o=><Link className="vlink" key={o.id} to={'/pedidos/'+o.id}>Pedido pendiente · {o.proyecto||'Reposición'} →</Link>)}
  </>}
  {tab==='Foto'&&<Photo id={m.id} done={()=>set('Ficha')}/>}
  {tab==='Historial' &&<div className="vlog"><Link className="vlink" to={'/almacen/movimientos/kardex/'+m.id}>Kardex completo y CSV →</Link>{activity.map((x,i)=><p key={i}><b>{x.text}</b><br/>{dt(x.at)} · {x.by}</p>)}{moves.map(x=><p key={x.id}><b>{x.kind} · {num(x.before)} → {num(x.after)}</b><br/>{dt(x.at)} · {x.by} · {x.note}</p>)}{refs.map((x,i)=><p key={i}><b>{x.file} · {num(x.cantidad)} {x.unidad}</b><br/>{dt(x.fecha)} · {x.hoja} · fila {x.fila}</p>)}{!activity.length&&!moves.length&&!refs.length&&<p>Aún no hay movimientos.</p>}</div>}

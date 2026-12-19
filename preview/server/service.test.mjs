@@ -131,3 +131,17 @@ test('La referencia se guarda en Blob privado sin enviar la clave al servidor de
  expect(await send(url,'text/html')).toEqual({error:'invalid'})
  expect(files).toBe(1)
 })
+test('Almacén solicita y recibe pero no aprueba ni cambia importes',async()=>{
+ const call=setup()
+ const line={id:'l',materialId:'a',cantidad:1,cotizaciones:[],compras:[]}
+ const d={...data,orders:[{id:'p',lineas:[line]}]}
+ expect((await call(1,'PUT',{rev:0,data:d})).rev).toBe(1)
+ const k={id:'k',cantidad:1,proveedor:'A',precioUnitario:5,recepciones:[],pagos:[]}
+ line.compras.push(k)
+ await expect(call(1,'PUT',{rev:1,data:d})).rejects.toMatchObject({status:403})
+ expect((await call(0,'PUT',{rev:1,data:d})).rev).toBe(2)
+ k.recepciones.push({cantidad:1})
+ expect((await call(1,'PUT',{rev:2,data:d})).rev).toBe(3)
+ k.precioUnitario=7
+ await expect(call(1,'PUT',{rev:3,data:d})).rejects.toMatchObject({status:403})
+})

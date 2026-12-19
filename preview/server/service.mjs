@@ -14,6 +14,16 @@ export function settings(e){
 export function allowed(e){
  return e.VERCEL_ENV==='preview'&&e.VERCEL_GIT_COMMIT_REF===branch
 }
+// Only an administrator may change commercial terms. Warehouse editors can receive against an approved order.
+function terms(data){
+ const terms=[]
+ for(const p of data.orders)for(const l of p.lineas){
+  if(!l.compras.length&&!l.cotizaciones.length&&!l.proposals?.length)continue
+  terms.push([p.id,!!p.cancelado,l.id,l.materialId,l.color,l.cantidad,l.unidad,l.cotizaciones.map(q=>[q.id,q.proveedor,q.precioUnitario,q.incluyeIgv,q.cantidadDisponible,q.plazoDias,q.referencia,q.fecha]),l.proposals,
+   l.compras.map(k=>[k.id,k.proveedor,k.proveedorId,k.cantidad,k.precioUnitario,k.incluyeIgv,k.fecha,k.proposalId,k.quoteId,k.by,k.plazoDias,k.pagos,!!k.anulada])])
+ }
+ return JSON.stringify([data.suppliers85||[],terms])
+}
 export async function state(db,user,method,body,head=false){
  const row=(await db.execute('SELECT revision, actor, saved '+(head?'':', payload')+' FROM eo_v81 WHERE id=1')).rows[0]
  if(method==='GET')return row?{rev:Number(row.revision),by:row.actor,at:row.saved,...(head?{}:{data:JSON.parse(row.payload)})}:{rev:0}
@@ -22,6 +32,10 @@ export async function state(db,user,method,body,head=false){
  if(!Number.isSafeInteger(rev)||rev<0||rev!==Number(row?.revision||0))fail(409)
  if(!data||data.sample!==false||!['mats','orders','docs','imports','pieces','moves','tools','pendingLengths','cutLog'].every(k=>Array.isArray(data[k]))||!data.mats.length)fail(422)
  if(data.mats.some(m=>!m?.id||typeof m.nombre!=='string'||!Array.isArray(m.stock)||m.stock.some(s=>!Number.isFinite(s.cantidad)||s.cantidad<0)))fail(422)
+ if(user.role!=='admin'){
+  const previous=row?JSON.parse(row.payload):{orders:[]}
+  if(terms(data)!==terms(previous))fail(403)
+ }
  const payload=JSON.stringify(data)
  if(Buffer.byteLength(payload)>1500000)fail(413)
  const saved=new Date().toISOString()
@@ -43,7 +57,7 @@ export async function serve(e,req,db,blob,fetcher=fetch){
    const result=await blob.list({prefix:'v81/health/',limit:1,token:e.V81_BLOB_TOKEN,abortSignal:AbortSignal.timeout(6000)})
    files=Array.isArray(result.blobs)
   }catch{ /* No devolver rutas ni errores del proveedor. */ }
-  return {version:'8.4',users:!!c.users.length,sql,files,images:c.images}
+  return {version:'8.5',users:!!c.users.length,sql,files,images:c.images}
  }
  if(!/^[a-f0-9]{64}$/.test(key||''))fail(401)
  const user=c.users.find(u=>u.hash===hash(key))

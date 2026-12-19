@@ -50,7 +50,7 @@ export function Restock({d}){
  try{
  const z=db()
  for(const r of picked)if(plan(z,mat(z,r.m),r.c).need!==r.need)throw Error('Cambió el saldo. Actualiza y revisa las cantidades.')
- const p=await api('/api/pedidos',{method:'POST',body:JSON.stringify({nota:'Reposición de Almacén · mínimo y objetivo',proyectoId:null,lineas:picked.map(x=>({materialId:x.m.id,color:x.c,cantidad:x.need}))})});nav('/pedidos/'+p.id)
+ const p=await api('/api/pedidos',{method:'POST',body:JSON.stringify({restock:true,nota:'Reposición de Almacén · mínimo y objetivo',proyectoId:null,lineas:picked.map(x=>({materialId:x.m.id,color:x.c,cantidad:x.need}))})});nav('/pedidos/'+p.id)
  }catch(e){say(e.message);wait(false)}
  }
  return <section className="v6"><div className="spread"><h1>Reposición y reservas</h1><Link className="sub" to="/almacen">Inventario →</Link></div>
