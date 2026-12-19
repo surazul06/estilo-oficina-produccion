@@ -22,6 +22,7 @@ import {estadoStock} from '../../src/domain/semaforo-stock'
 import {parsearCsvMateriales} from '../../src/domain/csv-materiales'
 import {analizarCargaStock} from '../../src/domain/carga-stock'
 import './theme.css'
+import './v82.css'
 import {Navigate} from 'react-router-dom'
 function CSV(){
  const [catalog,mode]=useState(false)
@@ -40,24 +41,16 @@ import {Warehouse} from './Stockroom'
 function Module(){
  const {pathname}=useLocation(), [revision,update]=useState(0),nav=useNavigate()
  useEffect(()=>{window.scrollTo(0,0);},[pathname])
- useEffect(()=>{const saved=e=>{update(x=>x+1);notice(e.detail)};const sync=e=>{if(e.key==key)location.reload()};window.addEventListener('saved',saved);window.addEventListener('storage',sync);return()=>{window.removeEventListener('saved',saved);window.removeEventListener('storage',sync)}},[])
+ useEffect(()=>{const saved=e=>{update(x=>x+1);notice(team&&(e.detail==='Cambios guardados localmente'||e.detail?.startsWith('Excel leído'))?'':e.detail)};const sync=e=>{if(e.key==key)location.reload()};window.addEventListener('saved',saved);window.addEventListener('storage',sync);return()=>{window.removeEventListener('saved',saved);window.removeEventListener('storage',sync)}},[])
  const [msg,notice]=useState('')
  useEffect(()=>{const t=setTimeout(()=>notice(''),3600);return()=>clearTimeout(t)},[msg])
  const [remote,received]=useState(0)
  useEffect(()=>{const update=()=>received(n=>n+1);window.addEventListener('received',update);return()=>window.removeEventListener('received',update)},[])
  const data=db()
- function swap(){
- const target=data.sample?'local':'sample'
- const previous=localStorage.getItem(key+'-'+target)
- if(!previous&&data.sample){nav('/almacen/importaciones');return}
- localStorage.setItem(key+(data.sample?'-sample':'-local'),JSON.stringify(data))
- if(previous)localStorage.setItem(key,previous);else localStorage.removeItem(key)
- location.assign('/#/almacen');location.reload()
- }
- return <><header className="bar8"><Link to="/almacen"><b>Estilo Oficina</b> / V8.1</Link>
+ return <><header className="bar8"><Link to="/almacen"><b>Estilo Oficina</b> / V8.2</Link>
  <Link to="/almacen">Almacén</Link><Link to="/edicion">Edición rápida</Link><Link to="/pedidos">Compras</Link>
- {team?<Link to="/equipo">Mi sesión</Link>:<button onClick={swap}>{data.sample?'Abrir inventario local':'Ver ejemplos'}</button>}</header>
- <Connection/>
+ <Link to="/equipo">{team?'Mi sesión':'Entrar al equipo'}</Link></header>
+ <Connection sample={data.sample}/>
  {msg&&<div className="toast8" role="status">{msg}</div>}
  <Routes key={pathname+remote}><Route path="/equipo" element={<Team/>}/><Route path="/edicion" element={<Materiales local/>}/><Route path="*" element={<Navigate to="/almacen" replace/>}/>
  <Route path="/almacen/*" element={<Shelf><Warehouse/></Shelf>}/><Route path="/almacen/csv" element={puede(rol,'stock.editar')?<CSV/>:<Warehouse/>}/>

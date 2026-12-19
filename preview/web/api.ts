@@ -1,4 +1,4 @@
-import {team,storage,write} from './session81'
+import {team,session,storage,write} from './session81'
 import {readGear,mergeGear} from './gear'
 import {plan} from './plan'
 import {move,reconcile} from './inventory'
@@ -92,6 +92,7 @@ export async function api(path,opt={}){
  if(type=='stock'){
  allow('stock.editar')
  if(id=='excel'){
+ if(!team)throw Error('Entra al equipo para importar el Excel en la nube.')
  if(d.sample){
  check(!storage.getItem(key+'-local'),'Hay un inventario local previo. Pulsa Abrir inventario local antes de cargar otro archivo.')
  if(before&&!confirm('La carga iniciará un inventario local independiente. Los cambios de ejemplo se conservarán en el modo de muestra. ¿Continuar?'))throw Error('Importación cancelada')
@@ -106,7 +107,7 @@ export async function api(path,opt={}){
  const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',opt.body))).join('-')
  check(!d.imports?.some(b=>b.fingerprint===fingerprint&&!b.undone),'Este Excel ya se procesó. Consulta el historial.')
  check(storage.getItem(key)===before,'El inventario cambió durante la lectura. Vuelve a elegir el archivo.')
- const fileId=typeof indexedDB!='undefined'?await subirArchivo(new Blob([opt.body])):null
+ const fileId=await subirArchivo(new Blob([opt.body],{type:'application/octet-stream'}))
  for(const f of filas){
  if(f.piezas&&!f.materialId&&f.piezas.some(p=>p.l>6000)&&f.piezas.some(p=>p.l>0&&p.l<=6000)){
  f.observadas=f.piezas.filter(p=>p.l>6000)
@@ -116,16 +117,17 @@ export async function api(path,opt={}){
  }
  }
  const batch=reconcile(d,filas,{fingerprint,name:opt.name||'Inventario.xlsx',fileId,avisos,hojasOmitidas},addMat)
+ batch.by=session.id
  for(const f of filas)if(f.move&&f.observadas){
  f.held=[]
  for(const p of f.observadas)d.pendingLengths.push({...p,mid:f.materialId,id:uid(),cell:f.hoja+' · '+p.l+' mm'})
  }
  mergeGear(d,batch,gear)
- if(typeof DOMParser!=='undefined'&&typeof indexedDB!=='undefined')try{
+ if(typeof DOMParser!=='undefined')try{
   const {attach}=await import('./images')
   await attach(opt.body,sheets,d,batch,subirArchivo)
  }catch{batch.avisos.push('No se pudieron recuperar las imágenes. El inventario se procesó sin ellas.')}
- message='Excel procesado · '+filas.filter(x=>x.reason).length+' por revisar'
+ message='Excel leído · comprueba el estado de sincronización'
  const count=s=>filas.filter(f=>!f.reason&&f.accion==s).length
  result={aplicado:true,avisos,hojasOmitidas,filas,resumen:{materialesNuevos:filas.filter(x=>x.status=="Creado").length,actualiza:count('actualiza'),sinCambio:count('sin_cambio'),cambios:filas.length-count('sin_cambio')}}
  }else{

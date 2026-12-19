@@ -14,7 +14,8 @@ function exit(){
  for(const name of [ticket,'eo:81:work',revKey,dirtyKey])sessionStorage.removeItem(name)
  location.reload()
 }
-export function Connection(){
+export function Connection({sample}){
+ const [ok,confirmSync]=useState(false)
  const [msg,set]=useState(team?'Comprobando versión…':'Modo local')
  useEffect(()=>{
  if(!team)return
@@ -32,25 +33,33 @@ export function Connection(){
  }else{
  const head=await request('head')
  if(head.rev!==rev()){
- if(document.querySelector('dialog[open],input:focus,textarea:focus,form:focus-within')){set('Hay cambios remotos');return}
+ if(document.querySelector('dialog[open],input:focus,textarea:focus,form:focus-within')){confirmSync(false);set('Hay cambios remotos');return}
  const r=await request('state')
  if(!dirty()&&copy===storage.getItem(key)){
  replace(r);window.dispatchEvent(new Event('received'))
  }
  }
  }
- set(dirty()?'Cambios pendientes':'Versión '+rev()+' · sincronizada')
- }catch(e){conflict=e.status===409;set(e.message+' · '+(dirty()?'cambios sin enviar':'sin actualizar'))}
+ confirmSync(!dirty());set(dirty()?'Cambios pendientes':'Versión '+rev()+' · sincronizada')
+ }catch(e){confirmSync(false);conflict=e.status===409;set(e.message+' · '+(dirty()?'cambios sin enviar':'sin actualizar'))}
  finally{busy=false}
  }
- const onSave=()=>{set('Pendiente de sincronizar');void sync()}
+ const onSave=()=>{if(conflict)return;confirmSync(false);set('Guardando en la nube…');void sync()}
+ const offline=()=>{confirmSync(false);set('Sin conexión · conserva esta pestaña abierta')}
+ window.addEventListener('offline',offline);window.addEventListener('online',sync)
  const prevent=e=>{if(dirty()){e.preventDefault();e.returnValue=true}}
  window.addEventListener('beforeunload',prevent)
  window.addEventListener('saved',onSave)
- const timer=setInterval(sync,12000);void sync()
- return()=>{clearInterval(timer);window.removeEventListener('saved',onSave);window.removeEventListener('beforeunload',prevent)}
+ window.addEventListener('retry82',sync);const timer=setInterval(sync,12000);void sync()
+ return()=>{clearInterval(timer);window.removeEventListener('offline',offline);window.removeEventListener('online',sync);window.removeEventListener('retry82',sync);window.removeEventListener('saved',onSave);window.removeEventListener('beforeunload',prevent)}
  },[])
- return <div className="note8"><Link to="/equipo">Equipo →</Link> · {team?session.id+' · ':''}{msg} · Pruebas</div>
+ const synced=team&&ok&&!dirty()
+ return <div className={'sync82 '+(synced?'ready':team?'wait':'local')}>
+ <span className="dot82" aria-hidden="true"/><div role="status"><strong>{team?(synced?'Guardado en la nube':'Equipo de prueba'):sample?'Demostración':'Solo en este navegador'}</strong>
+ <span>{team?session.id+' · '+msg:sample?'Datos de ejemplo · Sin sincronización':'Copia local · Sin sincronización'}</span></div>
+ {team&&!synced&&!msg.includes('Guardando')&&!msg.includes('otra persona')&&!msg.includes('Comprobando')&&<button onClick={()=>window.dispatchEvent(new Event('retry82'))}>Reintentar</button>}
+ {msg.includes('otra persona')&&<Link to="/equipo">Resolver conflicto →</Link>}
+ <Link to="/equipo">{team?'Sesión de prueba':'Entrar al equipo'} →</Link></div>
 }
 function PersonalKey(){
  const [pair,save]=useState(null),[message,notify]=useState('')
@@ -91,7 +100,9 @@ export function Team(){
  const r=await request('state',undefined,token)
  replace(r)
  sessionStorage.setItem(ticket,JSON.stringify({...user,token,active:true}))
- location.href='/#/almacen';location.reload()
+ const next=sessionStorage.getItem('eo:return82')
+ sessionStorage.removeItem('eo:return82')
+ location.hash=next==='excel'?'/almacen/importaciones':'/almacen';location.reload()
  }catch(e){say(e.message)}finally{wait(false)}
  }
  async function refresh(){
@@ -99,9 +110,9 @@ export function Team(){
  try{const r=await request('state');replace(r);location.reload()}catch(e){say(e.message)}
  }
  return <section className="v6"><h1>Equipo y sincronización</h1>
- <p className="desc">V8.1 · Entorno de pruebas independiente. El inventario local y el compartido se mantienen separados.</p>
- <div className="box"><h2>Configuración de pruebas</h2>
- {info?Object.entries({sql:'Inventario · Turso',files:'Adjuntos · Blob privado',users:'Acceso individual',images:'Imágenes · Serper'}).map(([k,t])=><div key={k} className="v6line"><b>{t}</b><span>{info[k]?(k==='sql'||k==='files'?'Conectado':'Configurado'):'Pendiente'}</span></div>):'Consultando…'}</div>
+ <p className="desc">V8.2 · Entorno de pruebas independiente. El inventario local y el compartido se mantienen separados.</p>
+ <details className="box diag82"><summary>Estado de los servicios</summary>
+ {info?Object.entries({sql:'Inventario · Turso',files:'Adjuntos · Blob privado',users:'Acceso individual',images:'Imágenes · Serper'}).map(([k,t])=><div key={k} className="v6line"><b>{t}</b><span>{info[k]?(k==='sql'||k==='files'?'Conectado':'Configurado'):'Pendiente'}</span></div>):'Consultando…'}</details>
  {team?<div className="box"><h2>{session.id} · {session.role}</h2>
  <p>Los cambios se envían automáticamente. La copia en esta pestaña se comprueba cada 12 segundos.</p>
  <div className="v6actions"><button className="sub" onClick={refresh}>Recuperar versión del equipo</button><button className="sub" onClick={()=>{
@@ -113,7 +124,10 @@ export function Team(){
 }
 export function SearchImage({term,select}){
  const [items,set]=useState([]),[msg,say]=useState(''),[q,query]=useState(term)
- if(!team||session.role==='consulta')return null
+ const [enabled,enable]=useState(null)
+ useEffect(()=>{if(team&&session.role!=='consulta')request('status').then(r=>enable(r.images)).catch(()=>enable(false))},[])
+ if(!team||session.role==='consulta'||enabled===null)return null
+ if(!enabled)return <p className="muted82">Búsqueda web pendiente de conexión con Serper. Puedes añadir una foto real aquí.</p>
  return <details><summary>Buscar referencia con Serper</summary><p>Solo se enviará el texto de búsqueda. Verifica el modelo y la autorización de uso.</p>
  <input className="pick" value={q} onChange={e=>query(e.target.value)}/><button className="sub" onClick={async()=>{
  try{say('Buscando…');const r=await request('images',{q});set(r.items);say(r.items.length?'Selecciona una referencia':'Sin imágenes compatibles')}catch(e){say(e.message)}

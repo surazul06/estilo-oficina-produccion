@@ -1,3 +1,4 @@
+import {review,Review82} from './Review82'
 import {SearchImage} from './Team'
 import {team,storage,write} from './session81'
 import {useState,useEffect} from 'react'
@@ -24,36 +25,52 @@ export function Shelf({children}){
  const path=useLocation().pathname.split('/')[2]||'',d=db();totals(d)
  if(rol==='ventas')return <p>Sin acceso a Almacén</p>
  const rows=d.orders.filter(p=>!p.cancelado).flatMap(p=>p.lineas.filter(l=>l.comprado>l.recibido+1e-9).map(l=>({...l,p})))
- const n=(d.imports||[]).flatMap(pending).length
+ const n=review(d).total
  const tabs=[['','Inventario'],['reposicion','Reposición'],['herramientas','Herramientas'],['escanear','Escanear'],['importaciones','Excel'+(n?' · '+n:'')],['retazos','Piezas y retazos'],['recepciones','Recepciones'+(rows.length?' · '+rows.length:'')],['movimientos','Movimientos'],['identificacion','Fotos']]
  const link=([v,t])=><Link key={v} className={v===path?'active':''} to={'/almacen'+(v?'/'+v:'')}>{t}</Link>
- return <><nav className="nav7">{tabs.slice(0,4).map(link)}<button aria-expanded={more} onClick={()=>show(!more)}>{tabs.slice(4).find(x=>x[0]===path)?.[1]||'Más'} {more?'−':'+'}</button></nav>
- {more&&<nav className="more7">{tabs.slice(4).map(link)}</nav>}
+ return <><nav className="nav7">{[tabs[0],tabs[4],tabs[2],tabs[1]].map(link)}<button aria-expanded={more} onClick={()=>show(!more)}>{[tabs[3],...tabs.slice(5)].find(x=>x[0]===path)?.[1]||'Más'} {more?'−':'+'}</button></nav>
+ {more&&<nav className="more7">{[tabs[3],...tabs.slice(5)].map(link)}</nav>}
  {['reposicion','herramientas','escanear'].includes(path)?<Operations path={path} d={d}/>:path==='retazos'?<Pieces d={d} save={save} edit={edit}/>:path==='importaciones'?<Imports d={d}/>:path==='movimientos'?<Moves d={d}/>:path==='identificacion'?<Identify d={d}/>:path==='recepciones'?<><h1>Recepciones</h1><p className="desc">Abre el pedido para confirmar la cantidad recibida o anular una recepción.</p>{rows.map(l=><div className="box" key={l.id}><div className="spread"><div><b>{l.material} {l.color}</b><p>{l.p.proyecto||'Reposición'} · {l.recibido} de {l.comprado} recibidas</p></div><Link className="action" to={'/pedidos/'+l.p.id}>Pendiente · {+(l.comprado-l.recibido).toFixed(4)} {l.unidad} →</Link></div></div>)}{!rows.length&&'Todo recibido.'}<Link to="/pedidos">Ver todos los pedidos →</Link></>:children}</>
 }
 function Imports({d}){
  const [busy,setBusy]=useState(false),[err,setErr]=useState(''),[sel,select]=useState(''),list=d.imports||[],b=list.find(x=>x.id===sel)||list[0]
+ const [adding,add]=useState(!b),[downloading,download]=useState(false)
+ async function original(){
+  download(true)
+  try{const a=document.createElement('a');a.href=await urlArchivo(b.fileId);a.download=b.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+  catch{setErr('No se pudo descargar el archivo original. Comprueba tu conexión.')}finally{download(false)}
+ }
  async function load(file){
- if(busy||!file)return
+ if(busy||!file||!team)return
  if(file.name&&!/\.xlsx$/i.test(file.name)){setErr('Selecciona un archivo .xlsx de Almacén.');return}
  setBusy(true);setErr('')
- try{select('');const body=await file.arrayBuffer();await api('/api/stock/excel?aplicar=1',{method:'POST',body,name:file.name||'Ejemplo de Almacén.xlsx'});select('')}catch(e){setErr(e.message)}finally{setBusy(false)}
+ try{select('');const body=await file.arrayBuffer();await api('/api/stock/excel?aplicar=1',{method:'POST',body,name:file.name||'Ejemplo de Almacén.xlsx'});select('');add(false)}catch(e){setErr(e.message)}finally{setBusy(false)}
  }
- return <><h1>Importar inventario</h1><p className="desc">Al elegir el archivo se actualizan los saldos, las piezas y las herramientas. Las diferencias que requieren revisión quedan separadas.</p>
- {edit&&<div className="drop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void load(e.dataTransfer.files[0])}}><strong>{busy?'Procesando…':'Arrastra tu Excel de Almacén aquí'}</strong><p>{team?'Se guardará en el equipo de prueba':'Formato habitual .xlsx · Solo en este navegador'}</p><div className="flex gap-3 flex-wrap items-center justify-center mt-4"><label className="action">Seleccionar Excel<input disabled={busy} type="file" className="sr-only" accept=".xlsx" onChange={e=>{void load(e.target.files[0]);e.target.value=''}}/></label></div></div>}
+ const count=k=>b.filas.filter(f=>f.status===k).length
+ const old=b?.filas.filter(f=>f.fecha&&Date.parse(b.at)-Date.parse(f.fecha)>90*86400000).length
+ const undated=b?.filas.filter(f=>!f.fecha).length
+ return <div className="imports82">
+ <div className="heading82"><div><h1>Importaciones</h1><p>{team?'Inventario compartido · Almacén':'Inicia sesión para guardar en el inventario del equipo.'}</p></div>
+ {edit&&team&&b&&<button className="action" aria-expanded={adding} onClick={()=>add(!adding)} disabled={busy}>{adding?'Cerrar carga':'+ Importar Excel'}</button>}</div>
+ {!team&&<div className="gate82"><div><b>La carga de Excel requiere una sesión de equipo</b><p>Tu copia local permanecerá separada. Si el equipo ya tiene el archivo, consulta el historial antes de volver a cargarlo.</p></div><Link className="action" onClick={()=>sessionStorage.setItem('eo:return82','excel')} to="/equipo">Entrar al equipo →</Link></div>}
+ {team&&edit&&adding&&<div className="drop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void load(e.dataTransfer.files[0])}}><strong>{busy?'Procesando el archivo…':'Arrastra el Excel de Almacén aquí'}</strong><p>Al seleccionarlo se actualizarán los saldos del equipo de prueba. Las diferencias se separan para revisión.</p><label className="action">Seleccionar Excel<input disabled={busy} type="file" className="sr-only" accept=".xlsx" onChange={e=>{void load(e.target.files[0]);e.target.value=''}}/></label><small>.xlsx · Hasta 4 MB</small></div>}
  {err&&<p role="alert" className="warn">{err}</p>}
- {b?<><div className="spread mb-4"><h2>Historial · {list.length}</h2><select className="pick" aria-label="Carga" value={b.id} onChange={e=>select(e.target.value)}>{list.map(x=><option value={x.id} key={x.id}>{x.name} · {fmt(x.at)} · {pending(x).length} pendientes</option>)}</select></div>
- {b.images>0&&<p>{b.images} imágenes vinculadas desde el Excel.</p>}
- {b.gear&&<div className="box"><Link to="/almacen/herramientas">Herramientas →</Link><p>{b.gear.read} leídas · {b.gear.changed} cambios · {b.gear.review} observaciones</p></div>}
- {<div className="box"><div className="spread"><div><b>{b.name}</b><p>{fmt(b.at)} · {b.by} · {b.undone?'Revertida':'Procesada'}</p></div><button className="sub" onClick={async()=>{let a=document.createElement('a');a.href=await urlArchivo(b.fileId);a.download=b.name;a.click()}}>Original ↓</button></div>
- <div className="kpis">{['Creado','Actualizado','Sin cambio','Pendiente'].map((s,i)=><div key={s}>{['Nuevos','Actualizados','Sin cambio','Por revisar'][i]}<b>{i==3?pending(b).length:b.filas.filter(x=>x.status==s).length}</b></div>)}</div>
- {!!b.hojasOmitidas.length&&<p>Hojas omitidas · {b.hojasOmitidas.join(', ')}</p>}{b.avisos.map((x,i)=><p key={i}>{x}</p>)}
+ {b?<><div className="history82"><h2>Historial ({list.length})</h2><select className="pick" aria-label="Carga" value={b.id} onChange={e=>select(e.target.value)}>{list.map(x=><option value={x.id} key={x.id}>{x.name} · {fmt(x.at)}{x.undone?' · Revertida':''}</option>)}</select></div>
+ <section className="receipt82">
+ <div className="heading82"><div><h2>{b.name}</h2><p>{fmt(b.at)} · {b.by} · {b.undone?'Revertida':team?'Procesada':'Copia local'}</p></div>{b.fileId&&<button className="sub" disabled={downloading} onClick={original}>Descargar original ↓</button>}</div>
+ <div className="metrics82">{[['Filas leídas',b.filas.length],['Nuevas',count('Creado')],['Actualizadas',count('Actualizado')],['Sin cambio',count('Sin cambio')],['Herramientas',b.gear?.read||0],['Fotos del Excel',b.images||0]].map(([label,n])=><div key={label}><span>{label}</span><b>{n}</b></div>)}</div>
+ {!!(old||undated)&&<p className="dates82">Fechas del archivo · {old||0} filas con más de 90 días al importar · {undated||0} sin fecha de conteo</p>}
+ <details><summary>Informe de la carga · {b.avisos.length} avisos</summary>
+ {b.gear&&<p>Herramientas · {b.gear.changed} cambios y {b.gear.review} observaciones al importar.</p>}
+ {!!b.hojasOmitidas.length&&<p>Hojas omitidas · {b.hojasOmitidas.join(', ')}</p>}{b.avisos.map((x,i)=><p key={i}>{x}</p>)}</details></section>
+ {team&&<Review82 d={d} select={select} edit={edit&&team} save={save}/>}
+ <div className="box" id="balances82"><h2>Detalle de la carga seleccionada</h2>
  {pending(b).map(f=><div className="warn" key={b.filas.indexOf(f)}><b>{f.material} {f.color} · {f.reason}</b><p>{f.hoja} · fila {f.fila} · {f.fecha||'Sin fecha'}</p><p>Antes {f.antes??'—'} · Excel {f.cantidad} · Movimientos posteriores {f.delta}</p>
- {f.piezas&&<p>{f.detalle} · {f.problem?"Revisa el Excel.":"Confirmar reemplaza el desglose actual."}</p>}{edit&&<div className="spread mt-3"><button className="sub" onClick={()=>save(d=>{let x=d.imports.find(x=>x.id==b.id);decide(d,x,x.filas[b.filas.indexOf(f)],null)},'Stock conservado')}>Conservar stock</button>
+ {f.piezas&&<p>{f.detalle} · {f.problem?"Revisa el Excel.":"Confirmar reemplaza el desglose actual."}</p>}{edit&&team&&<div className="spread mt-3"><button className="sub" onClick={()=>save(d=>{let x=d.imports.find(x=>x.id==b.id);decide(d,x,x.filas[b.filas.indexOf(f)],null)},'Stock conservado')}>Conservar stock</button>
  {!f.problem&&f.materialId?<form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();const value=Number(e.currentTarget.qty.value);save(d=>{let x=d.imports.find(x=>x.id==b.id);decide(d,x,x.filas[b.filas.indexOf(f)],value)},'Stock conciliado')}}><label>Saldo final <input className="pick w-24" aria-label="Saldo final" name="qty" type="number" min="0" step="any" required defaultValue={f.proposed}/></label><button className="action">Confirmar saldo</button></form>:<span>Corrige la fila en el Excel.</span>}</div>}</div>)}
  <details><summary>Detalle de {b.filas.length} filas</summary>{b.filas.map((f,i)=><div className="ledger" key={i}><span>{f.materialId?<Link to={"/almacen/"+f.materialId}>{f.material}</Link>:f.material} {f.color}<small>{f.hoja} · fila {f.fila} · {f.fecha||'Sin fecha'} · Excel {f.cantidad}</small></span><b>{f.antes??'—'} → {f.move?f.resolved??f.proposed:f.antes??'—'} {f.unidad}</b><span>{f.status}</span></div>)}</details>
- {edit&&!b.undone&&<button className="sub self-start" onClick={()=>{if(confirm('Se restaurarán los saldos anteriores. Las fichas nuevas se conservan.'))save(d=>undo(d,d.imports.find(x=>x.id==b.id)),'Carga revertida')}}>Revertir saldos de esta carga</button>}
- </div>}</>:<p className="box">Aún no hay importaciones en este navegador.</p>}</>
+ {edit&&team&&!b.undone&&<button className="sub self-start" onClick={()=>{if(confirm('Se restaurarán los saldos anteriores. Las fichas nuevas se conservan.'))save(d=>undo(d,d.imports.find(x=>x.id==b.id)),'Carga revertida')}}>Revertir saldos de esta carga</button>}
+ </div></>:<p className="box">{team?"El equipo aún no tiene importaciones.":"No hay importaciones locales."}</p>}</div>
 }
 function Moves({d}){
  const [q,set]=useState(''),[id,pick]=useState(d.mats[0].id),m=d.mats.find(x=>x.id===id)

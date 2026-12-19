@@ -1,5 +1,5 @@
 import {team,storage,write} from './session81'
-import {Art} from './Art'
+import {review} from './Review82'
 import {useState,useEffect,useRef} from 'react'
 import {Link,useLocation,useNavigate} from 'react-router-dom'
 import {db,api,demo,totals} from './api'
@@ -19,6 +19,7 @@ const cat={accesorio:'Accesorios',insumo:'Insumos',pintura:'Pinturas',vidrio:'Vi
 const ico={accesorio:'nut',insumo:'package',pintura:'paint-bucket',vidrio:'layers',acrilico:'layers',melamina:'layers',perfil:'ruler',tubo:'cylinder',herramienta:'wrench'}
 const states={normal:'Disponible',bajo:'Stock bajo',agotado:'Agotado',sin_dato:'Sin conteo',check:'Revisar'}
 const qty=m=>m.stock.length?+m.stock.reduce((n,s)=>n+s.cantidad,0).toFixed(3):null
+const pieceCount=pieces=>{const count=pieces.reduce((a,x)=>a+x.n,0);return count+(count===1?' pieza':' piezas')}
 const num=n=>n==null?'—':n.toLocaleString('es-PE',{maximumFractionDigits:3})
 const unit=u=>({unidad:'ud',plancha:'pl',galón:'gal',pieza:'pz'}[u]||u)
 const dt=s=>s?new Date(s.slice(0,10)+'T12:00:00').toLocaleDateString('es-PE',{day:'numeric',month:'short'}).replace('.',''):'Sin fecha'
@@ -27,7 +28,7 @@ function Pic({m}){
  const excel=null
  const [src,set]=useState(m.imagenUrl||excel)
  useEffect(()=>{if(m.archivoId){let u;urlArchivo(m.archivoId).then(v=>{u=v;set(v)}).catch(()=>set(excel));return()=>{if(u)URL.revokeObjectURL(u)}}set(m.imagenUrl||excel)},[m.archivoId,m.imagenUrl,excel])
- return <span className="art7">{src?<img loading="lazy" src={src} onError={()=>set(null)} alt={label(m.nombre)}/>:<Art m={m}/>}<small>{src?m.photo?.source==='Excel'?'Excel':m.photo?.state||'Referencia':'Ilustración'}</small></span>
+ return <span className="art7">{src?<img loading="lazy" src={src} onError={()=>set(null)} alt={label(m.nombre)}/>:<span className="placeholder82" aria-hidden="true"><I n="box" size={32}/><span>{cat[m.tipo]||'Material'}</span></span>}<small>{src?m.photo?.source==='Excel'?'Excel':m.photo?.state||'Referencia':'Sin foto'}</small></span>
 }
 function Flag({s}){return <span className={'vflag '+s}>{states[s]}</span>}
 function group(d,m){
@@ -83,7 +84,7 @@ function Detail({r,d,close}){
  <button className="vbetween vloc" disabled={!edit} onClick={()=>set('Ubicación')}><span><I n="map-pin"/>{m.ubicacion||'Sin ubicación'}</span>{edit&&<I n="pencil" size={14}/>}</button>
  {f?<><Link to="/almacen/importaciones" className="vsource"><I n="file-spreadsheet" size={22}/><div><strong>{f.file}</strong><small>{f.hoja} · {f.cell||'Fila '+f.fila}</small><small>{dt(f.fecha)} · {num(f.cantidad)} {unit(f.unidad)} en origen</small></div><I n="chevron-right"/></Link>
  {f.fecha&&Date.now()-Date.parse(f.fecha)>30*86400000&&<div className="vwarn">Conteo de hace más de 30 días. Verifica su vigencia antes de usar el saldo.</div>}
- {f.piezas&&<p>{pieces.reduce((n,x)=>n+x.n,0)} piezas medidas · {num(total)} m</p>}
+ {f.piezas&&<p>{pieceCount(pieces)} · {num(total)} m</p>}
  <History f={f}/></>:<p>Ficha independiente del Excel. La cantidad se registra en Almacén.</p>}
  {open.map(o=><Link className="vlink" key={o.id} to={'/pedidos/'+o.id}>Ver pedido · {o.proyecto||'Reposición'} →</Link>)}
  </>}
@@ -103,9 +104,9 @@ export function Warehouse(){
  const d=db();totals(d)
  const init=useLocation().pathname.split('/')[2],from=init&&d.mats.find(x=>x.id===init)
  const [selected,pick]=useState(from?.id),[opened,expand]=useState(!!from),[q,search]=useState(''),[family,filter]=useState(''),[scope,change]=useState('all'),[sort,order]=useState('visual'),[extra,more]=useState(false)
- const [grid,view]=useState(localStorage.getItem('view7')!=='list')
+ const [mode,view]=useState(localStorage.getItem('view7')||'compact'),grid=mode!=='list'
  const list=d.mats.map(m=>group(d,m)),b=d.imports?.find(x=>!x.undone),filters=[
- ['all','Catálogo','boxes',()=>true],['excel','Desde Excel','file-spreadsheet',x=>!!x.f],['agotado','Agotados','package-x',x=>x.status==='agotado'],['bajo','Stock bajo','triangle-alert',x=>x.status==='bajo'],['check','Por revisar','circle-alert',x=>x.held||x.total===null||d.imports?.some(y=>!y.undone&&y.filas.some(f=>f.status==='Pendiente'&&f.materialId===x.m.id))]]
+ ['all','Catálogo','boxes',()=>true],['excel','Desde Excel','file-spreadsheet',x=>!!x.f],['agotado','Agotados','package-x',x=>x.status==='agotado'],['bajo','Stock bajo','triangle-alert',x=>x.status==='bajo'],['check','Fichas por revisar','circle-alert',x=>x.held||x.total===null||d.imports?.some(y=>!y.undone&&y.filas.some(f=>f.status==='Pendiente'&&f.materialId===x.m.id))]]
  const matches=filters.find(x=>x[0]===scope)[3]
  const visible=list.filter(x=>matches(x)&&(!family||family===x.m.tipo)&&norm([x.m.nombre,cat[x.m.tipo],x.m.ubicacion,x.f?.cell,...x.m.stock.map(y=>y.color)].join(' ')).includes(norm(q)))
  if(sort==='visual'){
@@ -114,24 +115,27 @@ export function Warehouse(){
  }
  if(sort==='name')visible.sort((a,b)=>a.m.nombre.localeCompare(b.m.nombre,'es'))
  if(sort==='status')visible.sort((a,b)=>['agotado','check','bajo','sin_dato','normal'].indexOf(a.status)-['agotado','check','bajo','sin_dato','normal'].indexOf(b.status))
+ const openCount=review(d).total
  const chosen=visible.find(x=>x.m.id===selected)||visible[0]
  function reset(v='all'){change(v);search('');filter('');expand(false)}
  const mobileDialog=useRef(null)
  useEffect(()=>{const el=mobileDialog.current;if(opened&&chosen){if(!el.open){el.showModal();el.scrollTop=0}}else el.close()},[opened,chosen?.m.id])
  const detail=chosen&&<Detail key={chosen.m.id} r={chosen} d={d} close={()=>{expand(false);pick(null)}}/>
  return <section className="v5 seven">
- <div className="vtop"><div><h1>Catálogo de materiales</h1><div className="vmeta">{b?<Link to="/almacen/importaciones"><I n="file-spreadsheet" size={15}/>{b.name}</Link>:d.sample?'Datos de ejemplo':'Inventario local'}<span>· Copia local</span></div></div>
+ <div className="vtop"><div><h1>Catálogo de materiales</h1><div className="vmeta">{b?<Link to="/almacen/importaciones"><I n="file-spreadsheet" size={15}/>{b.name}</Link>:d.sample?'Datos de ejemplo':team?'Inventario del equipo':'Inventario local'}<span>· {team?'Equipo de prueba':d.sample?'Demostración':'Copia local'}</span></div></div>
  <div className="vactions"><button className="vbtn" onClick={()=>more(!extra)} aria-label="Más opciones" aria-expanded={extra}>•••</button><Link className="vmain" to="/almacen/importaciones"><I n="upload"/>Importar Excel</Link></div></div>
  {extra&&<div className="vextras"><div className="vactions">{edit&&<Link to="/almacen/csv" className="vbtn">Cargar CSV</Link>}{buy&&<Link className="vbtn" to="/pedidos/nuevo">Nuevo pedido</Link>}<Link className="vbtn" to="/edicion">Edición rápida</Link></div>{edit&&<NuevoMaterial alCrear={()=>more(false)}/>}</div>}
- <div className="vstats">{filters.map(([key,title,ic,fn])=><button key={key} aria-pressed={scope===key} className={'vs '+key} onClick={()=>reset(key)}><I n={ic} size={19}/><span><span className="vlong">{title}</span><span className="vshort">{{all:'Todos',excel:'Excel',agotado:'Agotados',bajo:'Bajos',check:'Revisar'}[key]}</span></span><b>{list.filter(fn).length}</b></button>)}</div>
+ {team&&openCount>0&&<Link className="inbox82" to="/almacen/importaciones"><b>{openCount} {openCount===1?'revisión abierta':'revisiones abiertas'}</b><span>Ver pendientes de Almacén →</span></Link>}
+ <div className="vstats">{filters.map(([key,title,ic,fn])=><button key={key} aria-pressed={scope===key} className={'vs '+key} onClick={()=>reset(key)}><I n={ic} size={19}/><span><span className="vlong">{title}</span><span className="vshort">{{all:'Todos',excel:'Excel',agotado:'Agotados',bajo:'Bajos',check:'Sin validar'}[key]}</span></span><b>{list.filter(fn).length}</b></button>)}</div>
  <div className="bar7"><div className="vlist">
  <div className="vtools"><label><I n="search"/><input type="search" aria-label="Buscar material" placeholder="Buscar material, color o ubicación" value={q} onChange={e=>{search(e.target.value)}}/></label><select aria-label="Familia" value={family} onChange={e=>filter(e.target.value)}><option value="">Familias</option>{Object.entries(cat).map(([k,t])=>list.some(x=>x.m.tipo===k)&&<option value={k} key={k}>{t}</option>)}</select><select aria-label="Ordenar" value={sort} onChange={e=>order(e.target.value)}><option value="visual">Destacados</option><option value="excel">Orden Excel</option><option value="name">Nombre A–Z</option><option value="status">Prioridad</option></select>
- <div className="switch7">{[true,false].map(k=><button key={String(k)} aria-label={k?'Cuadrícula':'Lista'} aria-pressed={grid===k} onClick={()=>{view(k);localStorage.setItem('view7',k?'grid':'list')}}><I n={k?'layout-grid':'list'}/></button>)}</div></div>
+ <div className="switch7">{[['compact','Compacta'],['grid','Amplia'],['list','Lista']].map(([k,label])=><button key={k} aria-label={label} title={label} aria-pressed={mode===k} onClick={()=>{view(k);localStorage.setItem('view7',k)}}>{k==='compact'?<svg width="17" height="17" viewBox="0 0 18 18" fill="currentColor">{Array.from({length:9},(_,i)=><rect key={i} x={1+i%3*6} y={1+Math.floor(i/3)*6} width="4" height="4" rx="1"/>)}</svg>:<I n={k==='grid'?'layout-grid':'list'}/>}</button>)}</div></div>
+ {scope==='check'&&<p className="muted82">Estas fichas tienen saldos sin contar, medidas observadas o diferencias. Las herramientas y las filas omitidas se revisan en Excel.</p>}
  <div className="quick7"><b>{visible.length} resultados · saldo libre</b>{(q||family||scope!=='all')&&<button onClick={()=>reset()}>Limpiar filtros ×</button>}<Link to="/almacen/retazos">Piezas y retazos →</Link></div>
- {grid?<div className="catalog7">{visible.map(({m,f,status,total,reserved,pieces})=><button className="card7" key={m.id} onClick={()=>{pick(m.id);expand(true)}}>
+ {grid?<div className={'catalog7 '+mode}>{visible.map(({m,f,status,total,reserved,pieces})=><button className="card7" key={m.id} onClick={()=>{pick(m.id);expand(true)}}>
  <Pic m={m}/><span className="body7"><span className="family7">{cat[m.tipo]||m.tipo}{m.stock[0]?.color?' · '+m.stock[0].color:''}</span><strong>{label(m.nombre)}</strong>
- <span className="free7"><b>{num(total==null?null:total-reserved)} <small>{total!=null&&(m.unidadCompra==='plancha'?'planchas':unit(m.unidadCompra))}</small></b><Flag s={status}/></span>
- <span className="foot7">{reserved?num(reserved)+' en reserva':pieces.length?pieces.reduce((a,x)=>a+x.n,0)+' piezas':m.ubicacion||f?.cell&&'Origen · '+f.cell||'Ver ficha'}<I n="chevron-right" size={15}/></span></span></button>)}</div>:<>
+ <span className="free7"><b>{num(total==null?null:total-reserved)} <small>{total!=null&&(m.unidadCompra==='plancha'?(total-reserved===1?'plancha':'planchas'):unit(m.unidadCompra))}</small></b><Flag s={status}/></span>
+ <span className="foot7">{reserved?num(reserved)+' en reserva':pieces.length?pieceCount(pieces):m.ubicacion||f?.cell&&'Origen · '+f.cell||'Ver ficha'}<I n="chevron-right" size={15}/></span></span></button>)}</div>:<>
  
  <div className="vrow vh"><span>Material · {visible.length}</span><span>Libre</span><span>Estado</span><span/></div>
  <div className="vrows">{visible.map(({m,f,total,status,pieces,reserved})=><button key={m.id} className="vrow" aria-pressed={!!selected&&chosen?.m.id===m.id} onClick={()=>{pick(m.id);expand(true)}}>

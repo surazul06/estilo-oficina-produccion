@@ -1,4 +1,4 @@
-# Almacén V8.1 · evaluación en Vercel Preview
+# Almacén V8.2 · evaluación en Vercel Preview
 
 No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
 
@@ -17,3 +17,11 @@ Usar exclusivamente variables sensibles de Preview limitadas a esta rama. Nunca 
 Instalar con bun install --frozen-lockfile. Probar con bun test preview src/domain/semaforo-stock.test.ts. Compilar con bunx vite build --config preview/vite.config.ts. El instalador preview/prepare.mjs está reservado para la compilación remota.
 
 El inventario compartido empieza vacío, separado del local. Importar el Excel desde una sesión de equipo. Se consulta la revisión cada 12 segundos. Si hay conflicto, descargar los cambios pendientes y revisar antes de recuperar la copia remota. No hay fusión automática. Los adjuntos se guardan aparte. La prueba no incluye migración de datos reales, permisos granulares de producción ni restauración integral. Se requiere otra revisión antes de una integración oficial.
+
+## Comprobaciones de la V8.2
+
+La versión conserva la tabla, los adjuntos y las variables V81 de la rama. No hace falta volver a cargar un libro ya sincronizado. Un dominio de despliegue nuevo requiere iniciar sesión de nuevo con la clave privada individual. El estado del navegador anterior permanece separado.
+
+La importación de Excel requiere una sesión compartida. En Excel, el informe conserva los avisos originales. Las revisiones abiertas se calculan sobre el estado actual de todas las cargas activas. Cada medida retenida cuenta una vez aunque represente varias piezas. Cada herramienta con conteo en disputa cuenta hasta su confirmación. Las filas sin cantidad se comparan por nombre normalizado con conteos posteriores. Las fechas antiguas (más de 90 días al importar) o ausentes son informativas.
+
+La confirmación de guardado depende de la revisión devuelta por el servidor. Los adjuntos se suben antes de guardar el inventario. Ante un conflicto, descargar la copia de trabajo antes de recuperar la del equipo. La reversión de saldos no elimina archivos ni revierte conteos manuales independientes.
