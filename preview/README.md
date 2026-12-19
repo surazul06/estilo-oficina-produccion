@@ -1,4 +1,4 @@
-# Almacén V8.2 · evaluación en Vercel Preview
+# Almacén V8.3 · evaluación en Vercel Preview
 
 No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
 
@@ -25,3 +25,11 @@ La versión conserva la tabla, los adjuntos y las variables V81 de la rama. No h
 La importación de Excel requiere una sesión compartida. En Excel, el informe conserva los avisos originales. Las revisiones abiertas se calculan sobre el estado actual de todas las cargas activas. Cada medida retenida cuenta una vez aunque represente varias piezas. Cada herramienta con conteo en disputa cuenta hasta su confirmación. Las filas sin cantidad se comparan por nombre normalizado con conteos posteriores. Las fechas antiguas (más de 90 días al importar) o ausentes son informativas.
 
 La confirmación de guardado depende de la revisión devuelta por el servidor. Los adjuntos se suben antes de guardar el inventario. Ante un conflicto, descargar la copia de trabajo antes de recuperar la del equipo. La reversión de saldos no elimina archivos ni revierte conteos manuales independientes.
+
+## Validación de V8.3
+
+- La bandeja Fotos admite hasta 10 fichas por operación desde la interfaz. Se envían a Serper los nombres mostrados en la confirmación, de forma secuencial. Detener evita la siguiente consulta. El límite por selección no es un límite de gasto mensual.
+- La elección queda en memoria hasta guardar. Una foto reutilizada conserva su archivo y vuelve a estado Referencial. Guardar no verifica la correspondencia. Verificar requiere revisar las medidas y confirmar la selección. Los adjuntos se preparan antes del guardado y un fallo puede dejar archivos sin vincular.
+- Comparar cargas contrasta cantidades de los archivos por nombre y color, con las unidades equivalentes normalizadas. No suma filas ausentes ni aplica cambios. Es independiente de la conciliación del saldo y de las entradas posteriores al conteo. Las medidas dudosas repetidas siguen pendientes sin duplicarse cuando el desglose coincide exactamente.
+- Trasladar cambia la ubicación de la ficha completa. La distribución entre varios racks queda fuera de esta versión. Los movimientos de tubos y perfiles lineales siguen en Piezas y retazos.
+- El historial registra datos del usuario de la sesión en la copia compartida. No es un registro inmutable. La consola de Excel agrupa las revisiones y los cambios recientes de herramientas, fotos y ubicaciones.

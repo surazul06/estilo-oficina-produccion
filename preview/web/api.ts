@@ -1,4 +1,5 @@
 import {team,session,storage,write} from './session81'
+import {clean,unitKey,logChange,identity} from './quality83'
 import {readGear,mergeGear} from './gear'
 import {plan} from './plan'
 import {move,reconcile} from './inventory'
@@ -88,7 +89,7 @@ export async function api(path,opt={}){
  throw Error('No se encontró la vista solicitada')
  }
  let result={},message='Cambios guardados localmente'
- const addMat=(nombre,tipo,unidad)=>{check(nombre.trim()&&unidad.trim(),'Completa nombre y unidad');check(!mats.some(x=>eq(x.nombre,nombre)),'Ya hay un material con ese nombre');let v=material(uid(),nombre,tipo,unidad);mats.push(v);return v}
+ const addMat=(nombre,tipo,unidad)=>{check(nombre.trim()&&unidad.trim(),'Completa nombre y unidad');check(!mats.some(x=>identity(x.nombre)===identity(nombre)),'Ya hay un material con ese nombre');let v=material(uid(),nombre,tipo,unidad);mats.push(v);return v}
  if(type=='stock'){
  allow('stock.editar')
  if(id=='excel'){
@@ -100,7 +101,7 @@ export async function api(path,opt={}){
  const fresh=seed();mats.splice(0,mats.length,...fresh.mats);for(const k of Object.keys(d))delete d[k]; Object.assign(d,fresh,{mats})
  }
  let sheets;try{sheets=await xlsx(opt.body)}catch{throw Error('No se pudo leer el Excel .xlsx')}
- const {items,avisos,hojasOmitidas}=leerExcelAlmacen(sheets),filas=compararConPlataforma(items.map(x=>({...x,nombre:canon(x.nombre)})),mats)
+ const {items,avisos,hojasOmitidas}=leerExcelAlmacen(sheets),filas=compararConPlataforma(items.map(x=>({...x,nombre:canon(clean(x.nombre)),unidad:unitKey(x.unidad)})),mats)
  check(!avisos.some(x=>x.includes('aparece dos veces')),'Hay filas repetidas. Corrige los duplicados antes de importar. '+avisos.filter(x=>x.includes('aparece dos veces')).map(x=>x.split(': se usó')[0]).join(' · '))
  const gear=readGear(sheets,avisos);if(gear.length)hojasOmitidas.splice(0,hojasOmitidas.length,...hojasOmitidas.filter(x=>norm(x)!=='herramientas'))
  check(filas.length||gear.length,'No encontré cantidades en el archivo oficial.')
@@ -109,7 +110,16 @@ export async function api(path,opt={}){
  check(storage.getItem(key)===before,'El inventario cambió durante la lectura. Vuelve a elegir el archivo.')
  const fileId=await subirArchivo(new Blob([opt.body],{type:'application/octet-stream'}))
  for(const f of filas){
- if(f.piezas&&!f.materialId&&f.piezas.some(p=>p.l>6000)&&f.piezas.some(p=>p.l>0&&p.l<=6000)){
+ if(f.piezas&&f.piezas.some(p=>p.l>6000)&&f.piezas.some(p=>p.l>0&&p.l<=6000)){
+ // Una carga posterior puede repetir exactamente las mismas piezas en revisión.
+ // Si cambió el detalle, mantener la fila completa para conciliación.
+ if(f.materialId){
+  const shape=xs=>xs.map(x=>[x.l,x.n,x.w||0].join('/')).sort().join('|')
+  const observed=d.pendingLengths.filter(x=>x.mid===f.materialId)
+  const available=d.pieces.filter(x=>x.mid===f.materialId&&x.n)
+  const current=mats.find(m=>m.id===f.materialId)
+  if(!observed.length||shape(observed)!==shape(f.piezas.filter(x=>x.l>6000))||shape(available)!==shape(f.piezas.filter(x=>x.l<=6000))||current?.stock[0]?.cantidad!==available.reduce((n,p)=>n+p.l*p.n,0)/1000)continue
+ }
  f.observadas=f.piezas.filter(p=>p.l>6000)
  f.piezas=f.piezas.filter(p=>p.l<=6000)
  f.cantidad=f.piezas.reduce((sum,p)=>sum+p.l*p.n,0)/1000
@@ -145,7 +155,11 @@ export async function api(path,opt={}){
  else if(act=='stock'){check(!(['tubo','perfil'].includes(m.tipo)&&m.unidadCompra==='m'),'Usa Piezas y retazos para modificar los largos.');move(d,m,input.color,input.cantidad,'Conteo manual')}
  else if(act=='imagen'){m.archivoId=input.archivoId;m.imagenUrl=null;m.photo=input.archivoId?{source:input.source||'Archivo local',page:input.page,provider:input.provider,state:input.state||'Referencial',by:session?.id||rol,at:now()}:null}
  else if(act=='foto-web'){m.imagenUrl=input.url;m.archivoId=null;m.photo={state:"Referencial",source:input.source||'Catálogo de muestra',by:rol,at:now()}}
- else Object.assign(m,input)
+ else {
+ if('ubicacion' in input&&m.ubicacion!==input.ubicacion)logChange(d,m,'Ubicación · '+(m.ubicacion||'Sin asignar')+' → '+(input.ubicacion||'Sin asignar'),session?.id||rol)
+ Object.assign(m,input)
+ }
+ if(act==='imagen')logChange(d,m,'Foto · '+(m.photo?.source||'Retirada'),session?.id||rol)
  }else if(type=='pedidos'){
  if(!id){
  allow('pedido.crear');check(input.lineas.length,'Agrega una línea')

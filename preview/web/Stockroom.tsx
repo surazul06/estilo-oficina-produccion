@@ -24,10 +24,10 @@ const num=n=>n==null?'—':n.toLocaleString('es-PE',{maximumFractionDigits:3})
 const unit=u=>({unidad:'ud',plancha:'pl',galón:'gal',pieza:'pz'}[u]||u)
 const dt=s=>s?new Date(s.slice(0,10)+'T12:00:00').toLocaleDateString('es-PE',{day:'numeric',month:'short'}).replace('.',''):'Sin fecha'
 const label=s=>s.replace(/^GARRUCHAS 1 Y MEDIA C\/ FRENO$/,'Garruchas 1½″ con freno').replace(/^GARRUCHAS 1 Y MEDIA S\/ FRENO$/,'Garruchas 1½″ sin freno').replace(/^PASACABLE CIRCULAR PESTILLOS$/,'PESTILLOS').replace(/^CHAPAS (?=CANOPLA|ESTOBOLES|PISTONES)/,'').replace(/^CIERRE LENTO (?=CORREDOR|SOPORTE)/,'').replace(/^[A-ZÁÉÍÓÚÑ ]+$/,x=>x[0]+x.slice(1).toLowerCase()).replace(/^[A-ZÁÉÍÓÚÑ ]{4,}/,x=>x[0]+x.slice(1).toLowerCase()).replace('Alumnio','Aluminio').replace('Acrilico','Acrílico').replace('Zocalo','Zócalo').replace(' led',' LED')
-function Pic({m}){
+export function Pic({m}){
  const excel=null
  const [src,set]=useState(m.imagenUrl||excel)
- useEffect(()=>{if(m.archivoId){let u;urlArchivo(m.archivoId).then(v=>{u=v;set(v)}).catch(()=>set(excel));return()=>{if(u)URL.revokeObjectURL(u)}}set(m.imagenUrl||excel)},[m.archivoId,m.imagenUrl,excel])
+ useEffect(()=>{if(m.archivoId){let u,disposed=false;set(null);urlArchivo(m.archivoId).then(v=>{if(disposed)return URL.revokeObjectURL(v);u=v;set(v)}).catch(()=>{if(!disposed)set(null)});return()=>{disposed=true;if(u)URL.revokeObjectURL(u)}}set(m.imagenUrl||excel)},[m.archivoId,m.imagenUrl,excel])
  return <span className="art7">{src?<img loading="lazy" src={src} onError={()=>set(null)} alt={label(m.nombre)}/>:<span className="placeholder82" aria-hidden="true"><I n="box" size={32}/><span>{cat[m.tipo]||'Material'}</span></span>}<small>{src?m.photo?.source==='Excel'?'Excel':m.photo?.state||'Referencia':'Sin foto'}</small></span>
 }
 function Flag({s}){return <span className={'vflag '+s}>{states[s]}</span>}
@@ -49,7 +49,9 @@ function History({f}){
  <details><summary>Ver {a.length} conteos diarios</summary>{a.map(([date,n,c])=><div key={c} className="vbetween"><span>{dt(date)} · {c}</span><b>{n}</b></div>)}</details></div>
 }
 function Detail({r,d,close}){
- const {m,f,status,held,pieces,total,refs}=r,linear=['perfil','tubo'].includes(m.tipo)&&m.unidadCompra==='m'
+ const {m,f,status,held,pieces,total,refs,reserved}=r
+ const activity=(d.activity83||[]).filter(x=>x.mid===m.id),linear=['perfil','tubo'].includes(m.tipo)&&m.unidadCompra==='m'
+ const free=total===null?null:+(total-reserved).toFixed(4)
  const [tab,set]=useState('Ficha'),[err,error]=useState(''),[delta,D]=useState('Salida'),[idx,S]=useState(0)
  const moves=(d.moves||[]).filter(x=>x.mid===m.id),open=d.orders.filter(x=>!x.cancelado&&x.lineas.some(l=>l.materialId===m.id))
  async function update(e){
@@ -60,7 +62,7 @@ function Detail({r,d,close}){
  if(!note)throw Error('Indica el motivo o la OP.')
  const {move}=await import('./inventory'),{key}=await import('./api')
  const z=db(),v=z.mats.find(x=>x.id===m.id),s=v.stock[idx]
- if(s?.cantidad!==m.stock[idx]?.cantidad)throw Error('El saldo cambió. Vuelve a abrir la ficha.')
+ if(s?.cantidad!==m.stock[idx]?.cantidad||s?.color!==m.stock[idx]?.color)throw Error('El saldo cambió. Vuelve a abrir la ficha.')
  const q=delta==='Conteo manual'?n:+((s?.cantidad||0)+(delta==='Salida'?-n:n)).toFixed(3)
  if(q<0)throw Error('La salida supera el saldo disponible.')
  move(z,v,s?.color||String(a.get('color')||'').trim()||null,q,delta,note)
@@ -72,12 +74,14 @@ function Detail({r,d,close}){
  return <div className="vdetail">
  <div className="vbetween"><span className="vlabel">{cat[m.tipo]}</span><button aria-label="Cerrar ficha" onClick={close}><I n="x"/></button></div>
  <h2>{label(m.nombre)}</h2>{tab==='Ficha'&&<Pic m={m}/>}
- <div className="vsaldo"><span><b>{num(total)}</b> {total>1?({unidad:'unidades',plancha:'planchas',caja:'cajas',par:'pares',bolsa:'bolsas',balde:'baldes',galón:'galones'}[m.unidadCompra]||m.unidadCompra):m.unidadCompra}</span><Flag s={status}/></div>
+ <div className="vsaldo"><span><b>{num(free)}</b> {total!==null&&(free!==1?({unidad:'unidades',plancha:'planchas',caja:'cajas',par:'pares',bolsa:'bolsas',balde:'baldes',galón:'galones'}[m.unidadCompra]||m.unidadCompra):m.unidadCompra)} {total===null?'':free===1?'libre':'libres'}</span><Flag s={status}/></div>
+ <div className="split83">{[['Físico',total],['Reservado',reserved],['En pedido',m.stock.reduce((n,s)=>n+plan(d,m,s.color).inbox,0)]].map(([s,n])=><div key={s}>{s}<b>{num(n)}</b></div>)}</div>
  {m.stock.some(x=>x.color)&&<p>{m.stock.map(x=>(x.color||'Sin color')+' · '+num(x.cantidad)).join(' / ')}</p>}
  {held&&<div className="vwarn">Hay largos pendientes de confirmar. El saldo excluye esas piezas.</div>}
  {f?.piezas&&!held&&<p>Sin fecha de conteo en el Excel.</p>}
 
- <div className="vactions">{linear?<Link className="vmain" to={'/almacen/retazos/'+m.id}>Ver piezas y cortar</Link>:edit&&<button className="vmain" onClick={()=>{D(total===null?'Conteo manual':'Salida');set('Movimiento')}}><I n="arrow-up-down"/>Mover stock</button>}{buy&&<Link className="vbtn" to={'/pedidos/nuevo?material='+encodeURIComponent(m.id)}><I n="shopping-cart"/>Pedir</Link>}</div>
+ <div className="vactions">{linear?<Link className="vmain" to={'/almacen/retazos/'+m.id}>Ver piezas y cortar</Link>:edit&&total===null&&<button className="vmain" onClick={()=>{D('Conteo manual');set('Movimiento')}}>Registrar conteo</button>}{buy&&<Link className="vbtn" to={'/pedidos/nuevo?material='+encodeURIComponent(m.id)}><I n="shopping-cart"/>Pedir</Link>}</div>
+ {edit&&!linear&&total!==null&&<div className="fast83">{['Entrada','Salida','Conteo manual','Ubicación'].map(k=><button key={k} onClick={()=>{error('');D(k);set(k==='Ubicación'?k:'Movimiento')}}>{k==='Conteo manual'?'Ajustar':k==='Ubicación'?'Trasladar':k}</button>)}</div>}
  {m.tipo==='melamina'&&<Link className="vlink" to={'/almacen/retazos/'+m.id}>Planchas y retazos →</Link>}
  <div className="vtabs">{['Ficha','Historial','Foto'].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{set(t);error('')}}>{t}</button>)}</div>
  {tab==='Ficha'&&<><Control d={d} m={m}/>
@@ -89,15 +93,15 @@ function Detail({r,d,close}){
  {open.map(o=><Link className="vlink" key={o.id} to={'/pedidos/'+o.id}>Ver pedido · {o.proyecto||'Reposición'} →</Link>)}
  </>}
  {tab==='Foto'&&<Photo id={m.id} done={()=>set('Ficha')}/>}
- {tab==='Historial' &&<div className="vlog">{moves.map(x=><p key={x.id}><b>{x.kind} · {num(x.before)} → {num(x.after)}</b><br/>{dt(x.at)} · {x.note}</p>)}{refs.map((x,i)=><p key={i}><b>{x.file} · {num(x.cantidad)} {x.unidad}</b><br/>{dt(x.fecha)} · {x.hoja} · fila {x.fila}</p>)}{!moves.length&&!refs.length&&<p>Aún no hay movimientos.</p>}</div>}
+ {tab==='Historial' &&<div className="vlog">{activity.map((x,i)=><p key={i}><b>{x.text}</b><br/>{dt(x.at)} · {x.by}</p>)}{moves.map(x=><p key={x.id}><b>{x.kind} · {num(x.before)} → {num(x.after)}</b><br/>{dt(x.at)} · {x.by} · {x.note}</p>)}{refs.map((x,i)=><p key={i}><b>{x.file} · {num(x.cantidad)} {x.unidad}</b><br/>{dt(x.fecha)} · {x.hoja} · fila {x.fila}</p>)}{!activity.length&&!moves.length&&!refs.length&&<p>Aún no hay movimientos.</p>}</div>}
  {['Movimiento','Ubicación'].includes(tab)&&<form onSubmit={update} className="vform"><strong>{tab}</strong>
  {tab==='Ubicación'?<input placeholder="Ej. Rack B · 03" name="loc" defaultValue={m.ubicacion||''}/>:<>
- <select aria-label="Operación" value={delta} onChange={e=>D(e.target.value)}>{(total===null?['Conteo manual']:['Salida','Devolución','Conteo manual']).map(x=><option key={x}>{x}</option>)}</select>
+ <select aria-label="Operación" value={delta} onChange={e=>D(e.target.value)}>{(total===null?['Conteo manual']:['Entrada','Salida','Devolución','Conteo manual']).map(x=><option key={x}>{x}</option>)}</select>
  {m.stock.length>1&&<select aria-label="Variante" value={idx} onChange={e=>S(+e.target.value)}>{m.stock.map((s,i)=><option value={i} key={i}>{s.color} · {s.cantidad}</option>)}</select>}
  {total===null&&<input name="color" placeholder="Color o acabado"/>}
  <input name="n" type="number" required step="any" min={delta==='Conteo manual'?0:0.001} placeholder={delta==='Conteo manual'?'Saldo contado':'Cantidad en '+m.unidadCompra}/>
  <input name="nota" required placeholder="Motivo u orden de producción"/></>}
- {err&&<p role="alert">{err}</p>}<button className="vmain">Guardar en esta copia</button><button type="button" onClick={()=>set('Ficha')}>Cancelar</button></form>}
+ {err&&<p role="alert">{err}</p>}<button className="vmain">{team?'Guardar cambio':'Guardar en esta copia'}</button><button type="button" onClick={()=>set('Ficha')}>Cancelar</button></form>}
  </div>
 }
 export function Warehouse(){
@@ -107,8 +111,10 @@ export function Warehouse(){
  const [mode,view]=useState(localStorage.getItem('view7')||'compact'),grid=mode!=='list'
  const list=d.mats.map(m=>group(d,m)),b=d.imports?.find(x=>!x.undone),filters=[
  ['all','Catálogo','boxes',()=>true],['excel','Desde Excel','file-spreadsheet',x=>!!x.f],['agotado','Agotados','package-x',x=>x.status==='agotado'],['bajo','Stock bajo','triangle-alert',x=>x.status==='bajo'],['check','Fichas por revisar','circle-alert',x=>x.held||x.total===null||d.imports?.some(y=>!y.undone&&y.filas.some(f=>f.status==='Pendiente'&&f.materialId===x.m.id))]]
+ const [loc,place]=useState(''),[stock,availability]=useState('')
+ const locations=[...new Set(d.mats.map(m=>m.ubicacion).filter(Boolean))].sort()
  const matches=filters.find(x=>x[0]===scope)[3]
- const visible=list.filter(x=>matches(x)&&(!family||family===x.m.tipo)&&norm([x.m.nombre,cat[x.m.tipo],x.m.ubicacion,x.f?.cell,...x.m.stock.map(y=>y.color)].join(' ')).includes(norm(q)))
+ const visible=list.filter(x=>matches(x)&&(!loc||(loc==='-'?!x.m.ubicacion:x.m.ubicacion===loc))&&(!stock||(stock==='free'?x.total>x.reserved:stock==='reserved'?x.reserved>0:stock==='missing'?!x.m.archivoId&&!x.m.imagenUrl:x.status===stock))&&(!family||family===x.m.tipo)&&norm([x.m.nombre,cat[x.m.tipo],x.m.ubicacion,x.f?.cell,...x.m.stock.map(y=>y.color)].join(' ')).includes(norm(q)))
  if(sort==='visual'){
  const rank=x=>x.m.archivoId||x.m.imagenUrl?0:x.total==null?2:1
  visible.sort((a,b)=>rank(a)-rank(b))
@@ -117,7 +123,7 @@ export function Warehouse(){
  if(sort==='status')visible.sort((a,b)=>['agotado','check','bajo','sin_dato','normal'].indexOf(a.status)-['agotado','check','bajo','sin_dato','normal'].indexOf(b.status))
  const openCount=review(d).total
  const chosen=visible.find(x=>x.m.id===selected)||visible[0]
- function reset(v='all'){change(v);search('');filter('');expand(false)}
+ function reset(v='all'){change(v);place('');availability('');search('');filter('');expand(false)}
  const mobileDialog=useRef(null)
  useEffect(()=>{const el=mobileDialog.current;if(opened&&chosen){if(!el.open){el.showModal();el.scrollTop=0}}else el.close()},[opened,chosen?.m.id])
  const detail=chosen&&<Detail key={chosen.m.id} r={chosen} d={d} close={()=>{expand(false);pick(null)}}/>
@@ -131,7 +137,10 @@ export function Warehouse(){
  <div className="vtools"><label><I n="search"/><input type="search" aria-label="Buscar material" placeholder="Buscar material, color o ubicación" value={q} onChange={e=>{search(e.target.value)}}/></label><select aria-label="Familia" value={family} onChange={e=>filter(e.target.value)}><option value="">Familias</option>{Object.entries(cat).map(([k,t])=>list.some(x=>x.m.tipo===k)&&<option value={k} key={k}>{t}</option>)}</select><select aria-label="Ordenar" value={sort} onChange={e=>order(e.target.value)}><option value="visual">Destacados</option><option value="excel">Orden Excel</option><option value="name">Nombre A–Z</option><option value="status">Prioridad</option></select>
  <div className="switch7">{[['compact','Compacta'],['grid','Amplia'],['list','Lista']].map(([k,label])=><button key={k} aria-label={label} title={label} aria-pressed={mode===k} onClick={()=>{view(k);localStorage.setItem('view7',k)}}>{k==='compact'?<svg width="17" height="17" viewBox="0 0 18 18" fill="currentColor">{Array.from({length:9},(_,i)=><rect key={i} x={1+i%3*6} y={1+Math.floor(i/3)*6} width="4" height="4" rx="1"/>)}</svg>:<I n={k==='grid'?'layout-grid':'list'}/>}</button>)}</div></div>
  {scope==='check'&&<p className="muted82">Estas fichas tienen saldos sin contar, medidas observadas o diferencias. Las herramientas y las filas omitidas se revisan en Excel.</p>}
- <div className="quick7"><b>{visible.length} resultados · saldo libre</b>{(q||family||scope!=='all')&&<button onClick={()=>reset()}>Limpiar filtros ×</button>}<Link to="/almacen/retazos">Piezas y retazos →</Link></div>
+ <div className="extra83"><select value={loc} aria-label="Filtrar ubicación" onChange={e=>place(e.target.value)}><option value="">Ubicaciones</option><option value="-">Sin ubicación</option>{locations.map(l=><option key={l}>{l}</option>)}</select>
+ <select aria-label="Disponibilidad" value={stock} onChange={e=>availability(e.target.value)}><option value="">Disponibilidad</option><option value="free">Con saldo libre</option><option value="reserved">Con reserva</option><option value="sin_dato">Sin conteo</option><option value="missing">Sin foto</option></select>
+ <Link to="/almacen/identificacion">Fotos · {list.filter(x=>!x.m.archivoId&&!x.m.imagenUrl).length} sin imagen →</Link></div>
+ <div className="quick7"><b>{visible.length} resultados · saldo libre</b>{(q||family||loc||stock||scope!=='all')&&<button onClick={()=>reset()}>Limpiar filtros ×</button>}<Link to="/almacen/retazos">Piezas y retazos →</Link></div>
  {grid?<div className={'catalog7 '+mode}>{visible.map(({m,f,status,total,reserved,pieces})=><button className="card7" key={m.id} onClick={()=>{pick(m.id);expand(true)}}>
  <Pic m={m}/><span className="body7"><span className="family7">{cat[m.tipo]||m.tipo}{m.stock[0]?.color?' · '+m.stock[0].color:''}</span><strong>{label(m.nombre)}</strong>
  <span className="free7"><b>{num(total==null?null:total-reserved)} <small>{total!=null&&(m.unidadCompra==='plancha'?(total-reserved===1?'plancha':'planchas'):unit(m.unidadCompra))}</small></b><Flag s={status}/></span>

@@ -1,12 +1,13 @@
 import {normalizarTexto as norm} from '../../src/domain/texto'
 import {esUnidadEntera} from '../../src/domain/unidades'
+import {identity,unitKey} from './quality83'
 import {held} from './plan'
 import {rol} from './sesion'
 import {session} from './session81'
 export const day=iso=>new Date(new Date(iso).getTime()-18000000).toISOString().slice(0,10)
 const today=()=>day(Date.now())
 const normal=x=>norm(x||'')
-const key=f=>JSON.stringify([normal(f.material),normal(f.color)])
+const key=f=>JSON.stringify([identity(f.material),normal(f.color)])
 export function move(d,m,color,n,kind,note='',cut=today(),batch=null){
  const index=m.stock.findIndex(s=>normal(s.color)==normal(color)),prev=m.stock[index]
  if(n!=null&&(!Number.isFinite(n)||n<0||esUnidadEntera(m.unidadCompra)&&!Number.isInteger(n)))throw Error('Cantidad inválida para '+m.unidadCompra)
@@ -24,14 +25,14 @@ export function reconcile(d,filas,meta,create){
  const counts=new Map()
  for(const f of filas)counts.set(key(f),(counts.get(key(f))||0)+1)
  for(const f of filas){
- const options=d.mats.filter(m=>normal(m.nombre)===normal(f.material)),m=options[0]
+ const options=d.mats.filter(m=>identity(m.nombre)===identity(f.material)),m=options[0]
  const events=history(d,m,f),prev=m?.stock.find(s=>normal(s.color)==normal(f.color))
- const physical=events.filter(x=>['Recepción','Anulación','Salida','Devolución'].includes(x.kind))
+ const physical=events.filter(x=>['Recepción','Anulación','Salida','Devolución','Entrada'].includes(x.kind))
  const later=physical.filter(x=>f.fecha&&day(x.at)>f.fecha)
  f.delta=later.reduce((n,x)=>n+x.after-(x.before??0),0)
  f.proposed=Number((f.cantidad+f.delta).toFixed(6));f.last=events[0]?.id||null
  const invalid=!Number.isFinite(f.cantidad)||f.cantidad<0||f.proposed<0||esUnidadEntera(m?.unidadCompra||f.unidad)&&!Number.isInteger(f.proposed)
- f.problem=counts.get(key(f))>1||options.length>1?'Material o color duplicado':invalid?'Cantidad incompatible':f.fecha>today()?'Fecha futura':m&&normal(m.unidadCompra)!==normal(f.unidad)?'Unidad distinta de la ficha':m&&!prev&&m.stock.length&&!f.color?'Falta especificar color':null
+ f.problem=counts.get(key(f))>1||options.length>1?'Material o color duplicado':invalid?'Cantidad incompatible':f.fecha>today()?'Fecha futura':m&&unitKey(m.unidadCompra)!==unitKey(f.unidad)?'Unidad distinta de la ficha':m&&!prev&&m.stock.length&&!f.color?'Falta especificar color':null
  f.reason=f.problem||(!f.fecha&&prev?'Sin fecha de corte':physical.some(x=>day(x.at)===f.fecha)?'Movimiento el mismo día del conteo':events.some(x=>!physical.includes(x)&&x.cut>=f.fecha)&&f.proposed!==prev?.cantidad?'Existe un conteo igual o más reciente':prev&&!events.length&&f.fecha<day(prev.actualizadoEn)&&f.proposed!==prev.cantidad?'El stock registrado es más reciente':null)
  if(f.piezas){
    if(f.piezas.some(x=>!Number.isInteger(x.n)||x.n<1||x.l<=0||x.l>(m?.standard||6000)))f.reason=f.problem='Verifica largos y unidades antes de importar'
@@ -70,7 +71,7 @@ export function decide(d,b,f,value){
  }
  f.move=move(d,v,f.color,value,'Conciliación',b.name,today(),b.id).id
  }
- f.status=value===null?'Conservado':'Conciliado';f.resolved=value;f.resolvedBy=rol
+ f.status=value===null?'Conservado':'Conciliado';f.resolved=value;f.resolvedBy=session?.id||rol;f.resolvedAt=new Date().toISOString()
 }
 export function undo(d,b){
  if(b.undone)throw Error('Carga ya revertida')

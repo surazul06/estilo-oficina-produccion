@@ -1,3 +1,8 @@
+import {Pic} from './Stockroom'
+import {Batch83} from './Batch83'
+import {Compare83} from './Compare83'
+import {logChange} from './quality83'
+import {session} from './session81'
 import {review,Review82} from './Review82'
 import {SearchImage} from './SearchImage'
 import {team,storage,write} from './session81'
@@ -30,7 +35,7 @@ export function Shelf({children}){
  const link=([v,t])=><Link key={v} className={v===path?'active':''} to={'/almacen'+(v?'/'+v:'')}>{t}</Link>
  return <><nav className="nav7">{[tabs[0],tabs[4],tabs[2],tabs[1]].map(link)}<button aria-expanded={more} onClick={()=>show(!more)}>{[tabs[3],...tabs.slice(5)].find(x=>x[0]===path)?.[1]||'Más'} {more?'−':'+'}</button></nav>
  {more&&<nav className="more7">{[tabs[3],...tabs.slice(5)].map(link)}</nav>}
- {['reposicion','herramientas','escanear'].includes(path)?<Operations path={path} d={d}/>:path==='retazos'?<Pieces d={d} save={save} edit={edit}/>:path==='importaciones'?<Imports d={d}/>:path==='movimientos'?<Moves d={d}/>:path==='identificacion'?<Identify d={d}/>:path==='recepciones'?<><h1>Recepciones</h1><p className="desc">Abre el pedido para confirmar la cantidad recibida o anular una recepción.</p>{rows.map(l=><div className="box" key={l.id}><div className="spread"><div><b>{l.material} {l.color}</b><p>{l.p.proyecto||'Reposición'} · {l.recibido} de {l.comprado} recibidas</p></div><Link className="action" to={'/pedidos/'+l.p.id}>Pendiente · {+(l.comprado-l.recibido).toFixed(4)} {l.unidad} →</Link></div></div>)}{!rows.length&&'Todo recibido.'}<Link to="/pedidos">Ver todos los pedidos →</Link></>:children}</>
+ {['reposicion','herramientas','escanear'].includes(path)?<Operations path={path} d={d}/>:path==='retazos'?<Pieces d={d} save={save} edit={edit}/>:path==='importaciones'?<Imports d={d}/>:path==='movimientos'?<Moves d={d}/>:path==='identificacion'?<Batch83 d={d} save={save} edit={edit} Pic={Pic} Photo={Photo}/>:path==='recepciones'?<><h1>Recepciones</h1><p className="desc">Abre el pedido para confirmar la cantidad recibida o anular una recepción.</p>{rows.map(l=><div className="box" key={l.id}><div className="spread"><div><b>{l.material} {l.color}</b><p>{l.p.proyecto||'Reposición'} · {l.recibido} de {l.comprado} recibidas</p></div><Link className="action" to={'/pedidos/'+l.p.id}>Pendiente · {+(l.comprado-l.recibido).toFixed(4)} {l.unidad} →</Link></div></div>)}{!rows.length&&'Todo recibido.'}<Link to="/pedidos">Ver todos los pedidos →</Link></>:children}</>
 }
 function Imports({d}){
  const [busy,setBusy]=useState(false),[err,setErr]=useState(''),[sel,select]=useState(''),list=d.imports||[],b=list.find(x=>x.id===sel)||list[0]
@@ -64,11 +69,12 @@ function Imports({d}){
  {b.gear&&<p>Herramientas · {b.gear.changed} cambios y {b.gear.review} observaciones al importar.</p>}
  {!!b.hojasOmitidas.length&&<p>Hojas omitidas · {b.hojasOmitidas.join(', ')}</p>}{b.avisos.map((x,i)=><p key={i}>{x}</p>)}</details></section>
  {team&&<Review82 d={d} select={select} edit={edit&&team} save={save}/>}
- <div className="box" id="balances82"><h2>Detalle de la carga seleccionada</h2>
+ {!!d.activity83?.length&&<details className="box"><summary>Actividad de fotos, ubicaciones y herramientas · {d.activity83.length}</summary>{d.activity83.map((x,i)=><div key={i} className="ledger"><b>{x.name}</b><span>{x.text}</span><small>{fmt(x.at)} · {x.by}</small></div>)}</details>}
+ <Compare83 b={b} list={list}/><div className="box" id="balances82"><h2>Detalle de la carga seleccionada</h2>
  {pending(b).map(f=><div className="warn" key={b.filas.indexOf(f)}><b>{f.material} {f.color} · {f.reason}</b><p>{f.hoja} · fila {f.fila} · {f.fecha||'Sin fecha'}</p><p>Antes {f.antes??'—'} · Excel {f.cantidad} · Movimientos posteriores {f.delta}</p>
  {f.piezas&&<p>{f.detalle} · {f.problem?"Revisa el Excel.":"Confirmar reemplaza el desglose actual."}</p>}{edit&&team&&<div className="spread mt-3"><button className="sub" onClick={()=>save(d=>{let x=d.imports.find(x=>x.id==b.id);decide(d,x,x.filas[b.filas.indexOf(f)],null)},'Stock conservado')}>Conservar stock</button>
  {!f.problem&&f.materialId?<form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();const value=Number(e.currentTarget.qty.value);save(d=>{let x=d.imports.find(x=>x.id==b.id);decide(d,x,x.filas[b.filas.indexOf(f)],value)},'Stock conciliado')}}><label>Saldo final <input className="pick w-24" aria-label="Saldo final" name="qty" type="number" min="0" step="any" required defaultValue={f.proposed}/></label><button className="action">Confirmar saldo</button></form>:<span>Corrige la fila en el Excel.</span>}</div>}</div>)}
- <details><summary>Detalle de {b.filas.length} filas</summary>{b.filas.map((f,i)=><div className="ledger" key={i}><span>{f.materialId?<Link to={"/almacen/"+f.materialId}>{f.material}</Link>:f.material} {f.color}<small>{f.hoja} · fila {f.fila} · {f.fecha||'Sin fecha'} · Excel {f.cantidad}</small></span><b>{f.antes??'—'} → {f.move?f.resolved??f.proposed:f.antes??'—'} {f.unidad}</b><span>{f.status}</span></div>)}</details>
+ <details><summary>Detalle de {b.filas.length} filas</summary>{b.filas.map((f,i)=><div className="ledger" key={i}><span>{f.materialId?<Link to={"/almacen/"+f.materialId}>{f.material}</Link>:f.material} {f.color}<small>{f.hoja} · fila {f.fila} · {f.fecha||'Sin fecha'} · Excel {f.cantidad}</small></span><b>{f.antes??'—'} → {f.move?f.resolved??f.proposed:f.antes??'—'} {f.unidad}</b><span>{f.status} {f.resolvedBy&&"· "+f.resolvedBy}</span></div>)}</details>
  {edit&&team&&!b.undone&&<button className="sub self-start" onClick={()=>{if(confirm('Se restaurarán los saldos anteriores. Las fichas nuevas se conservan.'))save(d=>undo(d,d.imports.find(x=>x.id==b.id)),'Carga revertida')}}>Revertir saldos de esta carga</button>}
  </div></>:<p className="box">{team?"El equipo aún no tiene importaciones.":"No hay importaciones locales."}</p>}</div>
 }
@@ -85,7 +91,7 @@ function Moves({d}){
 }
 export function Reference({id}){
  const m=db().mats.find(x=>x.id===id),[src,set]=useState(m?.imagenUrl)
- useEffect(()=>{set(m?.imagenUrl);if(m?.archivoId)urlArchivo(m.archivoId).then(set).catch(()=>set(null))},[m?.archivoId,m?.imagenUrl])
+ useEffect(()=>{let disposed=false,u;set(m?.imagenUrl);if(m?.archivoId)urlArchivo(m.archivoId).then(v=>{if(disposed)return URL.revokeObjectURL(v);u=v;set(v)}).catch(()=>{if(!disposed)set(null)});return()=>{disposed=true;if(u)URL.revokeObjectURL(u)}},[m?.archivoId,m?.imagenUrl])
  return src?<div className="flex items-center gap-3"><a target="_blank" rel="noopener" href={src}><img className="ref" src={src} alt={m.nombre}/></a><div><strong>{state(m)}</strong><small>{m.photo?.page?.startsWith('https://')?<a href={m.photo.page} target="_blank" rel="noopener noreferrer">{m.photo.source} ↗</a>:m.photo?.source||'Catálogo de muestra'}</small></div></div>:<small>Sin imagen</small>
 }
 export function Photo({id,done}){
@@ -107,12 +113,5 @@ export function Photo({id,done}){
  <div className="flex flex-wrap gap-2"><label className="sub">Elegir imagen<input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{file(e.target.files[0]);flag(false)}}/></label><label className="sub">Tomar foto<input className="sr-only" type="file" accept="image/*" capture="environment" onChange={e=>{file(e.target.files[0]);flag(true)}}/></label></div>
  {blob&&<><img src={preview} alt="Vista previa" className="max-h-44 object-contain"/><label><input type="checkbox" checked={own} onChange={e=>flag(e.target.checked)}/> Fotografía propia</label><input placeholder="Fuente, proveedor o enlace" className="pick" value={source} onChange={e=>src(e.target.value)}/><button className="action" onClick={commit}>Guardar y continuar</button></>}
  {err&&<p role="alert">{err}</p>}
- {pics(m)&&<div className="flex gap-2 flex-wrap">{state(m)==='Referencial'&&<button className="action" onClick={()=>{if(confirm('¿Confirmas que la imagen corresponde a este material?')&&save(d=>{const v=d.mats.find(x=>x.id==id);v.photo={...v.photo,source:v.photo?.source||'Catálogo de muestra',state:'Verificada',by:rol,at:new Date().toISOString()}},'Referencia verificada'))done()}}>Verificar imagen</button>}<button className="sub" onClick={()=>{if(confirm('¿Quitar la imagen?')&&save(d=>{let v=d.mats.find(x=>x.id==id);v.archivoId=v.imagenUrl=v.photo=null},'Imagen retirada'))done()}}>Quitar imagen</button></div>}</>}</div>
-}
-function Identify({d}){
- const [idx,select]=useState(0),[f,filter]=useState('Sin imagen'),[q,search]=useState('')
- const list=d.mats.filter(m=>(f==='Todas'||f===state(m))&&norm(m.nombre).includes(norm(q))),i=Math.min(idx,list.length-1),v=list[i]
- return <><h1>Identificación</h1><p className="desc">Biblioteca compartida con Compras. Revisa las medidas y el modelo antes de verificar una imagen.</p>
- <div className="box"><div className="spread"><input className="pick grow" type="search" placeholder="Buscar material" onChange={e=>{select(0);search(e.target.value)}}/><select aria-label="Estado de foto" className="pick" onChange={e=>{select(0);filter(e.target.value)}}>{['Sin imagen','Referencial','Verificada','Fotografía propia','Todas'].map(s=><option key={s}>{s}</option>)}</select></div>
- {v?<><div className="spread"><button className="sub" disabled={!i} onClick={()=>select(i-1)}>← Anterior</button><b>{i+1} de {list.length}</b><button className="sub" disabled={i===list.length-1} onClick={()=>select(i+1)}>Siguiente →</button></div><h2>{v.nombre}</h2><p>{v.tipo} · {v.unidadCompra} · {v.ubicacion||'Sin ubicación'}</p><Photo id={v.id} key={v.id+state(v)} done={()=>select(f==='Todas'?(i+1)%list.length:i)}/></>:'Sin materiales en este filtro.'}</div></>
+ {pics(m)&&<div className="flex gap-2 flex-wrap">{state(m)==='Referencial'&&<button className="action" onClick={()=>{if(confirm('¿Confirmas que la imagen corresponde a este material?')&&save(d=>{const v=d.mats.find(x=>x.id==id);v.photo={...v.photo,source:v.photo?.source||'Catálogo de muestra',state:'Verificada',by:session?.id||rol,at:new Date().toISOString()};logChange(d,v,'Foto verificada',session?.id||rol)},'Referencia verificada'))done()}}>Verificar imagen</button>}<button className="sub" onClick={()=>{if(confirm('¿Quitar la imagen?')&&save(d=>{let v=d.mats.find(x=>x.id==id);v.archivoId=v.imagenUrl=v.photo=null;logChange(d,v,'Foto retirada',session?.id||rol)},'Imagen retirada'))done()}}>Quitar imagen</button></div>}</>}</div>
 }

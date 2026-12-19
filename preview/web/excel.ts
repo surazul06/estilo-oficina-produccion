@@ -183,11 +183,12 @@ export interface FilaExcel {
 }
 
 /** Compara lo que trae el Excel con la plataforma: material nuevo (se crea con su stock), stock distinto (se reemplaza) o igual. */
+import {identity} from './quality83'
 export function compararConPlataforma(items: ItemExcel[], existentes: MaterialExistente[]): FilaExcel[] {
-  const porNombre = new Map(existentes.map((m) => [normalizarTexto(m.nombre), m]));
+  const porNombre = new Map(existentes.map((m) => [identity(m.nombre), m]));
   const nuevosVistos = new Set<string>();
   return items.map((it) => {
-    const clave = normalizarTexto(it.nombre);
+    const clave = identity(it.nombre);
     const m = porNombre.get(clave);
     const antes = m ? m.stock.find((s) => normalizarTexto(s.color ?? "") === normalizarTexto(it.color ?? ""))?.cantidad ?? null : null;
     const primeraDelNuevo = !m && !nuevosVistos.has(clave);

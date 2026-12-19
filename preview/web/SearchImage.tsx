@@ -2,13 +2,24 @@ import {useEffect,useState} from 'react'
 import {session,team,request} from './session81'
 
 const cache=new Map()
-const errors={
+export const errors={
  key:'Serper rechazó la clave. Revisa la conexión de pruebas.',
  credits:'El saldo de Serper se agotó.',
  quota:'Serper alcanzó su límite. Espera antes de volver a buscar.',
  provider:'Serper no respondió correctamente. Intenta más tarde.',
  invalid:'Esta miniatura ya no está disponible. Elige otra imagen.',
  save:'No se pudo guardar en el almacén privado. Inténtalo de nuevo.'
+}
+export async function lookup(q){
+   const id=q.trim().toLowerCase()
+   let r=cache.get(id)
+   if(!r||r.until<Date.now()){
+    r=await request('images',{q:q.trim()})
+    if(r.error)throw Error(errors[r.error]||errors.provider)
+    if(cache.size>=40)cache.delete(cache.keys().next().value)
+    cache.set(id,{...r,until:Date.now()+300000})
+   }
+   return r.items
 }
 export function SearchImage({term,select,replace}){
  const [items,set]=useState([]),[msg,say]=useState(''),[q,query]=useState(term.slice(0,150))
@@ -21,14 +32,7 @@ export function SearchImage({term,select,replace}){
   if(busy||!q.trim())return
   wait(true);pick(null);say('Buscando referencias…');set([])
   try{
-   const id=q.trim().toLowerCase()
-   let r=cache.get(id)
-   if(!r||r.until<Date.now()){
-    r=await request('images',{q:q.trim()})
-    if(r.error)throw Error(errors[r.error])
-    if(cache.size>=40)cache.delete(cache.keys().next().value)
-    cache.set(id,{...r,until:Date.now()+300000})
-   }
+   const r={items:await lookup(q)}
    set(r.items)
    say(r.items.length?'Elige una imagen para revisar su origen.':'Sin imágenes compatibles. Prueba con la marca o las medidas.')
   }catch(e){say(e.message)}finally{wait(false)}

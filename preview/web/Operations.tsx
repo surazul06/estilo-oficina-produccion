@@ -1,4 +1,5 @@
-import {team,storage,write} from './session81'
+import {logChange} from './quality83'
+import {team,session,storage,write} from './session81'
 import {useState,useRef,useEffect} from 'react'
 import {Link,useNavigate,useLocation} from 'react-router-dom'
 import {plan,held,round,reserve,minSet,closeReserve,checkout,toolState} from './plan'
@@ -28,7 +29,7 @@ export function Control({d,m}){
  const pieces=d.pieces.filter(x=>x.mid===m.id&&x.n>0)
  return <div className="v6panel">
  {m.stock.length>1&&<select className="pick" value={i} onChange={e=>choose(+e.target.value)}>{m.stock.map((x,j)=><option key={j} value={j}>{x.color||'Sin color'}</option>)}</select>}
- <div className="v6fig">{[['Libre',p.available],['Reservado',p.res],['En pedido',p.inbox]].map(([t,n])=><div key={t}><small>{t}</small><b>{n??'—'}</b></div>)}</div>
+ {m.stock.length>1?<div className="v6fig">{[['Libre',p.available],['Reservado',p.res],['En pedido',p.inbox]].map(([t,n])=><div key={t}><small>{t}</small><b>{n??'—'}</b></div>)}</div>:null}
  <div className="v6actions">{[...(edit?['Reservar','Mínimos']:[]),'Código'].map(x=><button type="button" aria-pressed={tab===x} key={x} onClick={()=>{set(tab===x?'':x);say('')}}>{x}</button>)}</div>
  {message&&<p role="status">{message}</p>}
  {tab==='Mínimos'&&<form className="vform" onSubmit={e=>{e.preventDefault();let f=new FormData(e.currentTarget);if(store(z=>minSet(mat(z,m),+f.get('min'),+f.get('goal')),'Umbrales guardados')){set('');say('Mínimo y objetivo guardados.')}}}>
@@ -71,7 +72,7 @@ export function Gear({d}){
  <div className="box"><div className="spread"><input className="pick grow" type="search" placeholder="Buscar equipo, código o responsable" value={q} onChange={e=>search(e.target.value)}/><select className="pick" aria-label="Zona" onChange={e=>filter(e.target.value)}><option value="">Todas las zonas</option>{[...new Set(list.map(t=>t.dept))].map(t=><option key={t}>{t}</option>)}</select></div>
  {shown.sort((a,b)=>Number(b.id===id)-Number(a.id===id)).map(t=><div key={t.id}><button className="v6line" onClick={()=>pick(t.id===id?'':t.id)} aria-expanded={id===t.id}><div><b>{t.name}</b><small>{t.dept} · {t.id}</small></div><span>{t.count===null?'Verificar conteo':t.free+' de '+t.count+' libres'} {t.id===id?'−':'+'}</span></button>
  {id===t.id&&<section className="v6gear"><p>Excel · {t.source} = {tools.find(x=>x.id===t.id).count}{t.review&&t.dept==='Planta 2'?' · H'+t.source.slice(1)+' = '+(t.alt??'sin dato'):''} · {t.remark||''}</p>
- {edit&&(t.count===null?<form className="flow" onSubmit={e=>{e.preventDefault();let n=+new FormData(e.currentTarget).get('n');store(z=>{(z.confirmed??={})[t.id]=n;z.lastConfirm=new Date().toISOString()},'Conteo confirmado')}}><label>Cantidad física verificada<input type="number" name="n" min="0" required/></label><button className="action">Confirmar conteo</button></form>:<form className="flow" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);if(store(z=>checkout(z,t,f.get('who'),+f.get('n'),f.get('kind'),f.get('note')),'Herramientas asignadas'))e.currentTarget.reset()}}>
+ {edit&&(t.count===null?<form className="flow" onSubmit={e=>{e.preventDefault();let n=+new FormData(e.currentTarget).get('n');store(z=>{(z.confirmed??={})[t.id]=n;z.lastConfirm=new Date().toISOString();logChange(z,{id:t.id,nombre:t.name},'Conteo confirmado · '+n+' · '+t.dept,session?.id||rol)},'Conteo confirmado')}}><label>Cantidad física verificada<input type="number" name="n" min="0" required/></label><button className="action">Confirmar conteo</button></form>:<form className="flow" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);if(store(z=>checkout(z,t,f.get('who'),+f.get('n'),f.get('kind'),f.get('note')),'Herramientas asignadas'))e.currentTarget.reset()}}>
  <label>Operación<select name="kind"><option>Préstamo</option><option>Mantenimiento</option></select></label><label>Responsable<input name="who" required maxLength={70}/></label><label>Unidades<input type="number" name="n" min="1" max={t.free} defaultValue="1" required/></label><label>OP o nota<input name="note"/></label><button className="action" disabled={!t.free}>Registrar asignación</button></form>)}
  {t.log.map(x=><div className="v6line" key={x.id}><div><b>{x.kind} · {x.who} × {x.qty}</b><small>{date(x.at)} · {x.note} {x.end?' · Devuelto '+date(x.end):''}</small></div>{edit&&!x.end&&<button className="sub" onClick={()=>store(z=>{z.gearLog.find(y=>y.id===x.id).end=new Date().toISOString()},'Devuelto al inventario')}>Registrar devolución</button>}</div>)}
  <details><summary>Etiqueta QR y código de barras</summary><Label m={t} d={d}/></details></section>}</div>)}

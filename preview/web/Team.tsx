@@ -33,7 +33,7 @@ export function Connection({sample}){
  }else{
  const head=await request('head')
  if(head.rev!==rev()){
- if(document.querySelector('dialog[open],input:focus,textarea:focus,form:focus-within')){confirmSync(false);set('Hay cambios remotos');return}
+ if(document.querySelector('dialog[open],.photos83[data-draft=true],input:focus,textarea:focus,form:focus-within')){confirmSync(false);set('Hay cambios remotos');return}
  const r=await request('state')
  if(!dirty()&&copy===storage.getItem(key)){
  replace(r);window.dispatchEvent(new Event('received'))
@@ -110,7 +110,7 @@ export function Team(){
  try{const r=await request('state');replace(r);location.reload()}catch(e){say(e.message)}
  }
  return <section className="v6"><h1>Equipo y sincronización</h1>
- <p className="desc">V8.2 · Entorno de pruebas independiente. El inventario local y el compartido se mantienen separados.</p>
+ <p className="desc">V8.3 · Entorno de pruebas independiente. El inventario local y el compartido se mantienen separados.</p>
  <details className="box diag82"><summary>Estado de los servicios</summary>
  {info?Object.entries({sql:'Inventario · Turso',files:'Adjuntos · Blob privado',users:'Acceso individual',images:'Imágenes · Serper'}).map(([k,t])=><div key={k} className="v6line"><b>{t}</b><span>{info[k]?(k==='sql'||k==='files'?'Conectado':'Configurado'):'Pendiente'}</span></div>):'Consultando…'}</details>
  {team?<div className="box"><h2>{session.id} · {session.role}</h2>
