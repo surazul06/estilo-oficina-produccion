@@ -1,4 +1,4 @@
-# Estilo Oficina · Operaciones V9.7 · evaluación en Vercel Preview
+# Estilo Oficina · Operaciones V9.8 · evaluación en Vercel Preview
 
 No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
 
@@ -210,3 +210,13 @@ La rama codex/almacen-v8-preview se usa exclusivamente en Preview. El instalador
 2. En V9.7 comprobar la recuperación del despliegue, iniciar sesión y ejecutar Revisión de datos, Verificar copia y Crear respaldo. Guardar la referencia y cotejar los saldos. Probar con dos sesiones, una en celular y otra en escritorio. Registrar discrepancias, responsables y revisión.
 3. Ante pérdida de adjuntos, diferencias sin explicar, fallos de permisos o de sincronización, suspender las escrituras. Conservar ambos respaldos, los archivos y las copias pendientes. Ensayar la recuperación en memoria y comparar los movimientos posteriores al corte por identificador. Recuperar el enlace de V9.6 únicamente tras conciliar los cambios y obtener la aceptación operativa. Las asignaciones nuevas no se visualizan en V9.6. No borrar tablas ni sobrescribir la base anterior.
 4. Una salida oficial requiere su propia migración y autorización. Este despliegue no se debe promover a producción.
+
+## V9.8 · Gerencia y operación móvil
+
+La primera instalación copia V9.7 en los grupos eo98_, rc98_ y ext98_ de la base de pruebas. Las URL anteriores mantienen sus datos. Conciliar cualquier escritura posterior en V9.7 antes de usar V9.8 para el piloto. Se mantiene el procedimiento de respaldo y reversión de V9.7, con V9.7 como punto de retorno. No promover esta rama.
+
+- Panel gerencial se abre con Administración desde Inicio. Muestra la selección completa, sin recorte mensual. Las compras en soles incluyen IGV y excluyen pedidos y compras anulados. El saldo suma importes pendientes positivos. Los costos reales incluyen únicamente OP con costos registrados. La desviación suma el real menos el presupuesto solo cuando coinciden producto, versión y cantidad. No sumar compras y costos para calcular gasto total.
+- Centro de alertas muestra incidencias dentro de la aplicación. No envía mensajes externos. Se actualiza al recibir datos y cada 30 segundos en pantalla. Una orden puede tener varias incidencias. Los retrasos corresponden a entregas abiertas vencidas, turnos atrasados y saldos de proveedores pasada la fecha de compra más el plazo indicado en días calendario. Se usa la hora de Lima. Los bloqueos se listan por separado.
+- Faltantes aplica el cálculo de Producción por línea. La disponibilidad no reservada se consulta por OP y puede competir entre órdenes. En compra identifica ingresos pendientes y Reposición usa mínimos del almacén global. Los indicadores no generan pedidos ni reservas.
+- Trazabilidad permite consultar fichas, reservas, movimientos, pedidos, recepciones, partes y costos registrados. Las órdenes con el mismo nombre de proyecto solo se agrupan si comparten identificador. Cada orden antigua sin vínculo conserva su propia opción. El historial usa las fechas y responsables disponibles. Una compra anulada aparece con su estado y su fecha original.
+- Para verificar, entrar con Administración, comparar el resumen con Compras y Planta, filtrar un proyecto y seguir sus movimientos. Repetir desde un perfil operativo y comprobar que el panel gerencial redirige al centro de alertas. En celular los accesos de Inicio y las pestañas fijas permiten cambiar de vista sin perder la selección de proyecto.

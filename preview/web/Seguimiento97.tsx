@@ -4,6 +4,7 @@ import {db,totals} from './api'
 import {area} from './sesion'
 import {team,session,replica,request,write} from './session81'
 import {inspect} from './overview90'
+import {clave98} from "./gestion98"
 import {stages,ref} from './purchasing85'
 import {linked} from './coverage86'
 import {areas97,habilitado97,paso97} from '../server/ops97.mjs'
@@ -52,6 +53,7 @@ export function Seguimiento(){
  <Link to={pedidos.length?'/pedidos/'+pedidos[0].id:'/pedidos'}>Compras<b>{pedidos.length} {pedidos.length===1?'pedido':'pedidos'}</b></Link>
  <Link to={'/planta/'+o.id}>Planta<b>{finished} de {turns.length} {turns.length===1?'turno':'turnos'}</b></Link></div>
  {pedidos.map(p=><Link className="line90" key={p.id} to={'/pedidos/'+p.id}>{ref(p)} · {stages(p).join(' · ')} →</Link>)}
+ <Link className="more90" to={"/traza?proyecto="+encodeURIComponent(clave98(o))}>Historial del proyecto →</Link>
  <div className="accion97"><div><small>{paso.area?areas97[paso.area]+' · '+(responsable||'Sin responsable'):'Orden finalizada'}</small><Link to={paso.to}>{paso.area?paso.titulo:'Ver orden'} →</Link></div>
  {admin&&paso.area&&<button className="light90" onClick={()=>A(editar===o.id?'':o.id)}>{editar===o.id?'Cancelar':'Asignar responsables'}</button>}</div>
  {editar===o.id&&admin?<form className="alta94" data-draft84="true" onSubmit={e=>guardar(e,o.id)}>

@@ -41,7 +41,7 @@ export function inspect(d,now=lima()){
   const c=coverage(d,o),turns=tasks.filter(t=>t.op===o.id),finished=turns.filter(t=>t.state==='Terminada').length
   if(o.closed&&!c.delivered)issue('Producción',o.code,'Preparación cerrada con entregas pendientes','/produccion/'+o.id)
   if(o.bom87&&!products.some(p=>p.id===o.bom87.productId&&p.versions.some(v=>v.rev===o.bom87.rev)))issue('Producción',o.code,'Revisión de producto no localizada','/produccion/'+o.id)
-  return {o,percent:c.percent,turns,finished,done:turns.length>0&&finished===turns.length,short:c.rows.some(r=>r.request||r.blocked)}
+  return {o,rows:c.rows,percent:c.percent,turns,finished,done:turns.length>0&&finished===turns.length,short:c.rows.some(r=>r.request||r.blocked)}
  })
  const active=jobs.filter(j=>!j.done||!j.o.closed).sort((a,b)=>(a.o.due||'9999').localeCompare(b.o.due||'9999'))
  const open=tasks.filter(t=>t.state!=='Terminada'),alerts=open.filter(t=>flags(t,ops.find(o=>o.id===t.op),now).length)

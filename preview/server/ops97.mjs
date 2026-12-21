@@ -42,3 +42,10 @@ export function aislar97(c){
  }
  return {execute:q=>c.execute(traducir(q)),batch:(qs,m)=>c.batch(qs.map(traducir),m)}
 }
+export function aislar98(c){
+ const traducir=q=>{
+  const sql=(typeof q==='string'?q:q.sql).replace(/\b(eo96_|eo97_|rc97_|ext97_)/g,k=>({eo96_:'eo97_',eo97_:'eo98_',rc97_:'rc98_',ext97_:'ext98_'})[k])
+  return typeof q==='string'?sql:{...q,sql}
+ }
+ return aislar97({execute:q=>c.execute(traducir(q)),batch:(qs,m)=>c.batch(qs.map(traducir),m)})
+}

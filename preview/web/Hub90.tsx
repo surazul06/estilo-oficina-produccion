@@ -1,3 +1,4 @@
+import {avisos98} from './gestion98'
 import {useState,useRef,useEffect} from 'react'
 import {Link,useLocation} from 'react-router-dom'
 import {normalizarTexto as norm} from '../../src/domain/texto'
@@ -11,7 +12,7 @@ import {ref} from './purchasing85'
 import {Readiness} from './Review91'
 import icons from './ico.json'
 const modules=[['Inicio','/inicio','layout-grid'],['Almacén','/almacen','warehouse'],['Compras','/pedidos','shopping-cart'],['Productos','/productos','box'],['Producción','/produccion','clipboard-list'],['Planta','/planta','calendar-days']]
-const extras=[['Seguimiento','/seguimiento','clipboard-list'],['Proyectos','/proyectos','clipboard-list'],['Actividad','/actividad','clock'],['Revisión de datos','/revision','circle-check'],['Escanear QR','/almacen/escanear','scan-line'],['Edición rápida','/edicion','pencil'],['Equipo y accesos','/equipo','sliders-horizontal']].filter(x=>x[1]!=="/edicion"||["admin","editor","almacen"].includes(area))
+const extras=[...(area==='admin'?[['Panel gerencial','/gerencia','layout-grid']]:[]),['Centro de alertas','/alertas','triangle-alert'],['Trazabilidad','/traza','clock'],['Seguimiento','/seguimiento','clipboard-list'],['Proyectos','/proyectos','clipboard-list'],['Actividad','/actividad','clock'],['Revisión de datos','/revision','circle-check'],['Escanear QR','/almacen/escanear','scan-line'],['Edición rápida','/edicion','pencil'],['Equipo y accesos','/equipo','sliders-horizontal']].filter(x=>x[1]!=="/edicion"||["admin","editor","almacen"].includes(area))
 function Icon({n,size=19}){return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{__html:icons[n]||icons.box}}/>}
 const purchase='/pedidos?estado='
 const date=s=>s?new Date(s+'T12:00:00Z').toLocaleDateString('es-PE',{day:'numeric',month:'short',timeZone:'America/Lima'}):'Sin fecha'
@@ -39,10 +40,10 @@ export function Shell({data}){
  <Link className="brand90" to="/inicio"><span className="mark90"><i/><i/><i/></span><strong>Estilo Oficina<small>OPERACIONES</small></strong></Link>
  <small className="label90">GESTIÓN</small><nav aria-label="Módulos">{modules.map(nav)}</nav>
  <div className="tools90"><small className="label90">HERRAMIENTAS</small>{extra.map(nav)}</div>
- <footer><span>V9.7</span> Entorno de prueba</footer></header>
+ <footer><span>V9.8</span> Entorno de prueba</footer></header>
  <div className="top90"><b><span>Estilo Oficina</span><i>/</i>{current[0]}</b>
  <button onClick={open} aria-label="Buscar o ir a otro módulo"><Icon n="search" size={17}/><span>Buscar en la plataforma</span><kbd>⌘ K</kbd></button>
- <Link to="/equipo" className="person90"><strong>{(session?.id||'EO').slice(0,2).toUpperCase()}</strong><span>{team?session.id:'Entrar al equipo'}<small>{team?profiles[area][0]:'V9.7 · Pruebas'}</small></span></Link>
+ <Link to="/equipo" className="person90"><strong>{(session?.id||'EO').slice(0,2).toUpperCase()}</strong><span>{team?session.id:'Entrar al equipo'}<small>{team?profiles[area][0]:'V9.8 · Pruebas'}</small></span></Link>
  <button className="menu90" aria-label="Herramientas" onClick={open}><Icon n="menu"/></button>
  </div>
  <dialog className="find90" ref={dialog} onClose={()=>A(false)} onClick={e=>{if(e.target===dialog.current)close()}} aria-label="Buscador y herramientas">{active&&<Search data={data} close={close}/>}</dialog></>
@@ -64,9 +65,10 @@ export function Overview(){
  return <main className="hub90">
  <div className="head90"><div><div className="eyebrow90">{heading}</div><h1>Resumen de operaciones</h1></div>
  <div>{['admin','editor','almacen'].includes(area)&&<Link className="go90" to="/produccion/nueva"><Icon n="plus" size={17}/>Nueva OP</Link>}<Link className="light90" to="/almacen/escanear"><Icon n="scan-line"/>Escanear</Link></div></div>
+ <div className="atajos98">{area==="admin"&&<Link to="/gerencia">Panel gerencial →</Link>}<Link to="/alertas">Alertas · {avisos98(d,r.jobs).length} →</Link><Link to="/traza">Trazabilidad →</Link></div>
  <section className="metrics90">{[
  ['clipboard-list','OP abiertas',r.active.length,r.overdue.length+' con entrega vencida','/produccion','#174766'],
- ['package-x','Faltantes',r.active.filter(j=>j.short).length,'OP con material por resolver','/produccion','#ad560f'],
+ ['package-x','Faltantes',r.active.filter(j=>j.short).length,'OP con material por resolver','/alertas','#ad560f'],
  ['shopping-cart','Por aprobar',r.awaiting,'Solicitudes de compra',purchase+'Por aprobar','#7252ae'],
  ['calendar-days','En curso',r.running.length,r.alerts.length+' turnos con incidencias','/planta?vista=En curso','#087463']
  ].map(metric)}</section>

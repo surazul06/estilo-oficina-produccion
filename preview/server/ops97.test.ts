@@ -50,3 +50,17 @@ test('V9.7 · los cambios conservan la candidata anterior',async()=>{
  expect((await state(almacen96(c),user,'GET')).rev).toBe(1)
  }finally{c.close()}
 })
+import {aislar98} from './ops97.mjs'
+test('V9.8 · conserva V9.7 al sincronizar el nuevo piloto',async()=>{
+ const c=await origen()
+ try{
+ await instalar94(env,c);await instalar95(env,c);await instalar96(env,c)
+ await instalar96(env,aislar97(c))
+ const cli=aislar98(c);await instalar96(env,cli)
+ const db=almacen96(cli),a=await state(db,user,'GET')
+ a.data.tools.push({id:'x',name:'Llave',count:1})
+ await state(db,user,'PUT',a)
+ expect((await instalar96(env,cli)).revision).toBe(2)
+ expect((await state(almacen96(aislar97(c)),user,'GET')).rev).toBe(1)
+ }finally{c.close()}
+})
