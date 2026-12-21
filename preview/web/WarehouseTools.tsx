@@ -6,7 +6,7 @@ import {logChange} from './quality83'
 import {session} from './session81'
 import {review,Review82} from './Review82'
 import {SearchImage} from './SearchImage'
-import {team,storage,write} from './session81'
+import {replica,team,storage,write} from './session81'
 import {useState,useEffect} from 'react'
 import {Link,useLocation} from 'react-router-dom'
 import {api,db,key,totals,demo} from './api'
@@ -56,10 +56,10 @@ function Imports({d}){
  const old=b?.filas.filter(f=>f.fecha&&Date.parse(b.at)-Date.parse(f.fecha)>90*86400000).length
  const undated=b?.filas.filter(f=>!f.fecha).length
  return <div className="imports82">
- <div className="heading82"><div><h1>Importaciones</h1><p>{team?'Inventario compartido · Almacén':'Inicia sesión para guardar en el inventario del equipo.'}</p></div>
+ <div className="heading82"><div><h1>Importaciones</h1><p>{replica?'Réplica · Almacén':team?'Inventario compartido · Almacén':'Inicia sesión para guardar en el inventario del equipo.'}</p></div>
  {edit&&team&&b&&<button className="action" aria-expanded={adding} onClick={()=>add(!adding)} disabled={busy}>{adding?'Cerrar carga':'+ Importar Excel'}</button>}</div>
  {!team&&<div className="gate82"><div><b>La carga de Excel requiere una sesión de equipo</b><p>Tu copia local permanecerá separada. Si el equipo ya tiene el archivo, consulta el historial antes de volver a cargarlo.</p></div><Link className="action" onClick={()=>sessionStorage.setItem('eo:return82','excel')} to="/equipo">Entrar al equipo →</Link></div>}
- {team&&edit&&adding&&<div className="drop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void load(e.dataTransfer.files[0])}}><strong>{busy?'Procesando el archivo…':'Arrastra el Excel de Almacén aquí'}</strong><p>Al seleccionarlo se actualizarán los saldos del equipo de prueba. Las diferencias se separan para revisión.</p><label className="action">Seleccionar Excel<input disabled={busy} type="file" className="sr-only" accept=".xlsx" onChange={e=>{void load(e.target.files[0]);e.target.value=''}}/></label><small>.xlsx · Hasta 4 MB</small></div>}
+ {team&&edit&&adding&&<div className="drop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void load(e.dataTransfer.files[0])}}><strong>{busy?'Procesando el archivo…':'Arrastra el Excel de Almacén aquí'}</strong><p>Al seleccionarlo se actualizarán los saldos {replica?'solo en la réplica':'del equipo de prueba'}. Las diferencias se separan para revisión.</p><label className="action">Seleccionar Excel<input disabled={busy} type="file" className="sr-only" accept=".xlsx" onChange={e=>{void load(e.target.files[0]);e.target.value=''}}/></label><small>.xlsx · Hasta 4 MB</small></div>}
  {err&&<p role="alert" className="warn">{err}</p>}
  {b?<><div className="history82"><h2>Historial ({list.length})</h2><select className="pick" aria-label="Carga" value={b.id} onChange={e=>select(e.target.value)}>{list.map(x=><option value={x.id} key={x.id}>{x.name} · {fmt(x.at)}{x.undone?' · Revertida':''}</option>)}</select></div>
  <section className="receipt82">

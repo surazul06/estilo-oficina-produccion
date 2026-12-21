@@ -1,3 +1,4 @@
+import {ejecutar92} from './runtime92.ts'
 import {serve} from './service.mjs'
 import {createClient} from '@libsql/client/web'
 import {get,put,list} from '@vercel/blob'
@@ -20,12 +21,22 @@ export default async function handler(req,res){
  if(op==='file'&&typeof body==='string')body=Buffer.from(body,'base64')
  if(op!=='file'&&(typeof body==='string'||Buffer.isBuffer(body)))body=JSON.parse(body.toString())
  }
- const result=await serve(e,{key:req.headers['x-eo-key'],method:req.method,op,body,mime,file:url.searchParams.get('id')},database,{get,put,list})
+ const result=await serve(e,{key:req.headers['x-eo-key'],method:req.method,op,body,mime,file:url.searchParams.get('id')},database,{get,put,list},fetch,ejecutar92)
  if(result.binary){
  res.setHeader('Content-Type',result.type)
  res.setHeader('Content-Disposition','attachment')
  return Readable.fromWeb(result.binary).pipe(res)
  }
+ if(op==='status'){
+  const prueba=await diagnostico()
+  result.rc92=prueba
+ }
  return res.end(JSON.stringify(result))
  }catch(err){const status=[400,401,403,404,409,413,422,502,503].includes(err.status)?err.status:500;res.writeHead(status).end(JSON.stringify({status}))}
+}
+
+let control
+function diagnostico(){
+ return control??=ejecutar92({sample:false,mats:[{id:'rc',nombre:'Prueba',tipo:'melamina',unidadCompra:'plancha',unidadConsumo:'plancha',factorConversion:1,stock:[{cantidad:2,actualizadoEn:'2026-12-21'}]}],orders:[]})
+ .then(x=>({motor:x.motor,migraciones:x.migraciones,rutas:x.rutas.length,reversion:x.reversion})).catch(()=>false)
 }

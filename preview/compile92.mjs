@@ -1,0 +1,8 @@
+import {readFileSync} from 'node:fs'
+import {execFileSync} from 'node:child_process'
+const dir='src/db/migraciones/'
+const pasos=JSON.parse(readFileSync(dir+'meta/_journal.json','utf8')).entries.map(x=>readFileSync(dir+x.tag+'.sql','utf8'))
+if(pasos.length!==18)throw Error('Revisar migraciones de la candidata')
+const run=(...args)=>execFileSync('bun',args,{stdio:'inherit'})
+run('test','preview/server/replica92.test.ts')
+run('build','preview/server/index.mjs','--target=node','--outfile=api/index.mjs','--external','@libsql/client','--external','@libsql/client/web','--external','@vercel/blob','--define','MIGRACIONES_RC92='+JSON.stringify(pasos))

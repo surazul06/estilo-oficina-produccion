@@ -83,7 +83,7 @@ export async function state(db,user,method,body,head=false,users=[]){
  if(result.rowsAffected!==1)fail(409)
  return {rev:rev+1,by:user.id,at:saved}
 }
-export async function serve(e,req,db,blob,fetcher=fetch){
+export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92){
  if(!allowed(e))fail(403)
  const c=settings(e),{op,method,key,body,file}=req
  if(op==='status'&&method==='GET'){
@@ -97,11 +97,17 @@ export async function serve(e,req,db,blob,fetcher=fetch){
    const result=await blob.list({prefix:'v81/health/',limit:1,token:e.V81_BLOB_TOKEN,abortSignal:AbortSignal.timeout(6000)})
    files=Array.isArray(result.blobs)
   }catch{ /* No devolver rutas ni errores del proveedor. */ }
-  return {version:'9.1',users:!!c.users.length,sql,files,images:c.images}
+  return {version:'9.2',users:!!c.users.length,sql,files,images:c.images}
  }
  if(!/^[a-f0-9]{64}$/.test(key||''))fail(401)
  const user=c.users.find(u=>u.hash===hash(key))
  if(!user)fail(401)
+ if(op==='rc92'){
+  if(user.role!=='admin'||method!=='PUT')fail(403)
+  if(!body||body.sample!==false||!Array.isArray(body.mats)||!Array.isArray(body.orders))fail(422)
+  if(Buffer.byteLength(JSON.stringify(body))>1500000)fail(413)
+  try{return await ejecutar92(body)}catch{fail(422)}
+ }
  if(op==='activity'&&method==='GET'){
   if(user.role!=='admin')fail(403)
   if(!c.sql)fail(503)

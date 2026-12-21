@@ -1,4 +1,4 @@
-# Estilo Oficina · Operaciones V9.1 · evaluación en Vercel Preview
+# Estilo Oficina · Operaciones V9.2 RC · evaluación en Vercel Preview
 
 No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
 
@@ -123,3 +123,23 @@ El historial de Equipo registra las últimas 250 revisiones confirmadas desde V9
 - Homologar identificadores de usuarios, materiales y archivos antes de modelos, fichas, pedidos y OP. Conciliar piezas y reservas, unidades por color, pagos, recepciones, adjuntos y avances de planta. Resolver omisiones y duplicados sin sustituir faltantes por cero.
 - Ejecutar la migración completa dos veces sobre una réplica restaurable y comprobar que no duplica registros. Detener ante cualquier diferencia inexplicada, permiso incorrecto o archivo inaccesible.
 - Para una publicación futura autorizada, usar cambios aditivos, una bandera por módulo y un único origen de escritura. Habilitar primero lectura para el grupo piloto. Ante una discrepancia, desactivar la bandera, congelar nuevas escrituras y conciliar las posteriores al respaldo antes de restaurar. La validación de usuarios y la recuperación integral siguen pendientes.
+
+## V9.2 RC · Réplica transaccional
+
+La referencia es main ced04eb y la base de trabajo es e0ec72a. La candidata reutiliza la aplicación Hono, el esquema Drizzle, el dominio y las 18 migraciones del repositorio. No se copian secretos, usuarios ni datos de producción. Las rutas oficiales se llaman dentro del proceso, sin publicar otra API ni enviar solicitudes a producción. No fusionar esta configuración en main.
+
+### Recorrido de aceptación
+
+1. Ingresar con Administración a Equipo y sincronización. Sincronizar tareas pendientes y pulsar Abrir réplica aislada. Se lee una vez el documento de pruebas con sus adjuntos referenciados. No se copia el historial de accesos.
+2. Revisar el motor, el recuento por tabla y las observaciones. La copia se mantiene en la pestaña. La validación trabaja en una base nueva en cada solicitud. El servidor no almacena los cambios. Los adjuntos nuevos se guardan en IndexedDB y se eliminan al descartar explícitamente la sesión. Descartar antes de cerrar el navegador. No usar documentos sensibles. No se habilitan búsquedas externas, cambios de acceso ni sincronización de equipo en este modo.
+3. Crear una OP, probar reservas y recepción, registrar un avance y volver a Control RC. Comprobar el informe actualizado y descargar el resultado sin la base ni credenciales. Repetir y comparar. Si un ensayo falla, revisar duplicados, unidades y referencias. No se invalida la última versión compartida.
+4. Pulsar Descartar y volver al equipo. Verificar que la versión y los saldos originales sean los esperados. No existe acción para promover esta copia.
+
+### Alcance técnico
+
+- El servidor abre libSQL en memoria. Si no se puede cargar el módulo nativo usa SQLite en memoria de Node con adaptación para Drizzle. El diagnóstico público ejecuta una prueba sintética una vez por instancia. El ensayo con datos requiere una sesión administrativa de Preview. La compilación de Vercel ejecuta las pruebas de réplica antes de generar la función.
+- Los saldos pasan por PUT de Almacén y se cotejan por material, unidad, color y cantidad. Se consultan las rutas originales de materiales, modelos, proyectos y pedidos. Se comprueban claves foráneas, aislamiento de lectura, reversión y tablas vacías. Las demás operaciones usan proyecciones SQL para contrastar la compatibilidad. La interfaz sigue editando el documento de prueba.
+- La tabla temporal rc_detalle conserva y coteja las filas de origen, incluidas las extensiones sin equivalente. Se revierte junto con las tablas de negocio. Este control no convierte los retazos, reservas, historial, herramientas, costos, programación ni adjuntos en entidades oficiales.
+- Cada OP se representa como proyecto con un ítem. El cliente y la norma quedan por identificar, las OP manuales usan un lote de referencia y las revisiones permanecen en borrador. Las áreas se infieren solo para el ensayo. Los avances sin correspondencia inequívoca quedan fuera de avance_estacion. No utilizar estas suposiciones para fabricación o liberación técnica.
+- Se utiliza un actor de prueba para los enlaces históricos. Better Auth se prueba con una cuenta temporal en memoria. El acceso habitual de Preview conserva sus claves individuales. La migración de identidades, roles y archivos requiere homologación independiente.
+- Repetir con bun test y bunx vite build --config preview/vite.config.ts. Validar por separado las operaciones de cada área y el respaldo integral en una réplica persistente antes de autorizar un corte. El informe técnico nunca autoriza producción.

@@ -247,3 +247,10 @@ test('V9.1 · suspensión y reactivación para usuarios operativos',async()=>{
  expect((await call(1)).rev).toBe(2)
  expect((await call(0,'GET',null,'activity')).events[0].changes).toContain('editor · suspendido → editor')
 })
+test('V9.2 · ensayo solo para administración y sin acceso al cliente compartido',async()=>{
+ const ejecutar=async datos=>({total:datos.mats.length})
+ const run=(id,method='PUT',body=data)=>serve(env,{key:users[id].key,op:'rc92',method,body},()=>{throw Error('No debe consultar Turso')},null,null,ejecutar)
+ for(const id of [1,2])await expect(run(id)).rejects.toMatchObject({status:403})
+ await expect(run(0,'GET')).rejects.toMatchObject({status:403})
+ expect((await run(0)).total).toBe(1)
+})

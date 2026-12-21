@@ -1,20 +1,20 @@
 import {useEffect,useState} from 'react'
 import {Link} from 'react-router-dom'
-import {request,team,revKey,dirtyKey} from './session81'
+import {replica,request,team,revKey,dirtyKey} from './session81'
 import {area} from './sesion'
 import {stage} from './stage91'
 export function Readiness({d,excel,issues}){
  const result=stage(d),proposal=stage(d,true)
  const pending=result.issues.length+excel.total+issues.length
  const [limit,L]=useState(5)
- const report={version:'9.1',revision:team?sessionStorage.getItem(revKey):null,local:!team||!!sessionStorage.getItem(dirtyKey),
+ const report={version:'9.2',revision:team?sessionStorage.getItem(revKey):null,local:!!replica||!team||!!sessionStorage.getItem(dirtyKey),
   fecha:new Date().toISOString(),alcance:'Ensayo parcial de materiales y stock. No autoriza despliegue.',materiales:d.mats.length,
   propuesta:{tipos:['perfil','vidrio','acrilico'],materiales:proposal.materials.length,saldos:proposal.stock.length,observaciones:proposal.issues},proyectados:result.materials.length,saldos:result.stock.length,observaciones:result.issues,cruces:issues,
   excel:excel.total,pendiente:['Archivos','Usuarios','Reservas y piezas','Compras','Fichas y OP','Planta','Pruebas con usuarios','Restauración']}
  function download(){
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
-  a.download='informe-ensayo-v91.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+  a.download='informe-ensayo-v92.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
  }
  return <section className="panel90"><div className="spread90"><h2>Ensayo de migración</h2><button className="light90" onClick={download}>Descargar informe</button></div>
  <p>{report.local?'Copia local':'Versión '+report.revision} · {pending?'Requiere revisión':'Pendiente de validación en entorno aislado'}</p>
