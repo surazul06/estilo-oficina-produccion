@@ -1,0 +1,54 @@
+import {replay,compare} from './plant89.mjs'
+import {rentabilidad} from './rc99.mjs'
+import {enabled,record} from './activity91.mjs'
+
+// Adapt only the V96 storage templates. The previous snapshot is read once.
+export const aislar100=c=>adaptar(c,{eo95_:'eo99_',eo96_:'eo100_',rc96_:'rc100_',ext96_:'ext100_'})
+export const aislar101=c=>adaptar(c,{eo95_:'eo100_',eo96_:'eo101_',rc96_:'rc101_',ext96_:'ext101_'})
+function adaptar(c,map){
+ function adapt(q){
+  const sql=(typeof q==='string'?q:q.sql).replace(/\b(eo95_|eo96_|rc96_|ext96_)/g,k=>map[k])
+  return typeof q==='string'?sql:{...q,sql}
+ }
+ return {execute:q=>c.execute(adapt(q)),batch:(qs,m)=>c.batch(qs.map(adapt),m)}
+}
+const exigir=(ok,status=422)=>{if(!ok)throw Object.assign(Error('Control de piloto'),{status})}
+export function resumen100(d,rev){
+ const last=d.piloto100?.at(-1)
+ const corte=last?.rev===rev?last.corte:rev
+ const state=replay(d),grupos=new Map()
+ for(const o of d.production86||[]){
+  const k=o.projectId94?'p:'+o.projectId94:'o:'+o.id
+  if(!grupos.has(k))grupos.set(k,[])
+  const cost=compare(d,state,o)
+  grupos.get(k).push({o,cost,done:cost.complete})
+ }
+ const proyectos=Array.from(grupos,([clave,jobs])=>{
+  const r=d.finanzas99?.findLast(x=>x.clave===clave)
+  return {clave,nombre:jobs[0].o.project+' · '+jobs.map(x=>x.o.code).join(', '),venta:r?.venta,...rentabilidad(jobs,r)}
+ })
+ return {rev,corte,proyectos}
+}
+export async function registrar100(db,user,b){
+ exigir(user.role==='admin',403)
+ const row=await db.leer94(),prev=JSON.parse(row.payload),rev=Number(row.revision)
+ enabled(prev,user)
+ exigir(b?.rev===rev,409)
+ const {area,estado,nota}=b
+ exigir(['almacen','compras','producto','planta','movil','accesos','respaldo','finanzas'].includes(area))
+ exigir(['conforme','observado'].includes(estado)&&typeof nota==='string'&&nota.trim().length>=4&&nota.length<=300)
+ const {corte,proyectos}=resumen100(prev,rev)
+ const at=new Date().toISOString(),entry={rev:rev+1,corte,by:user.id,at,area,estado,nota:nota.trim()}
+ if(area==='finanzas'){
+  const p=proyectos.find(x=>x.clave===b.clave)
+  exigir(p?.utilidad!=null&&[b.venta,b.costo].every(n=>Number.isFinite(n)&&n>=0&&n<=1e10&&Math.round(n*100)/100===n))
+  const dif=n=>Math.round(n*100)/100
+  Object.assign(entry,{clave:p.clave,nombre:p.nombre,venta:b.venta,costo:b.costo,difVenta:dif(p.venta-b.venta),difCosto:dif(p.costo-b.costo)})
+  if(entry.difVenta||entry.difCosto)entry.estado='observado'
+ }
+ const d={...prev,piloto100:[...(prev.piloto100||[]),entry]}
+ d.history91=record(prev,d,user,[],rev+1,at)
+ exigir(Buffer.byteLength(JSON.stringify(d))<=1500000,413)
+ await db.guardar94(d,prev,rev,user.id,at)
+ return entry
+}

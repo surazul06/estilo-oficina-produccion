@@ -1,4 +1,3 @@
-import "./operaciones.css";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import type { Rol } from "../domain/tipos";
@@ -32,7 +31,7 @@ export function Layout() {
   ];
 
   return (
-    <div className="eo-app min-h-screen bg-gray-100 text-gray-900">
+    <div className="min-h-screen bg-gray-100 text-gray-900">
       <header className="sticky top-0 z-10 border-b border-gray-200 bg-white shadow-sm print:hidden">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 px-4">
           <Link to="/" className="flex items-center gap-2 py-3" aria-label="Estilo Oficina, ir al inicio">

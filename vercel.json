@@ -1,10 +1,16 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "bun install",
-  "buildCommand": "bun run build && bun ensayo102/compilar.mjs",
+  "installCommand": "node preview/enlace102.mjs preparar && bun install --frozen-lockfile",
+  "buildCommand": "bunx vite build --config preview/vite.config.ts && node preview/enlace102.mjs enlazar",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    {
+      "source": "/api/(.*)",
+      "destination": "/api"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
   ]
 }
