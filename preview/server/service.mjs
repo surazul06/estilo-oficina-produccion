@@ -115,11 +115,15 @@ export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92){
    const result=await blob.list({prefix:'v81/health/',limit:1,token:e.V81_BLOB_TOKEN,abortSignal:AbortSignal.timeout(6000)})
    files=Array.isArray(result.blobs)
   }catch{ /* No devolver rutas ni errores del proveedor. */ }
-  return {version:'9.4',users:!!c.users.length,sql,files,images:c.images}
+  return {version:'9.5',users:!!c.users.length,sql,files,images:c.images}
  }
  if(!/^[a-f0-9]{64}$/.test(key||''))fail(401)
  const user=c.users.find(u=>u.hash===hash(key))
  if(!user)fail(401)
+ if(op==='control95'){
+  if(user.role!=='admin'||method!=='GET'||!c.sql)fail(403)
+  return (await db()).control95()
+ }
  if(op==='rc92'){
   if(user.role!=='admin'||method!=='PUT')fail(403)
   if(!body||body.sample!==false||!Array.isArray(body.mats)||!Array.isArray(body.orders))fail(422)

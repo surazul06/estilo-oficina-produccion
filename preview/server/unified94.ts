@@ -69,10 +69,10 @@ function validar(d,anterior){
  }
  replay(d)
 }
-export async function lote94(d,prev,rev,actor,saved,origen=0,piloto=0){
+export async function lote94(d,prev,rev,actor,saved,origen=0,piloto=0,exportar?){
  validar(d,prev)
- if(!prev||['mats','orders','products87','production86','docs','plant89','suppliers85'].some(k=>!igual(prev[k],d[k]))){
-  try{await ejecutar92(d)}catch{exigir(false)}
+ if(exportar||!prev||['mats','orders','products87','production86','docs','plant89','suppliers85'].some(k=>!igual(prev[k],d[k]))){
+  try{await ejecutar92(d,exportar)}catch{exigir(false)}
  }
  const base={...d},lote:any[]=[]
  for(const [k,t] of lista){

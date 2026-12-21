@@ -23,3 +23,9 @@ body:has(.rail90) :is(.primary85,.action,.go90,.light90){min-height:42px}
  .rail90 nav{padding-bottom:env(safe-area-inset-bottom)}
  .accesos94 a{padding:11px;font-size:12px}
 }
+.control95 [role=status]{padding:12px 15px;background:#edf4fb;color:#20415a;border-radius:10px;font-weight:650}
+.control95 .spread90{flex-wrap:wrap;gap:12px}
+.metricas95{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:10px;margin:16px 0}
+.metricas95>div{border:1px solid var(--line);padding:12px;border-radius:12px;font-size:13px}
+.metricas95 b{display:block;font-size:23px;color:var(--navy)}
+@media(max-width:540px){.control95 button{width:100%;min-height:46px}.metricas95{grid-template-columns:1fr 1fr}}

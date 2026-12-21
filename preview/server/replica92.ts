@@ -73,7 +73,8 @@ export async function ensayar(origen,d,exportar?: (consulta:any)=>Promise<void>)
  if(productos.length)avisos.add('Las fichas importadas quedan en borrador. Confirmar áreas, rendimientos y aprobación técnica.')
  for(const o of ops){
   const ref=o.bom87
-  await insertar('proyecto',{id:o.id,nombre:o.project,cliente:'Pendiente de identificar',codigo_op:o.code,norma_aplicable:'Pendiente',creado_en:fecha(o.at),fecha_despacho:o.due?fecha(o.due):null})
+  const vinculo=d.projects94?.find(x=>x.id===o.projectId94)
+  await insertar('proyecto',{id:o.id,nombre:o.project,cliente:vinculo?.cliente||'Pendiente de identificar',codigo_op:o.code,norma_aplicable:vinculo?.normaAplicable||'Pendiente',creado_en:fecha(o.at),fecha_despacho:o.due?fecha(o.due):null})
   await insertar('item_proyecto',{id:o.id,proyecto_id:o.id,descripcion:o.product,cantidad:ref?.units??1,version_modelo_id:ref?serie(ref.productId,ref.rev):null})
   for(const l of o.lines)verificar(materiales.has(l.mid))
  }

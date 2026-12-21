@@ -8,7 +8,7 @@ export function migraciones(){
  return diario.entries.map(x=>readFileSync(dir+x.tag+'.sql','utf8'))
 }
 // No remote client or connection string is accepted.
-export async function ejecutar92(datos){
+export async function ejecutar92(datos,exportar?){
  const pasos=migraciones()
  if(pasos.length!==18)throw Error('Revisar la versión del esquema')
  let cliente
@@ -17,15 +17,15 @@ export async function ejecutar92(datos){
   cliente=createClient({url:':memory:'})
  }catch{
   // Some serverless runtimes do not package native libSQL.
-  return alternativa92(datos,pasos)
+  return alternativa92(datos,pasos,exportar)
  }
  try{
   for(const paso of pasos)await cliente.executeMultiple(paso)
   await cliente.execute('PRAGMA foreign_keys=ON')
-  return {...await ensayar({$client:cliente},datos),motor:'libSQL',migraciones:pasos.length}
+  return {...await ensayar({$client:cliente},datos,exportar),motor:'libSQL',migraciones:pasos.length}
  }finally{cliente.close()}
 }
-export async function alternativa92(datos,pasos=migraciones()){
+export async function alternativa92(datos,pasos=migraciones(),exportar?){
  const {DatabaseSync}=process.getBuiltinModule('node:sqlite')
  const db=new DatabaseSync(':memory:')
  try{
@@ -42,6 +42,6 @@ export async function alternativa92(datos,pasos=migraciones()){
    async transaction(){db.exec('BEGIN');return cliente},
    async rollback(){db.exec('ROLLBACK')}
   }
-  return {...await ensayar({$client:cliente},datos),motor:'SQLite',migraciones:pasos.length}
+  return {...await ensayar({$client:cliente},datos,exportar),motor:'SQLite',migraciones:pasos.length}
  }finally{db.close()}
 }

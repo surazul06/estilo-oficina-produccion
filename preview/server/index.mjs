@@ -1,4 +1,4 @@
-import {almacen94} from './unified94.ts'
+import {almacen95} from './release95.ts'
 import {piloto,estado93} from './pilot93.ts'
 import {allowed,settings} from './service.mjs'
 import {ejecutar92} from './runtime92.ts'
@@ -25,9 +25,9 @@ export default async function handler(req,res){
  if(op!=='file'&&(typeof body==='string'||Buffer.isBuffer(body)))body=JSON.parse(body.toString())
  }
  const clave=req.headers['x-eo-key']
- const cookie='__Host-eo94'
+ const cookie='__Host-eo95'
  const token=req.headers.cookie?.split(/; */).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)
- const acceso=()=>almacen94(database())
+ const acceso=()=>almacen95(database())
  if(op!=='status'){
   if(!allowed(e)||!settings(e).sql||!clave)return res.writeHead(403).end('{}')
   if(op==='sesion94'&&req.method==='PUT'&&['entrar','salir'].includes(body?.action)){
@@ -50,6 +50,7 @@ export default async function handler(req,res){
  if(op==='status'){
   const prueba=await diagnostico()
   result.rc92=prueba
+  result.rc95=result.sql&&await database().execute("SELECT 1 FROM eo95_control c JOIN eo95_backup b ON c.revision=b.revision WHERE c.id=1").then(r=>r.rows.length===1).catch(()=>false)
   result.rc94=result.sql&&await database().execute("SELECT revision FROM eo94_control WHERE id=1").then(r=>r.rows.length===1).catch(()=>false)
   result.rc93=result.sql&&await estado93(database()).then(()=>true).catch(()=>false)
  }

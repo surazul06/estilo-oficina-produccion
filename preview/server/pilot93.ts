@@ -18,7 +18,7 @@ export async function piloto(env,c,key,token,b){
  const hash=createHash('sha256').update(key).digest('hex')
  const user=settings(env).users.find(u=>u.hash===hash)
  if(!user)fallo(401)
- const fuente=(await c.execute(b?.unificada?"SELECT json_extract(base,'$.scopes90') AS perfiles,json_extract(base,'$.disabled91') AS bajas FROM eo94_control WHERE id=1":"SELECT json_extract(payload,'$.scopes90') AS perfiles,json_extract(payload,'$.disabled91') AS bajas FROM eo_v81 WHERE id=1")).rows[0]
+ const fuente=(await c.execute(b?.unificada?"SELECT json_extract(base,'$.scopes90') AS perfiles,json_extract(base,'$.disabled91') AS bajas FROM eo95_control WHERE id=1":"SELECT json_extract(payload,'$.scopes90') AS perfiles,json_extract(payload,'$.disabled91') AS bajas FROM eo_v81 WHERE id=1")).rows[0]
  const doc={scopes90:JSON.parse(fuente.perfiles||'[]'),disabled91:JSON.parse(fuente.bajas||'[]')}
  enabled(doc,user)
  const area=profile(user,doc)

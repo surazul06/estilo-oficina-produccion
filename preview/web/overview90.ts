@@ -1,3 +1,4 @@
+import {cruces95} from './cruces95'
 import {normalizarTexto as norm} from '../../src/domain/texto'
 import {plan,linear} from './plan'
 import {review} from './reviewQueue'
@@ -8,6 +9,7 @@ const same=(a,b)=>norm(a||'')===norm(b||'')
 export function inspect(d,now=lima()){
  const today=now.slice(0,10),excel=review(d),issues=[]
  const issue=(group,label,message,to)=>issues.push({group,label,message,to})
+ for(const x of cruces95(d))issue('Movimientos',x.nombre,[x.color,x.primero?'Saldo actual':'Saldo intermedio',x.esperado??'sin dato','· Movimiento',x.registrado??'sin dato'].join(' '),'/almacen/'+x.mid)
  for(const [i,x] of (d.review94||[]).entries())if(!d.resolved94?.[i])issue('Conciliación',x.nombre,'Equipo '+(x.actual??'sin conteo')+' · piloto '+x.piloto+' · '+(x.color||'sin color'),'/almacen/'+x.mid)
  for(const m of d.mats){
   const to='/almacen/'+m.id
