@@ -1,3 +1,4 @@
+import {current,expand,title,updateProduct} from '../server/bom87.mjs'
 import {createOP,prepare} from './coverage86'
 import {team,session,storage,write} from './session81'
 import {clean,unitKey,logChange,identity} from './quality83'
@@ -174,6 +175,15 @@ export async function api(path,opt={}){
  const data={id:key85,nombre,telefono:input.telefono,contacto:input.contacto,nota:input.nota,ruc:input.ruc,by:actor(),at:now()}
  if(data.ruc)check(/^\d{11}$/.test(data.ruc)&&!list.some(x=>x.id!==key85&&x.ruc===data.ruc),'Revisa los 11 dígitos del RUC y que no esté repetido.')
  if(old)Object.assign(old,data);else list.push(data)
+ }else if(type==='productos'){
+ allow('stock.editar')
+ if(act==='orden'){
+  const product=d.products87?.find(x=>x.id===id),v=product&&current(product)
+  check(v&&input.rev===v.rev,'La revisión vigente cambió. Vuelve a abrir la ficha.')
+  const lines=expand(d,v,input.units).map(l=>({...l,length:l.offcut?.l||l.length,width:l.offcut?.w}))
+  result=createOP(d,{...input,product:title(product,v,input.units),lines})
+  result.bom87={productId:id,rev:v.rev,units:input.units}
+ }else result=updateProduct(d,id,act,input,actor(),rol==='admin')
  }else if(type==='produccion'&&act!=='purchase'){
  allow('stock.editar')
  if(!id)result=createOP(d,input)

@@ -1,4 +1,4 @@
-# Producción, Almacén y Compras V8.6 · evaluación en Vercel Preview
+# Productos, Producción, Almacén y Compras V8.7 · evaluación en Vercel Preview
 
 No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
 
@@ -65,3 +65,12 @@ Abrir Producción → Nueva orden con el rol de administración o edición. Usar
 - Tubos y perfiles admiten un largo por material y color en cada OP. Se eligen piezas completas de menor a mayor, con espesor configurable entre cortes. Se proponen barras completas si el material tiene largo estándar. Para otros largos revisar la oferta con el proveedor. Los pedidos en metros esperan recepción antes de volver a solicitar. Es una sugerencia de aprovechamiento, sin optimización global ni corte físico automático.
 - Para melamina se cuentan planchas. Las medidas opcionales filtran sobrantes del mismo color sin rotación en Piezas y retazos. Confirmar manualmente cada corte. No se deducen planchas por equivalencias de área.
 - Las OP se crean en Preview. No se importan órdenes del sistema oficial. Los avisos de sincronización y límites de tamaño de la V8.5 se mantienen.
+
+## Productos y fichas técnicas V8.7
+
+En Productos → Nuevo producto, Administración y Edición pueden guardar una ficha en borrador con código único, modelo, familia, ancho × fondo × alto en mm, acabado, instrucciones, foto y PDF. Los adjuntos son opcionales, hasta 4 MB por archivo. La ficha se puede imprimir. El dibujo sin foto representa únicamente el volumen exterior.
+
+1. Para la lista de materiales (BOM) elegir variantes con conteo en Almacén, incluso si es cero. Registrar el consumo total del lote base. El cálculo multiplica el consumo por las unidades a fabricar, divide entre el lote base y aplica la merma adicional. Redondea al final hacia arriba a unidades enteras o cuatro decimales. Para melamina, una plancha para cuatro productos se configura como lote base 4 y consumo 1. La merma no sustituye al espesor del disco.
+2. Administración publica una revisión fija. Un nuevo borrador mantiene vigente la anterior. Las revisiones históricas se pueden consultar, imprimir y simular. Solo la vigente permite crear órdenes. No se carga un catálogo ficticio ni se extraen consumos del PDF.
+3. Simular compara el lote con existencias libres y piezas disponibles sin modificar saldos. Crear OP desde ficha guarda la referencia y las cantidades. Usar un código nuevo si no se desea asociar movimientos previos. Desde Producción confirmar las reservas y solicitar faltantes. La compra se enlaza a la OP y esta a la revisión.
+4. La BOM es de un nivel. Se mantienen las reglas de la V8.6 para retazos y largos, incluido el máximo de 500 cortes por material y color en cada orden. Para lotes mayores dividir las OP. La información forma parte del estado de Preview y mantiene los límites del documento compartido.

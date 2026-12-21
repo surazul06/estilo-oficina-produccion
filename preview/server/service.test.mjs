@@ -155,3 +155,20 @@ test('Conserva la OP y sus requerimientos al sincronizar, incluso desde una vers
  op.lines[0].qty=2
  await expect(call(1,'PUT',{rev:1,data:d})).rejects.toMatchObject({status:409})
 })
+test('Catálogo compartido · el editor prepara, Administración publica y la OP respeta la BOM',async()=>{
+ const call=setup()
+ const v={name:'Mesa',family:'Educativo',width:900,depth:450,height:750,rev:1,base:1,lines:[{mid:'a',unit:'unidad',type:'accesorio',qty:2,waste:0}]}
+ const p={id:'prod',sku:'M1',versions:[],draft:v}
+ const d={...data,mats:[{id:'a',nombre:'a',tipo:'accesorio',unidadCompra:'unidad',stock:[{cantidad:0}]}],products87:[p]}
+ expect((await call(1,'PUT',{rev:0,data:d})).rev).toBe(1)
+ p.versions.push({...v,approvedBy:'admin',published:'2026-12-20'})
+ delete p.draft
+ await expect(call(1,'PUT',{rev:1,data:d})).rejects.toMatchObject({status:422})
+ expect((await call(0,'PUT',{rev:1,data:d})).rev).toBe(2)
+ const op={id:'o',code:'1',product:'3 × Mesa · M1 · Rev. 1',bom87:{productId:'prod',rev:1,units:3},lines:[{offcut:null,mid:'a',color:null,qty:5,unit:'unidad',length:null,kerf:null}]}
+ await expect(call(1,'PUT',{rev:2,data:{...d,production86:[op]}})).rejects.toMatchObject({status:422})
+ op.lines[0].qty=6
+ expect((await call(1,'PUT',{rev:2,data:{...d,production86:[op]}})).rev).toBe(3)
+ p.versions[0].name='Otra'
+ await expect(call(0,'PUT',{rev:3,data:{...d,production86:[op]}})).rejects.toMatchObject({status:422})
+})

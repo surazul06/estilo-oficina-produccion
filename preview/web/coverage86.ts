@@ -31,9 +31,9 @@ export function createOP(d,input){
  ;(d.production86??=[]).unshift(o)
  return o
 }
-export function coverage(d,o){
- const orders=d.orders.filter(x=>linked(o,x))
- const reservations=(d.reservas||[]).filter(x=>linked(o,x))
+export function coverage(d,o,simulation=false){
+ const orders=simulation?[]:d.orders.filter(x=>linked(o,x))
+ const reservations=simulation?[]:(d.reservas||[]).filter(x=>linked(o,x))
  const rows=o.lines.map(l=>{
   const m=d.mats.find(x=>x.id===l.mid)
   const {available,inbox}=plan(d,m,l.color)

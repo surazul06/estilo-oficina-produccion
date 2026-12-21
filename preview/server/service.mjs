@@ -1,3 +1,4 @@
+import {validateCatalog} from './bom87.mjs'
 import {searchImages,storeImage} from './serper.mjs'
 import {createHash} from 'node:crypto'
 const hash=s=>createHash('sha256').update(s).digest('hex')
@@ -49,6 +50,7 @@ export async function state(db,user,method,body,head=false){
   const next=ops.find(x=>x.id===old.id)
   if(!next||old.code!==next.code||JSON.stringify(old.lines)!==JSON.stringify(next.lines))fail(409)
  }
+ try{validateCatalog(data,previous,user.role==='admin',user.id)}catch{fail(422)}
  if(user.role!=='admin'){
   if(terms(data)!==terms(previous))fail(403)
  }
@@ -73,7 +75,7 @@ export async function serve(e,req,db,blob,fetcher=fetch){
    const result=await blob.list({prefix:'v81/health/',limit:1,token:e.V81_BLOB_TOKEN,abortSignal:AbortSignal.timeout(6000)})
    files=Array.isArray(result.blobs)
   }catch{ /* No devolver rutas ni errores del proveedor. */ }
-  return {version:'8.6',users:!!c.users.length,sql,files,images:c.images}
+  return {version:'8.7',users:!!c.users.length,sql,files,images:c.images}
  }
  if(!/^[a-f0-9]{64}$/.test(key||''))fail(401)
  const user=c.users.find(u=>u.hash===hash(key))
