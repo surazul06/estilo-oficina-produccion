@@ -110,3 +110,18 @@ test('V10 · dos revisores sobre la misma versión, trazabilidad privada, corte 
  expect((await state(almacen96(aislar99(c)),user,'GET')).rev).toBe(1)
  }finally{c.close()}
 })
+import {aislar101} from './piloto100.mjs'
+test('V10.1 · conserva el acta previa sin escribir sobre V10.0',async()=>{
+ const c=await origen()
+ try{
+ await instalar94(env,c);await instalar95(env,c);await instalar96(env,c)
+ for(const fn of [aislar97,aislar98,aislar99,aislar100])await instalar96(env,fn(c))
+ const anterior=almacen96(aislar100(c)),actual=almacen96(aislar101(c))
+ const b={rev:1,area:'movil',estado:'observado',nota:'Revisión inicial'}
+ await registrar100(anterior,user,b)
+ await instalar96(env,aislar101(c))
+ await registrar100(actual,user,{...b,rev:2,nota:'Revisión V10.1'})
+ expect((await state(anterior,user,'GET')).data.piloto100.length).toBe(1)
+ expect((await state(actual,user,'GET')).data.piloto100.length).toBe(2)
+ }finally{c.close()}
+})

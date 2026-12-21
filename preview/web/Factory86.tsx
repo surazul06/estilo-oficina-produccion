@@ -1,6 +1,6 @@
 import {CampoProyecto} from './Gestion94'
 import {useState} from 'react'
-import {Link,useNavigate,useParams} from 'react-router-dom'
+import {Link,useNavigate,useParams,useSearchParams} from 'react-router-dom'
 import {normalizarTexto as norm} from '../../src/domain/texto'
 import {puede} from '../../src/domain/permisos'
 import {rol} from './sesion'
@@ -38,7 +38,8 @@ export function Factory(){
  </main>
 }
 function List({d,ops}){
- const [q,Q]=useState(''),[filter,F]=useState('Todas')
+ const [params]=useSearchParams()
+ const [q,Q]=useState(''),[filter,F]=useState(params.has('faltantes')?'Con faltantes':'Todas')
  const cards=ops.map(o=>({o,...coverage(d,o)}))
  const groups={'Todas':()=>true,'Con faltantes':c=>!c.o.closed&&c.rows.some(r=>r.request||r.blocked),'Por reservar':c=>!c.o.closed&&c.rows.some(r=>r.take&&!r.blocked),'En compra':c=>!c.o.closed&&c.rows.some(r=>r.incoming),'Cerradas':c=>!!c.o.closed}
  const shown=cards.filter(groups[filter]).filter(({o,rows})=>norm([o.code,o.product,o.project,...rows.map(r=>r.m.nombre)].join(' ')).includes(norm(q)))
@@ -69,7 +70,7 @@ function New({d,run}){
  }
  return <><Back/><div className="head85"><h1>Nueva orden de producción</h1></div>
  <Link className="soft85" to="/productos">Usar una ficha técnica en lugar de ingresar los materiales a mano →</Link>
- <form onSubmit={submit}><div className="box85 fields85">
+ <form onSubmit={submit} data-draft84={!!lines.length}><div className="box85 fields85">
  <label>Código de OP<input required name="code" maxLength={60} placeholder="OP-001"/></label>
  <CampoProyecto d={d}/>
  <label>Producto o lote<input required name="product" maxLength={120} placeholder="20 escritorios"/></label>
@@ -77,12 +78,12 @@ function New({d,run}){
  <p>Usa el mismo código para vincular pedidos y reservas anteriores de esa OP. Revisa el código antes de guardar.</p>
  <div className="grid85"><section className="box85"><h2>Materiales del lote · {lines.length}</h2><p>Ingresa cantidades totales. Para tubos y perfiles agrupa los cortes de un mismo largo por material y color.</p>
  {lines.map(({m,color,key},i)=><article key={key}><div className="between85"><b>{m.nombre} {color}</b><button className="danger85" type="button" onClick={()=>L(lines.filter(x=>x.key!==key))}>Quitar</button></div>
- <div className="fields85"><label>{linear(m)?'N.º de cortes':'Cantidad · '+m.unidadCompra}<input required type="number" min="0.0001" step="any" name={'qty'+i}/></label>
+ <div className="fields85"><label>{linear(m)?'N.º de cortes':'Cantidad · '+m.unidadCompra}<input inputMode={linear(m)?'numeric':'decimal'} required type="number" min={linear(m)?1:0.0001} step={linear(m)?1:'any'} name={'qty'+i}/></label>
  {m.tipo==='melamina'&&<><label>Retazo · largo opcional (mm)<input min="1" type="number" name={'length'+i}/></label><label>Retazo · ancho opcional (mm)<input min="1" type="number" name={'width'+i}/></label><small>Busca sobrantes sin rotación. El conteo de planchas se mantiene separado.</small></>}
  {linear(m)&&<><label>Largo por corte (mm)<input type="number" min="1" max={m.standard||30000} required name={'length'+i}/></label><label>Disco (mm)<input required type="number" min="0" max="50" name={'kerf'+i} defaultValue="3"/></label></>}</div></article>)}
  {lines.length>0&&<button className="primary85">Crear orden y revisar saldos</button>}</section>
  <aside className="box85"><h2>Agregar de Almacén</h2><input type="search" placeholder="Buscar material o color" value={q} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault()}} onChange={e=>Q(e.target.value)}/>
- {options.slice(0,8).map(x=><button className="need85" key={x.key} type="button" onClick={()=>{L([...lines,x]);Q('')}}><Pic m={x.m}/><span>{x.m.nombre} {x.color}<small>Físico · {num(x.qty)} {x.m.unidadCompra}</small></span>＋</button>)}
+ {options.slice(0,8).map(x=><button className="need85" key={x.key} type="button" onClick={e=>{const form=e.currentTarget.form;L([...lines,x]);Q('');requestAnimationFrame(()=>form.elements.namedItem('qty'+lines.length)?.focus())}}><Pic m={x.m}/><span>{x.m.nombre} {x.color}<small>Físico · {num(x.qty)} {x.m.unidadCompra}</small></span>＋</button>)}
  {!options.length&&<p>Sin más coincidencias. Comprueba el conteo en Almacén.</p>}</aside></div></form></>
 }
 function Detail({d,o,run}){

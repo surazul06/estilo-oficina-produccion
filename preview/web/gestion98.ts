@@ -48,7 +48,7 @@ export function avisos98(d,jobs,now=lima(),key=''){
  }
  if(!key)for(const m of d.mats||[])for(const s of m.stock){
   const r=plan(d,m,s.color)
-  if(r.need>0)add('Reposición',[m.nombre,s.color].filter(Boolean).join(' · '),'Libre '+r.available+' '+m.unidadCompra+' · reponer '+r.need+' '+m.unidadCompra,'/almacen/'+m.id,null,'almacen')
+  if(r.need>0)add('Reposición',[m.nombre,s.color].filter(Boolean).join(' · '),'Libre '+r.available+' '+(m.unidadCompra==='unidad'?'ud.':m.unidadCompra)+' · reponer '+r.need+' '+(m.unidadCompra==='unidad'?'ud.':m.unidadCompra),'/almacen/'+m.id,null,'almacen')
  }
  const prioridad=['Bloqueos','Retrasos','Faltantes','Revisar','En compra','Reposición']
  return out.sort((a,b)=>prioridad.indexOf(a.tipo)-prioridad.indexOf(b.tipo))

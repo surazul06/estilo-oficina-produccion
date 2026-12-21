@@ -1,6 +1,10 @@
-# Estilo Oficina · Operaciones V10.0 · evaluación en Vercel Preview
+# Estilo Oficina · Operaciones V10.1 · evaluación en Vercel Preview
 
 No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
+
+## V10.1 · experiencia por puesto
+
+En Inicio, seleccionar Vista de inicio según los permisos disponibles. Consultar los [recorridos y criterios del piloto](V10.1.md). V10.1 toma una instantánea de V10.0 al instalarse por primera vez. Registrar los ensayos en una sola versión.
 
 ## V10.0 · piloto supervisado
 

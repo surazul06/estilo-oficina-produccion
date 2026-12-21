@@ -80,8 +80,22 @@ export function Board(){
 export function Request(){
  const {d,send,busy,nav}=useOutletContext(),[params]=useSearchParams(),{mid}=useParams()
  const [q,set]=useState(''),[lines,update]=useState(()=>{const m=d.mats.find(x=>x.id===(mid||params.get('material')));return m?[build(m)]:[]})
+ const [op,O]=useState(''),[project,P]=useState('')
+ const ordenes=(d.production86||[]).filter(o=>!o.closed)
+ function elegirOP(code){
+  const anterior=ordenes.find(x=>x.code===op),actual=ordenes.find(x=>x.code===code)
+  O(code)
+  if(actual)P(actual.project)
+  else if(anterior&&project===anterior.project)P('')
+ }
  function build(m){return {key:crypto.randomUUID(),materialId:m.id,color:m.stock.length===1?m.stock[0].color||'':'',cantidad:''}}
- function add(m){update([...lines,build(m)]);set('')}
+ function add(m){
+  const idx=lines.findIndex(x=>x.materialId===m.id)
+  const i=(linear(m)||m.stock.length===1)&&idx>=0?idx:lines.length
+  if(i===lines.length)update([...lines,build(m)])
+  set('')
+  requestAnimationFrame(()=>document.querySelector('#request85 [name=qty'+i+']')?.focus())
+ }
  function change(i,values){update(lines.map((x,j)=>i===j?{...x,...values}:x))}
  if(!create)return <Blank>Sin permiso para solicitar materiales.</Blank>
  function submit(e){
@@ -90,22 +104,25 @@ export function Request(){
  if(lines.some(l=>plan(d,d.mats.find(m=>m.id===l.materialId),l.color).inbox>0)&&!confirm('Hay solicitudes abiertas para estos materiales. ¿Registrar un pedido adicional?'))return
  send('pedidos',{...body,lineas:lines.map(l=>({...l,cantidad:Number(l.cantidad)}))},p=>nav(path(p)))
  }
- return <><Header title="Nueva solicitud" sub="Consulta el saldo libre antes de pedir."/><div className="grid85"><section>
+ return <><Header title="Nueva solicitud" sub="Consulta el saldo libre antes de pedir."/><div className="grid85"><section className={lines.length?"conLineas101":""}>
  <div className="box85"><Search q={q} set={set} placeholder="Buscar por material, ubicación o código"/>
  {d.mats.filter(m=>match(q,m.nombre,m.ubicacion,d.bars?.[m.id])).slice(0,q?12:3).map(m=><button className="need85" key={m.id} onClick={()=>add(m)}><Pic m={m}/><span>{m.nombre}<small>{m.ubicacion||'Sin ubicación'} · {m.unidadCompra}</small></span><Icon name="plus"/></button>)}
  <details><summary>Crear material en Almacén</summary><NuevoMaterial alCrear={()=>add(db().mats.at(-1))}/></details></div>
- <form id="request85" onSubmit={submit} data-draft84={!!lines.length}>
+ <form id="request85" onSubmit={submit} data-draft84={!!lines.length||!!op||!!project}>
  {lines.map((line,i)=>{
  const m=d.mats.find(x=>x.id===line.materialId),a=plan(d,m,line.color)
  return <div className="box85" key={line.key}><div className="between85"><h2>{m.nombre}</h2><button type="button" onClick={()=>update(lines.filter(x=>x.key!==line.key))}>Quitar</button></div>
  <div className="fields85"><label>Color o acabado<input list={line.key} value={line.color} readOnly={linear(m)} onChange={e=>change(i,{color:e.target.value})}/></label><datalist id={line.key}>{m.stock.map(s=><option key={s.color} value={s.color||''}/>)}</datalist>
- <label>Cantidad ({m.unidadCompra})<input name={'qty'+i} required type="number" min={step(m.unidadCompra)} step={step(m.unidadCompra)} value={line.cantidad} onChange={e=>change(i,{cantidad:e.target.value})}/></label></div>
+ <label>Cantidad ({m.unidadCompra})<input inputMode={step(m.unidadCompra)===1?'numeric':'decimal'} name={'qty'+i} required type="number" min={step(m.unidadCompra)} step={step(m.unidadCompra)} value={line.cantidad} onChange={e=>change(i,{cantidad:e.target.value})}/></label></div>
  <p>Libre · {num(a.available)} {m.unidadCompra} · En pedido · {num(a.inbox)} · Reposición sugerida · {num(a.need)}</p>
+ {a.need>0&&!d.pendingLengths.some(x=>x.mid===m.id)&&<button type="button" className="sugerir101" onClick={()=>change(i,{cantidad:String(a.need)})}>Usar sugerencia · {units(a.need,m.unidadCompra)}</button>}
  {a.inbox>0&&<Badge s="Ya hay un pedido abierto"/>}</div>})}</form></section>
  <aside><div className="box85"><h2>Destino · {lines.length} líneas</h2><p>Deja el proyecto vacío para reponer Almacén.</p>
- <label>Proyecto<input form="request85" list="works85" name="project" maxLength={100}/></label>
- <datalist id="works85">{[...new Set([...(d.reservas||[]).map(r=>r.project),...d.orders.map(p=>p.proyecto)].filter(Boolean))].map(k=><option key={k}>{k}</option>)}</datalist>
- <label>Orden de producción<input form="request85" name="op" maxLength={60}/></label><label>Nota<input form="request85" name="nota" maxLength={250}/></label>
+ <label>Orden de producción<input form="request85" name="op" list="ordenes101" value={op} onChange={e=>elegirOP(e.target.value)} maxLength={60} placeholder="Opcional"/></label>
+ <datalist id="ordenes101">{ordenes.map(x=><option key={x.id} value={x.code}>{x.project}</option>)}</datalist>
+ <label>Proyecto<input form="request85" list="works85" name="project" value={project} onChange={e=>P(e.target.value)} readOnly={ordenes.some(x=>x.code===op)} maxLength={100} placeholder="Reposición de Almacén"/></label>
+ <datalist id="works85">{[...new Set([...(d.projects94||[]).map(p=>p.nombre),...(d.reservas||[]).map(r=>r.project),...d.orders.map(p=>p.proyecto)].filter(Boolean))].map(k=><option key={k}>{k}</option>)}</datalist>
+ <label>Nota<input form="request85" name="nota" maxLength={250}/></label>
  <button form="request85" className="primary85" disabled={busy||!lines.length}>Crear solicitud</button></div></aside></div></>
 }
 export function Order(){

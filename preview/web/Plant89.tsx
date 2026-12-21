@@ -141,6 +141,17 @@ function Schedule({state,o,t,day,send,select}){
  <button className="primary85">Guardar turno</button>
  <details><summary>Ver carga del día seleccionado</summary><Load state={state} day={date}/></details></form>
 }
+function Tramo({t,run}){
+ const [units,U]=useState(''),[minutes,M]=useState(''),resto=t.target-t.units
+ return <form data-draft84={!!units||!!minutes} onSubmit={e=>{e.preventDefault();const f=fields(e);run('log',{units:+f.units,minutes:+f.minutes,machineMinutes:+(f.machineMinutes||0),note:f.note})}}>
+ <h3>Registrar avance del tramo</h3><p>Faltan {resto} unidades. Registra solo lo nuevo desde el último parte.</p>
+ <div className="fields85"><label>Unidades nuevas<input type="number" inputMode="numeric" min="0" max={resto} name="units" value={units} onChange={e=>U(e.target.value)} required/></label>
+ <label>Minutos trabajados<input type="number" inputMode="numeric" min="1" max="1440" name="minutes" value={minutes} onChange={e=>M(e.target.value)} required/></label>
+ {t.machine&&<label>Minutos de máquina<input type="number" inputMode="numeric" min="0" max="1440" name="machineMinutes" required/></label>}</div>
+ <div className="rapido101"><button type="button" onClick={()=>U(String(resto))}>Completar · {resto} ud.</button>{[15,30,60].map(n=><button key={n} type="button" aria-pressed={+minutes===n} onClick={()=>M(String(n))}>{n} min</button>)}</div>
+ {+units===resto&&<p role="status">Al guardar se cerrará esta operación.</p>}
+ <label>Observación<input name="note" maxLength={120}/></label><button className="primary85">Registrar avance</button></form>
+}
 function Operation({t,mat,o,send,change,now}){
  const code='EO-OP-'+t.id,a=qr(0,'M');a.addData(code);a.make()
  const src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(a.createSvgTag(5,20))
@@ -156,12 +167,7 @@ function Operation({t,mat,o,send,change,now}){
  {!active?<form onSubmit={e=>{e.preventDefault();run(start?'start':'resume',fields(e))}}>
  {!mat.delivered&&<label>Motivo para avanzar con entregas pendientes<input required name="note" maxLength={120}/></label>}
  <button className="primary85">{start?'Iniciar operación':'Reanudar operación'}</button></form>:<>
- <form onSubmit={e=>{e.preventDefault();const f=fields(e);run('log',{units:+f.units,minutes:+f.minutes,machineMinutes:+(f.machineMinutes||0),note:f.note})}}>
- <h3>Registrar avance del tramo</h3><p>Ingresa solo lo nuevo desde el último parte. Al llegar a la meta se cierra la operación.</p>
- <div className="fields85"><label>Unidades nuevas<input type="number" min="0" max={t.target-t.units} name="units" required/></label>
- <label>Minutos trabajados<input type="number" min="1" max="1440" name="minutes" required/></label>
- {t.machine&&<label>Minutos de máquina<input name="machineMinutes" type="number" min="0" max="1440" required/></label>}</div>
- <label>Observación<input name="note" maxLength={120}/></label><button className="primary85">Registrar avance</button></form>
+ <Tramo key={JSON.stringify([t.id,t.minutes,t.units])} t={t} run={run}/>
  <Reason label="Reportar bloqueo" run={note=>run('block',{note})}/></>}
  {admin&&start&&<><button className="soft85" onClick={()=>change({modo:'editar',tarea:t.id})}>Reprogramar</button><Reason label="Anular turno" run={note=>run('cancel',{note})}/></>}</>}
  <div className="qr89"><img src={src} alt="QR de operación"/><div><b>{o.code} · {t.station}</b><small>{t.worker} · {date(t.date)} · {clock(t.start)}</small><p>Abre Escanear QR en Planta.</p><a href={src} download={'turno-'+t.id+'.svg'}>Descargar QR</a> · <button onClick={()=>window.print()}>Imprimir</button></div></div>
