@@ -2,7 +2,7 @@ const groups={
  'Almacén':['mats','imports','tools','moves','pieces','pendingLengths','cutLog','reservas','resolved94'],
  'Compras':['orders','suppliers85','docs'],
  'Productos':['products87','costs88'],
- 'Producción':['production86','projects94'],
+ 'Producción':['production86','projects94','asignaciones97'],
  'Planta':['plant89'],
  'Accesos':['scopes90','disabled91']
 }
@@ -20,6 +20,7 @@ export function record(before,data,user,users,rev,at){
  }
  const modules=Object.entries(groups).filter(([,keys])=>keys.some(k=>!same(before[k]??[],data[k]??[]))).map(([name])=>name)
  const changes=[]
+ for(const [xs,ys,accion] of [[before.asignaciones97||[],data.asignaciones97||[],'Retirado'],[data.asignaciones97||[],before.asignaciones97||[],'Asignado']])for(const x of xs)if(!ys.some(y=>y.op===x.op&&y.area===x.area&&y.id===x.id))changes.push([accion,x.id,x.area,data.production86?.find(o=>o.id===x.op)?.code].join(' · '))
  for(const u of users){
   const role=d=>d.disabled91?.includes(u.id)?'suspendido':d.scopes90?.find(x=>x.id===u.id)?.area||u.role
   if(role(before)!==role(data))changes.push(u.id+' · '+role(before)+' → '+role(data))

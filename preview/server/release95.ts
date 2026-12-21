@@ -35,7 +35,7 @@ async function escribir(c,d,prev,rev,actor,at){
  const lote=(await lote94(d,prev,rev,actor,at,rev,0,cambia?q=>proyectar(q,inicio,rel):undefined)).map(adaptar)
  if(inicio)lote.unshift(...esquema94.map(sql95),'CREATE TABLE eo95_backup(revision INTEGER PRIMARY KEY,fecha TEXT NOT NULL,payload TEXT NOT NULL CHECK(json_valid(payload)),digest TEXT NOT NULL)')
  const payload=JSON.stringify(d)
- const ext=c.extensiones?.(d,inicio)
+ const ext=c.extensiones?.(d,inicio,cambia?null:prev)
  if(ext){lote.push(...ext.antes);rel.push(...ext.despues)}
  lote.push(...rel,{sql:'INSERT INTO eo95_backup VALUES(?,?,?,?)',args:[inicio?rev:rev+1,at,payload,huella(payload)]},
  'DELETE FROM eo95_backup WHERE revision NOT IN (SELECT revision FROM eo95_backup ORDER BY revision DESC LIMIT 5)')

@@ -1,3 +1,4 @@
+import {habilitado97} from '../server/ops97.mjs'
 import {Activity} from './Review91'
 import {useEffect,useState} from 'react'
 import {session,request,write} from './session81'
@@ -15,15 +16,17 @@ export function Access(){
  useEffect(()=>{if(area==='admin')request('members').then(r=>U(r.members)).catch(e=>E(e.message))},[])
  const d=db(),scopes=d.scopes90||[]
  function assign(id,value){
-  if(!confirm('¿Asignar '+profiles[value][0]+' a '+id+' en el equipo de prueba?'))return
+  if(!confirm('¿Asignar '+profiles[value][0]+' a '+id+' en el equipo de prueba? Se retirarán las responsabilidades incompatibles.'))return
   const fresh=db()
   fresh.scopes90=[...(fresh.scopes90||[]).filter(x=>x.id!==id),{id,area:value,at:new Date().toISOString(),by:session.id}]
+  if(fresh.asignaciones97)fresh.asignaciones97=fresh.asignaciones97.filter(x=>x.id!==id||habilitado97(users.find(u=>u.id===id),x.area,fresh))
   write(JSON.stringify(fresh));window.dispatchEvent(new CustomEvent('saved',{detail:'Perfil actualizado · comprueba la sincronización'}))
  }
  function toggle(id,disabled){
-  if(!confirm((disabled?'¿Reactivar a ':'¿Suspender a ')+id+' en el equipo de prueba?'))return
+  if(!confirm((disabled?'¿Reactivar a ':'¿Suspender a ')+id+' en el equipo de prueba? Se retirarán las responsabilidades incompatibles.'))return
   const fresh=db()
   fresh.disabled91=disabled?fresh.disabled91.filter(x=>x!==id):[...(fresh.disabled91||[]),id]
+  if(fresh.asignaciones97)fresh.asignaciones97=fresh.asignaciones97.filter(x=>x.id!==id||habilitado97(users.find(u=>u.id===id),x.area,fresh))
   write(JSON.stringify(fresh));window.dispatchEvent(new CustomEvent('saved',{detail:'Acceso actualizado · comprueba la sincronización'}))
  }
  return <><section className="box access90"><h2>{profiles[area][0]}</h2><p>{profiles[area][1]}</p>

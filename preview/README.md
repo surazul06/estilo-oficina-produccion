@@ -1,4 +1,4 @@
-# Estilo Oficina · Operaciones V9.6 · evaluación en Vercel Preview
+# Estilo Oficina · Operaciones V9.7 · evaluación en Vercel Preview
 
 No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
 
@@ -191,3 +191,22 @@ La instalación importa la revisión de V9.5 una vez. El prefijo eo96_ identific
 ### Recuperación y criterios de parada
 
 El instalador verifica la huella de cada archivo y reconstruye datos y adjuntos en memoria mediante restore96.ts. El ensayo no restaura credenciales ni sesiones. No aceptar el piloto ante diferencias sin explicar, fallos de integridad, permisos incorrectos o pérdida de adjuntos. Detener las escrituras y conservar ambas revisiones antes de volver a V9.5. Los cambios posteriores al corte deben conciliarse. Para producción aún se necesita una copia independiente del proveedor, la aceptación de los responsables y una publicación separada.
+
+## V9.7 · Operación diaria y cambio de versión
+
+La rama codex/almacen-v8-preview se usa exclusivamente en Preview. El instalador necesita la V9.6 inicializada. Lee su revisión al crear eo97_, rc97_ y ext97_ y confirma que la revisión de origen no cambió durante la copia. Una instalación posterior verifica la V9.7 existente. El respaldo privado usa el formato del piloto anterior y se restaura en memoria. La autenticación, el contenedor privado y la instancia de Turso siguen siendo los del equipo de pruebas. No se conectan recursos oficiales.
+
+### Uso por área
+
+- Administración revisa Equipo y accesos. Solo se admiten cuentas de prueba ya habilitadas. Suspender una cuenta o restringir su perfil desde Equipo libera las responsabilidades incompatibles.
+- En Seguimiento, abrir Sin responsable y pulsar Asignar responsables. Compras y Planificación requieren Administración para las aprobaciones y la programación. Almacén y Planta admiten su perfil específico, Edición operativa o Administración. Consulta no puede recibir asignaciones. Asignar no otorga acceso ni impide colaborar a otros usuarios con permiso.
+- Mi turno filtra por responsable del siguiente paso. El orden de atención es bloqueo de planta, aprobación, cotización, recepción, faltantes, preparación, programación y avance. Revisar también los pedidos vinculados cuando haya varias compras en paralelo. Se considera finalizada la orden con preparación cerrada y turnos terminados.
+- Los cambios quedan en Actividad. Verificar que aparezca la versión sincronizada antes de entregar el trabajo a otra persona. Si aparece un conflicto, descargar primero la copia local pendiente en Equipo, recuperar la versión compartida y conciliar los cambios.
+- Para validar con trabajo real, usar una sola orden acordada con los responsables y registrar los resultados de cada área. Comparar las cantidades físicas, las reservas, las entradas, el consumo y los partes. No duplicar pedidos ni despachos oficiales durante el ejercicio.
+
+### Corte y reversión del piloto
+
+1. Detener la edición en V9.6, confirmar que no queden cambios locales y registrar la última revisión. Si hubo modificaciones después de inicializar V9.7, comparar ambos respaldos y conciliar antes de operar. Las URL son independientes.
+2. En V9.7 comprobar la recuperación del despliegue, iniciar sesión y ejecutar Revisión de datos, Verificar copia y Crear respaldo. Guardar la referencia y cotejar los saldos. Probar con dos sesiones, una en celular y otra en escritorio. Registrar discrepancias, responsables y revisión.
+3. Ante pérdida de adjuntos, diferencias sin explicar, fallos de permisos o de sincronización, suspender las escrituras. Conservar ambos respaldos, los archivos y las copias pendientes. Ensayar la recuperación en memoria y comparar los movimientos posteriores al corte por identificador. Recuperar el enlace de V9.6 únicamente tras conciliar los cambios y obtener la aceptación operativa. Las asignaciones nuevas no se visualizan en V9.6. No borrar tablas ni sobrescribir la base anterior.
+4. Una salida oficial requiere su propia migración y autorización. Este despliegue no se debe promover a producción.

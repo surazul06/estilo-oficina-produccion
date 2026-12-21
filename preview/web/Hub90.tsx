@@ -11,7 +11,7 @@ import {ref} from './purchasing85'
 import {Readiness} from './Review91'
 import icons from './ico.json'
 const modules=[['Inicio','/inicio','layout-grid'],['Almacén','/almacen','warehouse'],['Compras','/pedidos','shopping-cart'],['Productos','/productos','box'],['Producción','/produccion','clipboard-list'],['Planta','/planta','calendar-days']]
-const extras=[['Proyectos','/proyectos','clipboard-list'],['Actividad','/actividad','clock'],['Revisión de datos','/revision','circle-check'],['Escanear QR','/almacen/escanear','scan-line'],['Edición rápida','/edicion','pencil'],['Equipo y accesos','/equipo','sliders-horizontal']].filter(x=>x[1]!=="/edicion"||["admin","editor","almacen"].includes(area))
+const extras=[['Seguimiento','/seguimiento','clipboard-list'],['Proyectos','/proyectos','clipboard-list'],['Actividad','/actividad','clock'],['Revisión de datos','/revision','circle-check'],['Escanear QR','/almacen/escanear','scan-line'],['Edición rápida','/edicion','pencil'],['Equipo y accesos','/equipo','sliders-horizontal']].filter(x=>x[1]!=="/edicion"||["admin","editor","almacen"].includes(area))
 function Icon({n,size=19}){return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{__html:icons[n]||icons.box}}/>}
 const purchase='/pedidos?estado='
 const date=s=>s?new Date(s+'T12:00:00Z').toLocaleDateString('es-PE',{day:'numeric',month:'short',timeZone:'America/Lima'}):'Sin fecha'
@@ -39,10 +39,10 @@ export function Shell({data}){
  <Link className="brand90" to="/inicio"><span className="mark90"><i/><i/><i/></span><strong>Estilo Oficina<small>OPERACIONES</small></strong></Link>
  <small className="label90">GESTIÓN</small><nav aria-label="Módulos">{modules.map(nav)}</nav>
  <div className="tools90"><small className="label90">HERRAMIENTAS</small>{extra.map(nav)}</div>
- <footer><span>V9.6</span> Entorno de prueba</footer></header>
+ <footer><span>V9.7</span> Entorno de prueba</footer></header>
  <div className="top90"><b><span>Estilo Oficina</span><i>/</i>{current[0]}</b>
  <button onClick={open} aria-label="Buscar o ir a otro módulo"><Icon n="search" size={17}/><span>Buscar en la plataforma</span><kbd>⌘ K</kbd></button>
- <Link to="/equipo" className="person90"><strong>{(session?.id||'EO').slice(0,2).toUpperCase()}</strong><span>{team?session.id:'Entrar al equipo'}<small>{team?profiles[area][0]:'V9.6 · Pruebas'}</small></span></Link>
+ <Link to="/equipo" className="person90"><strong>{(session?.id||'EO').slice(0,2).toUpperCase()}</strong><span>{team?session.id:'Entrar al equipo'}<small>{team?profiles[area][0]:'V9.7 · Pruebas'}</small></span></Link>
  <button className="menu90" aria-label="Herramientas" onClick={open}><Icon n="menu"/></button>
  </div>
  <dialog className="find90" ref={dialog} onClose={()=>A(false)} onClick={e=>{if(e.target===dialog.current)close()}} aria-label="Buscador y herramientas">{active&&<Search data={data} close={close}/>}</dialog></>
@@ -75,12 +75,13 @@ export function Overview(){
  {shown.length>0&&<div className="job90 labels90"><span>Proyecto y orden</span><span>Materiales</span><span>Planta</span><span>Entrega</span></div>}
  {shown.slice(0,6).map(({o,percent,turns,finished,short})=><Link className="job90" key={o.id} to={'/produccion/'+o.id}><span><b>{o.code} · {o.project}</b><small>{o.product}</small></span><span className={short?'warn90':''}><b>{percent} %</b><progress max="100" value={percent}/><small>{short?'Por resolver':'Cobertura'}</small></span><span>{turns.length?finished+' / '+turns.length:'Sin turno'}<small>Operaciones</small></span><span className={o.due&&o.due<r.today?'warn90':''}>{date(o.due)}<small>Entrega</small></span></Link>)}
  {!shown.length&&<div className="empty90"><Icon n="clipboard-list" size={34}/><h3>{r.active.length?'Sin coincidencias':'Sin órdenes abiertas'}</h3><p>{r.active.length?'Elige otro filtro para consultar las órdenes.':'Las órdenes aparecerán aquí al crearlas desde una ficha o desde Producción.'}</p><Link to="/productos">Ver productos →</Link></div>}
- <Link className="more90" to="/produccion">Ver producción →</Link></section>
+ <Link className="more90" to="/seguimiento">Seguimiento por responsable →</Link></section>
  <section className="panel90"><div className="spread90"><h2>Planta hoy</h2><Link to="/planta">Ver calendario →</Link></div>
  <div className="plant90"><div className="ring90" style={{'--pct':pct+'%'}}><strong>{tasks.length?pct+' %':'—'}</strong></div><div><h3>{completed} de {tasks.length} turnos terminados</h3><p>{r.loads.filter(x=>x.used>x.minutes).length} recursos con sobrecarga · Hora de Lima</p></div></div>
  {tasks.slice(0,5).map(t=><Link className="line90" key={t.id} to={route(t)}><b>{clock(t.start)}</b><span>{t.station} · {t.worker}</span><small>{t.state}</small></Link>)}
  </section></div><aside>
  <section className="panel90"><h2>Pendientes</h2>
+ <Row icon="clipboard-list" label="Seguimiento de órdenes" n={r.active.length} to="/seguimiento"/>
  <Row icon="clipboard-list" label="Proyectos" n={d.projects94?.length||0} to="/proyectos"/>
  <Row icon="file-spreadsheet"  label="Revisiones de Excel" n={r.excel.total} to="/almacen/importaciones"/>
  <Row icon="shopping-cart" label="Por cotizar" n={r.quotes} to={purchase+'Por cotizar'}/>

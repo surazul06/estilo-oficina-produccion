@@ -45,11 +45,13 @@ function filas(d){
  }
 }
 const lista=Object.entries(tablas)
-function extensiones(d,inicio){
+function extensiones(d,inicio,prev){
  const data=filas(d)
- const antes=inicio?[]:lista.slice().reverse().map(([t])=>'DELETE FROM ext96_'+t)
+ const anterior=prev?filas(prev):null
+ const actualizadas=anterior?lista.filter(([t])=>JSON.stringify(data[t])!==JSON.stringify(anterior[t])):lista
+ const antes=inicio?[]:actualizadas.slice().reverse().map(([t])=>'DELETE FROM ext96_'+t)
  const despues:any[]=[]
- for(const [t,cols] of lista){
+ for(const [t,cols] of actualizadas){
   if(inicio)despues.push('CREATE TABLE ext96_'+t+'(pos INTEGER PRIMARY KEY,'+Object.entries(cols).map(([k,v])=>k+' '+v).join(',')+')')
   if(data[t].length)despues.push({sql:'INSERT INTO ext96_'+t+' SELECT key,'+Object.keys(cols).map((_,i)=>"json_extract(value,'$["+i+"]')").join(',')+' FROM json_each(?)',args:[JSON.stringify(data[t])]})
  }

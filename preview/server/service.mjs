@@ -1,3 +1,4 @@
+import {validar97} from './ops97.mjs'
 import {normalizarTexto} from '../../src/domain/texto.ts'
 import {enabled,record} from './activity91.mjs'
 import {profile,read90,merge90} from './access90.mjs'
@@ -50,6 +51,7 @@ export async function state(db,user,method,body,head=false,users=[]){
  data={...data}
  delete data.history91
  data=merge90(data,prior,user,users)
+ validar97(data,previous,user,users)
  const ops=data.production86??[],codes=new Set(),ids=new Set()
  if(!Array.isArray(ops))fail(422)
  for(const o of ops){
@@ -115,7 +117,7 @@ export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92){
    const result=await blob.list({prefix:'v81/health/',limit:1,token:e.V81_BLOB_TOKEN,abortSignal:AbortSignal.timeout(6000)})
    files=Array.isArray(result.blobs)
   }catch{ /* No devolver rutas ni errores del proveedor. */ }
-  return {version:'9.6',users:!!c.users.length,sql,files,images:c.images}
+  return {version:'9.7',users:!!c.users.length,sql,files,images:c.images}
  }
  if(!/^[a-f0-9]{64}$/.test(key||''))fail(401)
  const user=c.users.find(u=>u.hash===hash(key))
