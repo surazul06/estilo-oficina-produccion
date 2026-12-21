@@ -1,3 +1,4 @@
+import {boardPlan} from './cuts88.mjs'
 // Shared by the browser and Preview API. Quantities are fixed-point at 4 decimals.
 const norm=x=>(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()
 const requireValue=(ok,msg)=>{if(!ok)throw Error(msg)}
@@ -24,7 +25,12 @@ export function expand(d,v,n){
   const divisor=BigInt(v.base)*10000n*(integer?10000n:1n)
   const raw=(numerator+divisor-1n)/divisor
   requireValue(raw<=9007199254740991n,'Reduce el lote.')
-  const qty=Number(raw)/(integer?1:10000)
+  let qty=Number(raw)/(integer?1:10000)
+  if(l.panel){
+   requireValue(m.tipo==='melamina'&&l.unit==='plancha','Despiece incompatible.')
+   const count=boardPlan(l.panel,n,v.base).sheets.length
+   qty=Math.max(qty,Math.ceil(count*(10000+Math.round(l.waste*100))/10000))
+  }
   if(bar){
    requireValue(count(l.length)&&l.length<=(m.standard||30000)&&Number.isInteger(l.kerf)&&l.kerf>=0&&l.kerf<=50,'Revisa el largo y el disco de '+m.nombre+'.')
    requireValue(qty<=500,'Máximo de 500 cortes por material en una OP. Divide el lote.')
@@ -61,7 +67,7 @@ export function updateProduct(d,id,action,input,by,admin){
  v.lines=input.lines.map(l=>{
   const m=d.mats.find(x=>x.id===l.mid)
   requireValue(m,'Material desconocido.')
-  return {mid:m.id,label:m.nombre,type:m.tipo,unit:m.unidadCompra,color:l.color||null,qty:l.qty,waste:l.waste,length:l.length,width:l.width,kerf:l.kerf,note:l.note||''}
+  return {panel:l.panel||null,mid:m.id,label:m.nombre,type:m.tipo,unit:m.unidadCompra,color:l.color||null,qty:l.qty,waste:l.waste,length:l.length,width:l.width,kerf:l.kerf,note:l.note||''}
  })
  if(v.lines.length)expand(d,v,v.base)
  if(!p){p={id:crypto.randomUUID(),sku,versions:[]};list.unshift(p)}

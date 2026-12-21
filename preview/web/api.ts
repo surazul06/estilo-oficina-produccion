@@ -1,3 +1,4 @@
+import {estimate,requirements} from './estimate88'
 import {current,expand,title,updateProduct} from '../server/bom87.mjs'
 import {createOP,prepare} from './coverage86'
 import {team,session,storage,write} from './session81'
@@ -177,7 +178,15 @@ export async function api(path,opt={}){
  if(old)Object.assign(old,data);else list.push(data)
  }else if(type==='productos'){
  allow('stock.editar')
- if(act==='orden'){
+ if(act==='cost'){
+  check(rol==='admin')
+  const product=d.products87?.find(x=>x.id===id),v=product?.versions.find(x=>x.token===input.token)
+  check(v,'Revisa la ficha publicada.')
+  const report=estimate(requirements(d,v,input.units,history),input.units,input.form)
+  check(JSON.stringify(report)===JSON.stringify(input.report),'Cambió el costo. Revisa los precios.')
+  ;(d.costs88??=[]).push({...report,productId:id,token:v.token,at:now(),by:actor(),form:input.form})
+  message='Estimación registrada'
+ }else if(act==='orden'){
   const product=d.products87?.find(x=>x.id===id),v=product&&current(product)
   check(v&&input.rev===v.rev,'La revisión vigente cambió. Vuelve a abrir la ficha.')
   const lines=expand(d,v,input.units).map(l=>({...l,length:l.offcut?.l||l.length,width:l.offcut?.w}))

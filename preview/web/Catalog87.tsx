@@ -1,3 +1,4 @@
+import {Reader,Parts,Cutting,Costing} from './Engineering88'
 import {useState} from 'react'
 import {Link,useNavigate,useParams} from 'react-router-dom'
 import {normalizarTexto as norm} from '../../src/domain/texto'
@@ -69,6 +70,7 @@ function List({list}){
  })}</div></>
 }
 function Editor({d,p,v,send,busy}){
+ const [fileKey,reset]=useState(0)
  const [lines,L]=useState(v?.lines||[]),[q,Q]=useState(''),[removed,R]=useState({})
  const options=d.mats.flatMap(m=>m.stock.map(s=>({m,color:s.color}))).filter(({m,color})=>norm([m.nombre,m.tipo,color].join(' ')).includes(norm(q))&&!lines.some(l=>l.mid===m.id&&norm(l.color||'')===norm(color||'')))
  function submit(e){
@@ -88,7 +90,8 @@ function Editor({d,p,v,send,busy}){
  <label>Acabado<input name="finish" maxLength={130} defaultValue={v?.finish}/></label></div>
  <div className="fields85">{[['width','Ancho'],['depth','Fondo'],['height','Alto']].map(([k,t])=><label key={k}>{t} (mm)<input type="number" name={k} min="1" defaultValue={v?.[k]||''}/></label>)}</div>
  <label>Especificaciones y montaje<textarea name="notes" maxLength={2500} rows={3} defaultValue={v?.notes}/></label>
- <div className="fields85">{['photo','pdf'].map(k=><label key={k}>{k==='pdf'?'Plano o ficha PDF':'Foto del producto'} · hasta 4 MB<input name={k} type="file" accept={k==='pdf'?'application/pdf':'image/jpeg,image/png,image/webp'}/>{v?.[k]&&<span><input type="checkbox" onChange={e=>R({...removed,[k]:e.target.checked})}/> Retirar adjunto actual</span>}</label>)}</div></section>
+ <div className="fields85">{['photo','pdf'].map(k=><label key={k}>{k==='pdf'?'Plano o ficha PDF':'Foto del producto'} · hasta 4 MB<input name={k} type="file" onChange={()=>{if(k==='pdf')reset(x=>x+1)}} accept={k==='pdf'?'application/pdf':'image/jpeg,image/png,image/webp'}/>{v?.[k]&&<span><input type="checkbox" onChange={e=>{R({...removed,[k]:e.target.checked});if(k==='pdf')reset(x=>x+1)}}/> Retirar adjunto actual</span>}</label>)}</div>
+ <Reader key={fileKey} pdf={!removed.pdf&&v?.pdf} options={options} add={l=>L([...lines,l])}/></section>
  <div className="grid85 edit87"><section className="box85"><h2>Lista de materiales · BOM</h2>
  <label>Productos del lote base<input type="number" min="1" required name="base" defaultValue={v?.base||1}/></label>
  <p>Indica el consumo total de ese lote. Si una plancha rinde cuatro muebles, registra 4 productos y 1 plancha. Ajusta también los demás consumos al mismo lote.</p>
@@ -97,7 +100,8 @@ function Editor({d,p,v,send,busy}){
  <label>Merma adicional (%)<input type="number" name={'waste'+i} min="0" max="100" step="0.01" required defaultValue={l.waste??0}/></label>
  {unit(l)==='cortes'&&<><label>Largo por corte (mm)<input type="number" min="1" name={'length'+i} required defaultValue={l.length}/></label><label>Disco (mm)<input type="number" min="0" max="50" name={'kerf'+i} required defaultValue={l.kerf??3}/></label></>}
  {l.type==='melamina'&&['length','width'].map(k=><label key={k}>Retazo opcional · {k==='length'?'largo':'ancho'} (mm)<input type="number" min="1" name={k+i} defaultValue={l[k]||''}/></label>)}
- <label>Uso en el producto<input name={'note'+i} maxLength={140} defaultValue={l.note} placeholder="Ej. Puertas"/></label></div></article>)}
+ <label>Uso en el producto<input name={'note'+i} maxLength={140} defaultValue={l.note} placeholder="Ej. Puertas"/></label></div>
+ {l.type==='melamina'&&l.unit==='plancha'&&<Parts panel={l.panel} onChange={panel=>L(lines.map(x=>x===l?{...x,panel}:x))}/>}</article>)}
  <button className="primary85" disabled={busy}>Guardar ficha y materiales</button></section>
  <aside className="box85"><h2>Agregar de Almacén</h2>
  <input type="search" value={q} onChange={e=>Q(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault()}} placeholder="Buscar material o color"/>
@@ -105,6 +109,7 @@ function Editor({d,p,v,send,busy}){
  {!options.length&&<p>Sin más coincidencias. Revisa el conteo y el color en Almacén.</p>}</aside></div></form></>
 }
 function Sheet({d,p,v,go,send,busy,fail}){
+ const [tab,T]=useState('Materiales')
  const [n,N]=useState(v.base),draft=v===p.draft,live=v===current(p)
  const ops=(d.production86||[]).filter(o=>o.bom87?.productId===p.id&&o.bom87.rev===v.rev)
  let sim,error
@@ -120,11 +125,16 @@ function Sheet({d,p,v,go,send,busy,fail}){
  <section className="box85 spec87"><Cover v={v}/><div><h2>{v.family||'Familia pendiente'}</h2><p>Ancho × fondo × alto</p><b>{size(v)}</b><p>Acabado · {v.finish||'Sin especificar'}</p><div style={{whiteSpace:'pre-wrap'}}>{v.notes}</div>
  <small>{draft?'Preparó '+v.by:'Publicó '+v.approvedBy} · {new Date(v.published||v.at).toLocaleDateString('es-PE',{timeZone:'America/Lima'})}</small>
  {v.pdf&&<button className="soft85 hide87" onClick={download}>Descargar PDF adjunto ↓</button>}</div></section>
- <div className="grid85"><section className="box85"><h2>Lista de materiales · {v.lines.length}</h2><p>Base de {v.base} {v.base===1?'producto':'productos'} · Consumos antes de merma</p>
+ <div className="nav88 hide87">{['Materiales','Despiece',...(rol==='admin'?['Costeo']:[])].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>T(t)}>{t}</button>)}
+ {tab!=='Materiales'&&<label>Unidades del lote<input type="number" min="1" value={n||''} onChange={e=>N(+e.target.value)}/></label>}</div>
+ {tab!=='Materiales'&&error&&<p className="error85">{error}</p>}
+ {tab==='Despiece'&&sim&&<><Cutting v={v} n={n} rows={sim.rows}/>{!sim.rows.some((r,i)=>r.l.length||v.lines[i].panel)&&<p>Agrega cortes de tubos o perfiles, o un despiece de melamina al editar la ficha.</p>}</>}
+ <div hidden={tab!=='Costeo'}><Costing {...{d,p,v,n,rows:sim?.rows}}/></div>
+ <div className={'grid85 '+(tab==='Materiales'?'':'off88')}><section className="box85"><h2>Lista de materiales · {v.lines.length}</h2><p>Base de {v.base} {v.base===1?'producto':'productos'} · Consumos antes de merma</p>
  {!v.lines.length&&<p>Agrega materiales para publicar la ficha.</p>}
  {v.lines.map((l,i)=>{
  const r=sim?.rows[i],m=d.mats.find(m=>m.id===l.mid)
- return <article key={i}><Link className="need85" to={'/almacen/'+l.mid}>{m&&<Pic m={m}/>}<span>{l.label} {l.color}<small>{l.note} {l.length>0&&(l.width?l.length+' × '+l.width+' mm':l.length+' mm · disco '+l.kerf+' mm')}</small></span><b>{amount(l.qty,unit(l))}<small>Merma {l.waste} %</small></b></Link>
+ return <article key={i}><Link className="need85" to={'/almacen/'+l.mid}>{m&&<Pic m={m}/>}<span>{l.label} {l.color}<small>{l.note} {l.length>0&&(l.width?l.length+' × '+l.width+' mm':l.length+' mm · disco '+l.kerf+' mm')}</small></span><b>{amount(l.qty,unit(l))}{l.panel&&<small>Con despiece · mínimo de BOM</small>}<small>Merma {l.waste} %</small></b></Link>
  {r&&<div className="batch87 hide87"><div>Para {n}<b>{amount(r.l.qty,unit(l))}</b></div><div>Libre<b>{amount(r.available,l.unit)}</b></div><div>Reservable<b>{amount(r.take,unit(l))}</b></div><div>{r.blocked?'Revisar':'Comprar'}<b className={r.request||r.blocked?'amber87':''}>{r.blocked||amount(r.request,l.unit)}</b></div></div>}
  </article>})}</section>
  <aside className="hide87"><section className="box85"><h2>Simular lote</h2><label>Productos a fabricar<input type="number" name="units" min="1" value={n||''} onChange={e=>N(+e.target.value)}/></label>

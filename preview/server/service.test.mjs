@@ -172,3 +172,13 @@ test('Catálogo compartido · el editor prepara, Administración publica y la OP
  p.versions[0].name='Otra'
  await expect(call(0,'PUT',{rev:3,data:{...d,production86:[op]}})).rejects.toMatchObject({status:422})
 })
+test('Estimaciones compartidas · solo administración puede añadir y el historial no se sobrescribe',async()=>{
+ const call=setup()
+ const v={name:'Mesa',token:'ficha',family:'Educativo',width:900,depth:450,height:750,rev:1,base:1,approvedBy:'admin',published:'2026-12-20',lines:[{mid:'a',unit:'unidad',type:'accesorio',qty:2,waste:0}]}
+ const d={...data,mats:[{id:'a',nombre:'a',tipo:'accesorio',unidadCompra:'unidad',stock:[{cantidad:0}]}],products87:[{id:'prod',sku:'M1',versions:[v]}]}
+ await call(0,'PUT',{rev:0,data:d})
+ const saved={...d,costs88:[{productId:'prod',token:'ficha',items:[{amount:10}],total:10,by:'admin'}]}
+ await expect(call(1,'PUT',{rev:1,data:saved})).rejects.toMatchObject({status:403})
+ expect((await call(0,'PUT',{rev:1,data:saved})).rev).toBe(2)
+ await expect(call(0,'PUT',{rev:2,data:d})).rejects.toMatchObject({status:409})
+})

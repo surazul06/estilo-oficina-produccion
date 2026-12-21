@@ -20,6 +20,7 @@ import './v84.css'
 import './v85.css'
 import './v86.css'
 import './v87.css'
+import './v88.css'
 import {Catalog} from './Catalog87'
 import {Factory} from './Factory86'
 import {Navigate} from 'react-router-dom'
@@ -46,7 +47,7 @@ function Module(){
  const [remote,received]=useState(0)
  useEffect(()=>{const update=()=>received(n=>n+1);window.addEventListener('received',update);return()=>window.removeEventListener('received',update)},[])
  const data=db()
- return <><header className="bar8"><Link to="/almacen"><b>Estilo Oficina</b> / V8.7</Link>
+ return <><header className="bar8"><Link to="/almacen"><b>Estilo Oficina</b> / V8.8</Link>
  <Link to="/almacen">Almacén</Link><Link to="/edicion">Edición rápida</Link><Link to="/pedidos">Compras</Link><Link to="/productos">Productos</Link><Link to="/produccion">Producción</Link>
  <Link to="/equipo">{team?'Mi sesión':'Entrar al equipo'}</Link></header>
  <Connection sample={data.sample}/>
