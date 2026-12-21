@@ -3,9 +3,10 @@ import {Seguimiento} from './Seguimiento97'
 import {Connection,Team} from './Team'
 import {team} from './session81'
 import {Proyectos,Actividad} from './Gestion94'
+const Piloto=lazy(()=>import("./Control100"))
 const Shelf=lazy(()=>import('./WarehouseTools').then(m=>({default:m.Shelf})))
 import {createRoot} from 'react-dom/client'
-import {useEffect,useState,lazy,Suspense} from 'react'
+import {useEffect,useMemo,useState,lazy,Suspense} from 'react'
 import {HashRouter,Routes,Route,Link,useParams,useLocation,useNavigate} from 'react-router-dom'
 const Materiales=lazy(()=>import('../../src/web/pages/Materiales').then(m=>({default:m.Materiales})))
 const Supply=lazy(()=>import('./Supply85').then(m=>({default:m.Supply})))
@@ -60,11 +61,11 @@ function Module(){
  useEffect(()=>{const t=setTimeout(()=>notice(''),3600);return()=>clearTimeout(t)},[msg])
  const [remote,received]=useState(0)
  useEffect(()=>{const update=()=>received(n=>n+1);window.addEventListener('received',update);return()=>window.removeEventListener('received',update)},[])
- const data=db()
+ const data=useMemo(()=>db(),[revision,remote,pathname])
  return <><Shell data={data}/>
  <Connection sample={data.sample}/>
  {msg&&<div className="toast8" role="status">{msg}</div>}
- <Suspense fallback={<p className="box" role="status">Cargando módulo…</p>}><Routes key={pathname+remote}><Route path="/piloto" element={<Navigate to="/inicio" replace/>}/><Route path="/proyectos" element={<Proyectos/>}/><Route path="/gantt" element={<Gerencia vista="gantt"/>}/><Route path="/rentabilidad" element={<Gerencia vista="rentabilidad"/>}/><Route path="/gerencia" element={<Gerencia vista="gerencia"/>}/><Route path="/alertas" element={<Gerencia vista="alertas"/>}/><Route path="/traza" element={<Gerencia vista="traza"/>}/><Route path="/seguimiento" element={<Seguimiento/>}/><Route path="/actividad" element={<Actividad/>}/><Route path="/inicio" element={<Overview/>}/><Route path="/revision" element={<Audit/>}/><Route path="/equipo" element={<Team/>}/><Route path="/edicion" element={puede(rol,"stock.editar")?<Materiales local/>:<Navigate to="/inicio" replace/>}/><Route path="*" element={<Navigate to="/inicio" replace/>}/>
+ <Suspense fallback={<p className="box" role="status">Cargando módulo…</p>}><Routes key={pathname+remote}><Route path="/piloto" element={<Piloto/>}/><Route path="/proyectos" element={<Proyectos/>}/><Route path="/gantt" element={<Gerencia vista="gantt"/>}/><Route path="/rentabilidad" element={<Gerencia vista="rentabilidad"/>}/><Route path="/gerencia" element={<Gerencia vista="gerencia"/>}/><Route path="/alertas" element={<Gerencia vista="alertas"/>}/><Route path="/traza" element={<Gerencia vista="traza"/>}/><Route path="/seguimiento" element={<Seguimiento/>}/><Route path="/actividad" element={<Actividad/>}/><Route path="/inicio" element={<Overview/>}/><Route path="/revision" element={<Audit/>}/><Route path="/equipo" element={<Team/>}/><Route path="/edicion" element={puede(rol,"stock.editar")?<Materiales local/>:<Navigate to="/inicio" replace/>}/><Route path="*" element={<Navigate to="/inicio" replace/>}/>
  <Route path="/almacen/*" element={<Shelf><Warehouse/></Shelf>}/><Route path="/almacen/csv" element={puede(rol,'stock.editar')?<CSV/>:<Warehouse/>}/>
  <Route path="/productos/:id?/:mode?" element={<Catalog/>}/>
  <Route path="/planta/:id?" element={<Plant/>}/>

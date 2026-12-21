@@ -81,3 +81,32 @@ test('V9.9 · ventas sincronizadas sin alterar V9.8 ni exponerlas a consulta',as
  expect((await state(almacen96(aislar98(c)),user,'GET')).rev).toBe(1)
  }finally{c.close()}
 })
+import {aislar100,registrar100,resumen100} from './piloto100.mjs'
+test('V10 · dos revisores sobre la misma versión, trazabilidad privada, corte e independencia',async()=>{
+ const c=await origen()
+ try{
+ await instalar94(env,c);await instalar95(env,c);await instalar96(env,c)
+ for(const fn of [aislar97,aislar98,aislar99,aislar100])await instalar96(env,fn(c))
+ const db=almacen96(aislar100(c)),lector={role:'consulta',id:'x'}
+ const b={rev:1,area:'almacen',estado:'conforme',nota:'Conteo revisado'}
+ await expect(registrar100(db,lector,b)).rejects.toMatchObject({status:403})
+ await expect(registrar100(db,user,{...b,area:'finanzas'})).rejects.toMatchObject({status:422})
+ const rs=await Promise.allSettled([registrar100(db,user,b),registrar100(db,user,{...b,area:'planta'})])
+ expect(rs.filter(r=>r.status==='fulfilled')).toHaveLength(1)
+ expect(rs.find(r=>r.status==='rejected')?.reason.status).toBe(409)
+ const a=await state(db,user,'GET')
+ expect(a.rev).toBe(2)
+ expect(a.data.piloto100[0].by).toBe(user.id)
+ expect((await state(db,lector,'GET')).data.piloto100).toBeUndefined()
+ await expect(state(db,user,'PUT',{...a,data:{...a.data,piloto100:[]}})).rejects.toMatchObject({status:403})
+ const r=await registrar100(db,user,{...b,rev:2,area:'movil',estado:'observado'})
+ expect(r.corte).toBe(1)
+ const next=await state(db,user,'GET')
+ next.data.mats[0].nombre='Revisado'
+ await state(db,user,'PUT',next)
+ const fresh=await state(db,user,'GET')
+ expect(resumen100(fresh.data,fresh.rev).corte).toBe(4)
+ expect((await instalar96(env,aislar100(c))).revision).toBe(4)
+ expect((await state(almacen96(aislar99(c)),user,'GET')).rev).toBe(1)
+ }finally{c.close()}
+})

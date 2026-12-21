@@ -8,6 +8,16 @@ import {avisos98} from './gestion98'
 const tipos=['Bloqueos','Retrasos','Faltantes','Revisar','En compra','Reposición']
 const key='eo:99:'+JSON.stringify([team,session?.id,replica])
 const cargar=()=>{try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}}
+async function notificar(texto){
+ const opciones={body:texto,tag:'eo100'}
+ if('serviceWorker' in navigator){
+  try{
+   const r=await navigator.serviceWorker.register('/avisos100/worker.js')
+   if(r.active)return await r.showNotification('Estilo Oficina',opciones)
+  }catch{}
+ }
+ new Notification('Estilo Oficina',opciones)
+}
 export function Avisos({data}){
  const ref=useRef(null),prev=useRef(null)
  const [config,C]=useState(()=>({tipos:tipos.slice(0,4),solo:false,browser:false,...cargar()}))
@@ -15,7 +25,13 @@ export function Avisos({data}){
  const [abierto,A]=useState(false)
  const [tick,T]=useState(0),[msg,M]=useState(''),[error,E]=useState('')
  useEffect(()=>{const t=setInterval(()=>{T(i=>i+1);if(document.hidden&&config.browser)window.dispatchEvent(new Event('retry82'))},30000);return()=>clearInterval(t)},[config.browser])
- const xs=useMemo(()=>{const d=structuredClone(data);totals(d);return avisos98(d,inspect(d).jobs)},[data,tick])
+ useEffect(()=>{
+  const abrir=e=>{if(e.origin===location.origin&&e.data==='eo100:alertas'&&!document.querySelector('dialog[open],[data-draft84=true],form:focus-within'))location.hash='/alertas'}
+  navigator.serviceWorker?.addEventListener('message',abrir)
+  return ()=>navigator.serviceWorker?.removeEventListener('message',abrir)
+ },[])
+ const base=useMemo(()=>{const d=structuredClone(data);totals(d);return {d,jobs:inspect(d).jobs}},[data])
+ const xs=useMemo(()=>avisos98(base.d,base.jobs),[base,tick])
  const activos=pendientes99(xs,{tipos},[],session?.id)
  const nuevos=pendientes99(xs,config,leidos,session?.id)
  function marcar(ids){L(ids);try{sessionStorage.setItem(key+':leidos',JSON.stringify(ids))}catch{E('Lectura guardada solo en esta sesión.')}}
@@ -28,7 +44,7 @@ export function Avisos({data}){
    const texto=añadidos.length+' avisos nuevos · '+añadidos[0].tipo
    M(texto)
    if(config.browser&&document.hidden&&'Notification' in window&&Notification.permission==='granted'){
-    try{new Notification('Estilo Oficina',{body:texto,tag:'eo99'})}catch{E('Este dispositivo solo admite la bandeja interna.')}
+    notificar(texto).catch(()=>E('Este dispositivo solo admite la bandeja interna.'))
    }
   }
   prev.current=vigentes
@@ -36,7 +52,7 @@ export function Avisos({data}){
  useEffect(()=>{if(!msg)return;const timer=setTimeout(()=>M(''),5000);return()=>clearTimeout(timer)},[msg])
  async function navegador(){
   if(config.browser)return guardar({browser:false})
-  try{if('Notification' in window&&await Notification.requestPermission()==='granted'){E('');return guardar({browser:true})}}catch{}
+  try{if('Notification' in window&&await Notification.requestPermission()==='granted'){E('');if('serviceWorker' in navigator)navigator.serviceWorker.register('/avisos100/worker.js').catch(()=>{});return guardar({browser:true})}}catch{}
   E('El navegador no concedió permiso. Los avisos internos siguen disponibles.')
  }
  return <><button className="campana99" aria-label={'Notificaciones · '+nuevos.length} onClick={()=>{A(true);ref.current.showModal()}}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M5 10a7 7 0 0114 0v4l2 3H3l2-3zM10 20q2 3 4 0"/></svg>{!!nuevos.length&&<b>{nuevos.length}</b>}</button>

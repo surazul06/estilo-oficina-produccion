@@ -1,3 +1,4 @@
+import {registrar100} from './piloto100.mjs'
 import {validar99} from './rc99.mjs'
 import {validar97} from './ops97.mjs'
 import {normalizarTexto} from '../../src/domain/texto.ts'
@@ -119,7 +120,7 @@ export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92){
    const result=await blob.list({prefix:'v81/health/',limit:1,token:e.V81_BLOB_TOKEN,abortSignal:AbortSignal.timeout(6000)})
    files=Array.isArray(result.blobs)
   }catch{ /* No devolver rutas ni errores del proveedor. */ }
-  return {version:'9.9',users:!!c.users.length,sql,files,images:c.images}
+  return {version:'10.0',users:!!c.users.length,sql,files,images:c.images}
  }
  if(!/^[a-f0-9]{64}$/.test(key||''))fail(401)
  const user=c.users.find(u=>u.hash===hash(key))
@@ -127,6 +128,10 @@ export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92){
  if(op==='copia96'){
   if(user.role!=='admin'||method!=='PUT'||!c.sql||!c.files)fail(403)
   return (await db()).copia96(blob.privado)
+ }
+ if(op==='piloto100'){
+  if(user.role!=='admin'||method!=='PUT'||!c.sql)fail(403)
+  return registrar100(await db(),user,body)
  }
  if(op==='control95'){
   if(user.role!=='admin'||method!=='GET'||!c.sql)fail(403)

@@ -9,10 +9,12 @@ export function read90(data,admin){
  const copy={...data}
  delete copy.costs88
  delete copy.finanzas99
+ delete copy.piloto100
  if(data.plant89)copy.plant89=data.plant89.filter(x=>x.kind!=='cost')
  return copy
 }
 export function merge90(data,previous,user,users){
+ if(user.role==='admin'?!same(data.piloto100,previous.piloto100):Object.hasOwn(data,'piloto100'))reject(403)
  const scopes=data.scopes90??[]
  const area=profile(user,previous)
  if(user.role==='admin'){
@@ -33,6 +35,7 @@ export function merge90(data,previous,user,users){
   const without=({plant89,...rest})=>rest
   if(!same(without(read90(previous,false)),without(data)))reject(403)
  }
+ if(previous.piloto100)merged.piloto100=previous.piloto100
  if(previous.finanzas99)merged.finanzas99=previous.finanzas99
  if(previous.costs88)merged.costs88=previous.costs88
  if(previous.plant89||data.plant89)merged.plant89=[...old,...added]
