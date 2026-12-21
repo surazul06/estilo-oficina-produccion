@@ -1,3 +1,4 @@
+import {validatePlant} from '../server/plant89.mjs'
 import {estimate,requirements} from './estimate88'
 import {current,expand,title,updateProduct} from '../server/bom87.mjs'
 import {createOP,prepare} from './coverage86'
@@ -176,6 +177,12 @@ export async function api(path,opt={}){
  const data={id:key85,nombre,telefono:input.telefono,contacto:input.contacto,nota:input.nota,ruc:input.ruc,by:actor(),at:now()}
  if(data.ruc)check(/^\d{11}$/.test(data.ruc)&&!list.some(x=>x.id!==key85&&x.ruc===data.ruc),'Revisa los 11 dígitos del RUC y que no esté repetido.')
  if(old)Object.assign(old,data);else list.push(data)
+ }else if(type==='planta'){
+ const e={...input,id:uid(),by:actor(),at:now()}
+ const next={...d,plant89:[...(d.plant89||[]),e]}
+ validatePlant(next,d,{id:actor(),role:rol==='almacen'?'editor':rol})
+ d.plant89=next.plant89
+ result=e
  }else if(type==='productos'){
  allow('stock.editar')
  if(act==='cost'){

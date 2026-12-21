@@ -182,3 +182,15 @@ test('Estimaciones compartidas · solo administración puede añadir y el histor
  expect((await call(0,'PUT',{rev:1,data:saved})).rev).toBe(2)
  await expect(call(0,'PUT',{rev:2,data:d})).rejects.toMatchObject({status:409})
 })
+test('Planta compartida · administración programa, edición registra y consulta solo lee',async()=>{
+ const call=setup()
+ const t={id:'t',kind:'plan',op:'o',at:'2026-12-20T10:00:00Z',by:'admin',station:'Corte',worker:'Taller',machine:'A',date:'2026-12-20',start:480,duration:60,target:10}
+ const d={...data,production86:[{id:'o',code:'OP',lines:[{mid:'a',qty:10}]}],plant89:[t]}
+ await expect(call(1,'PUT',{rev:0,data:{...d,plant89:[{...t,by:'editor'}]}})).rejects.toMatchObject({status:422})
+ expect((await call(0,'PUT',{rev:0,data:d})).rev).toBe(1)
+ d.plant89.push({kind:'start',id:'s',op:'o',task:'t',at:t.at,by:'editor'})
+ await expect(call(2,'PUT',{rev:1,data:d})).rejects.toMatchObject({status:403})
+ expect((await call(1,'PUT',{rev:1,data:d})).rev).toBe(2)
+ t.duration=90
+ await expect(call(0,'PUT',{rev:2,data:d})).rejects.toMatchObject({status:422})
+})

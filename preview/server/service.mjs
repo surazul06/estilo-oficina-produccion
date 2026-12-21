@@ -1,3 +1,4 @@
+import {validatePlant} from './plant89.mjs'
 import {validateCatalog} from './bom87.mjs'
 import {searchImages,storeImage} from './serper.mjs'
 import {createHash} from 'node:crypto'
@@ -60,6 +61,7 @@ export async function state(db,user,method,body,head=false){
   if(user.role!=='admin'||c?.by!==user.id)fail(403)
   if(!data.products87?.some(p=>p.id===c.productId&&p.versions.some(v=>v.token===c.token))||!Array.isArray(c.items)||!Number.isFinite(c.total)||c.total<0)fail(422)
  }
+ try{validatePlant(data,previous,user)}catch{fail(422)}
  const payload=JSON.stringify(data)
  if(Buffer.byteLength(payload)>1500000)fail(413)
  const saved=new Date().toISOString()
@@ -81,7 +83,7 @@ export async function serve(e,req,db,blob,fetcher=fetch){
    const result=await blob.list({prefix:'v81/health/',limit:1,token:e.V81_BLOB_TOKEN,abortSignal:AbortSignal.timeout(6000)})
    files=Array.isArray(result.blobs)
   }catch{ /* No devolver rutas ni errores del proveedor. */ }
-  return {version:'8.8',users:!!c.users.length,sql,files,images:c.images}
+  return {version:'8.9',users:!!c.users.length,sql,files,images:c.images}
  }
  if(!/^[a-f0-9]{64}$/.test(key||''))fail(401)
  const user=c.users.find(u=>u.hash===hash(key))

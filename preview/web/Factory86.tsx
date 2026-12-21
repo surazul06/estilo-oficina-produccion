@@ -45,6 +45,7 @@ function List({d,ops}){
  <div className="head85"><div><h1>Producción</h1><p>Disponibilidad de materiales por orden de trabajo</p></div>{edit&&<Link className="primary85" to="/produccion/nueva">＋ Nueva orden</Link>}</div>
  <div className="metrics85">{Object.entries(groups).map(([key,test])=><button key={key} aria-pressed={filter===key} onClick={()=>F(key)}>{key}<strong>{cards.filter(test).length}</strong></button>)}</div>
  {edit&&<Link className="soft85" to="/productos">Crear OP desde un producto y su lista de materiales →</Link>}
+ <Link className="soft85" to="/planta">Calendario y control de planta →</Link>
  <div className="grid85"><section>
  <input type="search" aria-label="Buscar orden" placeholder="Buscar OP, proyecto, producto o material" value={q} onChange={e=>Q(e.target.value)}/>
  {!shown.length&&<div className="box85"><h2>{ops.length?'Sin coincidencias':'Prepara tu primera orden'}</h2><p>{ops.length?'Revisa los filtros de búsqueda.':'Indica el proyecto, el producto y sus cantidades totales de material. Podrás revisar el saldo antes de reservar o solicitar una compra.'}</p></div>}
@@ -90,6 +91,7 @@ function Detail({d,o,run}){
  return <><Back/><div className="head85"><div><p>{o.code} · {o.project}</p><h1>{o.product}</h1><p>Entrega · {day(o.due)} · Creada por {o.by}</p></div><b className={'pill86 '+tone(state)}>{state}</b></div>
  <div className="grid85"><section>
  {o.bom87&&<Link className="soft85" to={'/productos/'+o.bom87.productId+'/'+o.bom87.rev}>Ficha técnica · Rev. {o.bom87.rev} · {o.bom87.units} unidades →</Link>}
+ <Link className="soft85" to={'/planta/'+o.id}>Planificar y registrar avances en Planta →</Link>
  <div className="tabs86">{['Materiales','Entregas','Compras'].map((x,i)=><button key={x} aria-pressed={x===tab} onClick={()=>T(x)}>{x} · {[rows.length,reservations.length,orders.length][i]}</button>)}</div>
  {tab==='Entregas'?<Reservations d={{...d,reservas:reservations}} save={save} edit={edit&&!o.closed}/>:tab==='Compras'?<div className="box85">{!orders.length&&'Sin solicitudes vinculadas.'}{orders.map(p=><Link className="need85" key={p.id} to={'/pedidos/'+p.id}>{ref(p)} · {stages(p).join(' / ')} →</Link>)}</div>:rows.map(r=>{
  const {m,l}=r,bars=linear(m),u=m.unidadCompra

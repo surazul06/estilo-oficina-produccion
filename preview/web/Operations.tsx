@@ -89,7 +89,10 @@ export function Scan({d}){
  const nav=useNavigate(),video=useRef(null),reader=useRef(null),running=useRef(false),[q,set]=useState(''),[msg,say]=useState(''),[on,show]=useState(false)
  function stop(){running.current=false;reader.current?.stop();video.current?.srcObject?.getTracks().forEach(t=>t.stop());show(false)}
  useEffect(()=>()=>stop(),[])
- function find(s){stop();set(s);let m=ids(d).find(x=>[code(x),d.bars?.[x.id]].some(k=>k&&norm(k)===norm(s)))
+ function find(s){stop();set(s)
+ const event=d.plant89?.find(x=>x.kind==='plan'&&'EO-OP-'+x.id===s.trim())
+ if(event){nav('/planta/'+event.op+'?tarea='+event.id);return}
+ let m=ids(d).find(x=>[code(x),d.bars?.[x.id]].some(k=>k&&norm(k)===norm(s)))
  if(m)nav('/almacen/'+(m.name?'herramientas/':'')+m.id);else say('Código sin vincular. Guarda este valor en Código dentro de la ficha.')}
  async function start(file?){
  stop();say('');let url
@@ -101,7 +104,7 @@ export function Scan({d}){
  reader.current=active;if(!running.current)active.stop()
  }catch{stop();say(file?'No se identifica el código. Prueba una imagen más nítida.':'No se pudo abrir la cámara. Revisa permisos o sube una foto.')}finally{if(url)URL.revokeObjectURL(url)}
  }
- return <section className="v6"><h1>Escanear etiqueta</h1><p className="desc">Lee un QR de Almacén o un código de barras asociado. La imagen se procesa en el dispositivo.</p><div className="box"><div className="v6actions"><button className="action" onClick={()=>on?stop():start()}>{on?'Detener cámara':'Abrir cámara'}</button><label className="sub">Leer imagen<input type="file" className="sr-only" accept="image/*" onChange={e=>{if(e.target.files[0])start(e.target.files[0]);e.target.value=''}}/></label></div>
+ return <section className="v6"><h1>Escanear etiqueta</h1><p className="desc">Lee un QR de Planta, una etiqueta de Almacén o un código de barras asociado. La imagen se procesa en el dispositivo.</p><div className="box"><div className="v6actions"><button className="action" onClick={()=>on?stop():start()}>{on?'Detener cámara':'Abrir cámara'}</button><label className="sub">Leer imagen<input type="file" className="sr-only" accept="image/*" onChange={e=>{if(e.target.files[0])start(e.target.files[0]);e.target.value=''}}/></label></div>
  <video muted playsInline ref={video} hidden={!on} style={{maxWidth:'100%',maxHeight:'40vh'}}/><form className="spread" onSubmit={e=>{e.preventDefault();find(q)}}><input className="pick grow" required value={q} onChange={e=>set(e.target.value)} placeholder="Ej. EO-0001 o H-C5"/><button className="action">Abrir ficha</button></form>
  <p role="status">{msg}</p><p>Para probar, usa el QR de la primera ficha del catálogo o escribe su código.</p><Label m={d.mats[0]} d={d}/></div></section>
 }
