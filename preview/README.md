@@ -1,4 +1,4 @@
-# Estilo Oficina · Operaciones V9.2 RC · evaluación en Vercel Preview
+# Estilo Oficina · Operaciones V9.3 · evaluación en Vercel Preview
 
 No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
 
@@ -143,3 +143,13 @@ La referencia es main ced04eb y la base de trabajo es e0ec72a. La candidata reut
 - Cada OP se representa como proyecto con un ítem. El cliente y la norma quedan por identificar, las OP manuales usan un lote de referencia y las revisiones permanecen en borrador. Las áreas se infieren solo para el ensayo. Los avances sin correspondencia inequívoca quedan fuera de avance_estacion. No utilizar estas suposiciones para fabricación o liberación técnica.
 - Se utiliza un actor de prueba para los enlaces históricos. Better Auth se prueba con una cuenta temporal en memoria. El acceso habitual de Preview conserva sus claves individuales. La migración de identidades, roles y archivos requiere homologación independiente.
 - Repetir con bun test y bunx vite build --config preview/vite.config.ts. Validar por separado las operaciones de cada área y el respaldo integral en una réplica persistente antes de autorizar un corte. El informe técnico nunca autoriza producción.
+
+## V9.3 · Piloto persistente
+
+Desde Equipo y sincronización, elegir Abrir piloto persistente. El piloto tiene su propio control de versiones. No replica cambios de regreso a eo_v81. La V9.2 temporal sigue disponible por separado. Salir del piloto conserva las operaciones y cierra su sesión.
+
+- Solo se instala en la rama y la base de pruebas permitidas por settings y allowed. En el primer despliegue, después de los controles locales del build, se verifica que solo existe la tabla anterior, se ejecutan las migraciones oficiales en memoria y se crea la proyección mediante un lote atómico de tablas nuevas. Se detiene si hay colisiones. La versión del documento de origen queda registrada. Los despliegues siguientes no reinician la base.
+- La clave individual vigente del equipo acredita la identidad. Better Auth emite una sesión de piloto con cookie HttpOnly, SameSite Strict y Secure. El servidor exige ambos comprobantes y vuelve a verificar las suspensiones y el perfil. No hay registro público. Administración conserva admin, Edición operativa y Almacén usan almacen, Planta usa planta y Consulta usa visor. No se copian contraseñas del sistema oficial.
+- Almacén admite conteo y solicitud. Planta puede solicitar. Administración registra además compra, modelo y proyecto. Administración y Almacén reciben contra una compra. Cada mutación pasa por la ruta Hono con sus validaciones y queda en una transacción con la revisión y el historial. Actualizar antes de repetir una acción ante una versión distinta. Las últimas 30 operaciones se muestran en Actividad.
+- Los datos complementarios de la V9.2 permanecen para conciliación en eo93_origen. La planificación detallada, BOM avanzada, reservas y retazos no se sincronizan con las escrituras del piloto. Evitar usarlo para comprometer stock real. Las identidades son de prueba y las referencias históricas no acreditan autoría oficial.
+- Para volver al flujo anterior, salir del piloto. No borrar ni sobrescribir el documento inicial ni las tablas de V9.3. Antes de cualquier corte real se requiere reconciliar diferencias, probar restauración de datos y adjuntos y obtener conformidad de cada área.

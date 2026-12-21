@@ -9,7 +9,7 @@ const verificar=x=>{if(!x)throw Error('No coincide la réplica')}
 const serie=(...valores)=>JSON.stringify(valores)
 const tablas=['material','stock','modelo','version_modelo','pieza','accesorio_modelo','proyecto','item_proyecto','avance_estacion','pedido','linea_pedido','proveedor','cotizacion','compra','recepcion','pago','comprobante','comprobante_compra','usuario']
 // Only called with a new, disposable client. No URL, environment or user SQL.
-export async function ensayar(origen,d){
+export async function ensayar(origen,d,exportar?: (consulta:any)=>Promise<void>){
  let cliente=origen.$client
  const consulta=async(sql,args=[])=>(await cliente.execute({sql,args})).rows
  const insertar=(tabla,fila)=>consulta('INSERT INTO '+tabla+' ('+Object.keys(fila).join(',')+') VALUES ('+Object.keys(fila).map(()=>'?').join(',')+')',Object.values(fila).map(x=>x??null))
@@ -138,6 +138,7 @@ export async function ensayar(origen,d){
   rutas.push(filas.length)
  }
  verificar((await app.request('/api/materiales',{method:'POST'})).status===403)
+ if(exportar)await exportar(consulta)
  informe={rutas,extensiones,conteo:await conteos(),avisos:[...avisos],turnos:tareas.length,extras:{Herramientas:d.tools?.length||0,Reservas:d.reservas?.length||0,Piezas:d.pieces?.length||0,Eventos:d.plant89?.length||0,Costeos:d.costs88?.length||0}}
  }finally{
   await cliente.rollback()

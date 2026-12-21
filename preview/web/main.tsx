@@ -1,5 +1,6 @@
 import {Connection,Team} from './Team'
-import {team} from './session81'
+import {team,replica} from './session81'
+const Piloto=lazy(()=>import('./Piloto93'))
 const Shelf=lazy(()=>import('./WarehouseTools').then(m=>({default:m.Shelf})))
 import {createRoot} from 'react-dom/client'
 import {useEffect,useState,lazy,Suspense} from 'react'
@@ -57,6 +58,7 @@ function Module(){
  useEffect(()=>{const t=setTimeout(()=>notice(''),3600);return()=>clearTimeout(t)},[msg])
  const [remote,received]=useState(0)
  useEffect(()=>{const update=()=>received(n=>n+1);window.addEventListener('received',update);return()=>window.removeEventListener('received',update)},[])
+ if(team&&!replica&&pathname==="/piloto")return <Suspense fallback={<p>Cargando piloto…</p>}><Piloto/></Suspense>
  const data=db()
  return <><Shell data={data}/>
  <Connection sample={data.sample}/>

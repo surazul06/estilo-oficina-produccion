@@ -124,7 +124,8 @@ export function Team(){
  try{const r=await request('state');replace(r);location.reload()}catch(e){say(e.message)}
  }
  return <section className="v6"><h1>Equipo y sincronización</h1>
- <p className="desc">V9.2 · Entorno de pruebas independiente. El inventario local y el compartido se mantienen separados.</p>
+ <p className="desc">V9.3 · Entorno de pruebas independiente. El inventario local y el compartido se mantienen separados.</p>
+ {team&&<section className="box"><h2>Piloto persistente · V9.3</h2><p>Trabaja en una base compartida de pruebas. Los cambios se conservan al salir y se mantienen separados del inventario anterior.</p><Link className="go90" to="/piloto">Abrir piloto persistente</Link></section>}
  {team&&session.role==='admin'&&<AbrirReplica/>}
  {team&&<Access/>}
  <details className="box diag82"><summary>Estado de los servicios</summary>
