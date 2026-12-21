@@ -1,3 +1,4 @@
+import { TableroProduccion } from "../componentes/TableroProduccion";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { puede } from "../../domain/permisos";
@@ -54,6 +55,7 @@ function FilaProyecto({ p }: { p: ProyectoFila }) {
 export function Proyectos() {
   const { usuario } = useSesion();
   const navegar = useNavigate();
+  const [tablero, mostrarTablero] = useState(false);
   const [archivados, setArchivados] = useState(false);
   const { datos, error, cargando, recargar } = useCarga<ProyectoFila[]>(archivados ? "/api/proyectos?estado=archivado" : "/api/proyectos");
   const [creando, setCreando] = useState(false);
@@ -89,6 +91,10 @@ export function Proyectos() {
           {editor && !creando && !archivados && <Boton onClick={() => setCreando(true)}>Nuevo proyecto</Boton>}
         </div>
       </div>
+      {!archivados && <div className="eo-selector" role="group" aria-label="Vista de producción">
+        <button aria-pressed={!tablero} onClick={()=>mostrarTablero(false)}>Lista</button>
+        <button aria-pressed={tablero} onClick={()=>mostrarTablero(true)}>Kanban</button>
+      </div>}
       {archivados && <p className="text-sm text-gray-600">Estás viendo los proyectos archivados. Ábrelos para restaurarlos.</p>}
 
       {editor && !creando && !archivados && (
@@ -115,7 +121,8 @@ export function Proyectos() {
       {error && <Mensaje>{error}</Mensaje>}
       {cargando && !datos && <p className="text-gray-600">Cargando…</p>}
       {datos && datos.length === 0 && (archivados ? <p className="text-gray-600">No hay proyectos archivados.</p> : <p className="text-gray-600">Todavía no hay proyectos.{editor ? " Crea el primero con «Nuevo proyecto»." : ""}</p>)}
-      {datos && datos.length > 0 && (
+      {datos && !cargando && tablero && !archivados && datos.length>0 && <TableroProduccion proyectos={datos}/>}
+      {datos && datos.length > 0 && (!tablero || archivados) && (
         <Tabla columnas={["OP", "Proyecto", "Cliente", "Entrega", "Ítems aprobados", "Avance", "Producción", "Materiales"]}>
           {datos.map((p) => <FilaProyecto key={p.id} p={p} />)}
         </Tabla>

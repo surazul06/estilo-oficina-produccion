@@ -1,3 +1,5 @@
+import type { Pendiente } from "../../domain/pendientes";
+import { enlaceDe } from "./Pendientes";
 import { Link } from "react-router-dom";
 import { ETIQUETA_ROL } from "../Layout";
 import { MODULOS } from "../modulos";
@@ -7,7 +9,7 @@ import { useCarga } from "../useApi";
 /** Pantalla de entrada: un acceso grande y claro a cada módulo que le sirve al rol, con lo pendiente a la vista. */
 export function Inicio() {
   const { usuario } = useSesion();
-  const pendientes = useCarga<unknown[]>(usuario ? "/api/pendientes" : null);
+  const pendientes = useCarga<Pendiente[]>(usuario ? "/api/pendientes" : null);
   if (!usuario) return null;
   const cuantos = pendientes.datos?.length ?? 0;
   return (
@@ -22,6 +24,10 @@ export function Inicio() {
           <span className="text-sm font-semibold">Ver ahora →</span>
         </Link>
       )}
+      {pendientes.error && <p role="alert">{pendientes.error}</p>}
+      {!!cuantos && <section className="eo-hoy"><h2>Atención prioritaria</h2>
+        {pendientes.datos?.slice(0,3).map(p=><Link key={p.clave} to={enlaceDe(p)}><b>{p.proyecto}</b><span>{p.texto}</span><span>→</span></Link>)}
+      </section>}
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {MODULOS.filter((m) => m.ver(usuario.rol)).map((m) => (
           <li key={m.a}>

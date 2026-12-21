@@ -20,7 +20,9 @@ const FILTROS = [{ valor: "", texto: "Todos" }, ...(Object.keys(ETIQUETA_ESTADO_
 export function Pedidos() {
   const { usuario } = useSesion();
   const [estado, setEstado] = useState("");
-  const { datos, error, cargando } = useCarga<PedidoFila[]>(estado ? `/api/pedidos?estado=${estado}` : "/api/pedidos");
+  const carga = useCarga<PedidoFila[]>("/api/pedidos");
+  const { error, cargando } = carga;
+  const datos = carga.datos?.filter(p=>!estado || p.estado===estado);
   const puedeCrear = usuario ? puede(usuario.rol, "pedido.crear") : false;
 
   // Los pedidos de reposición no tienen proyecto: van juntos bajo «Stock», primero; después cada proyecto.
@@ -40,7 +42,12 @@ export function Pedidos() {
         {puedeCrear && <Link to="/pedidos/nuevo" className="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Nuevo pedido</Link>}
       </div>
       <p className="text-sm text-gray-600">Los materiales que se piden para fabricar o para reponer el almacén, y cómo va cada uno.</p>
-      <div className="max-w-xs"><Selector etiqueta="Estado" id="estado" value={estado} onChange={(e) => setEstado(e.target.value)} opciones={FILTROS} /></div>
+      {carga.datos && <div className="eo-proceso" role="group" aria-label="Etapas del pedido">
+        {FILTROS.map(({valor,texto})=><button type="button" key={valor} aria-label={texto+" "+carga.datos!.filter(p=>!valor||p.estado===valor).length} aria-pressed={estado===valor} onClick={()=>setEstado(valor)}>
+          <span>{texto}</span><strong>{carga.datos!.filter(p=>!valor||p.estado===valor).length}</strong>
+        </button>)}
+      </div>}
+      <div className="sr-only focus-within:not-sr-only"><Selector etiqueta="Estado" id="estado" value={estado} onChange={(e) => setEstado(e.target.value)} opciones={FILTROS} /></div>
       {error && <Mensaje>{error}</Mensaje>}
       {cargando && !datos && <p className="text-gray-600">Cargando…</p>}
       {datos && datos.length === 0 && <p className="text-gray-700">{estado ? "No hay pedidos con ese estado" : "Todavía no hay pedidos"}</p>}

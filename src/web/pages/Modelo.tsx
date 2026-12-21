@@ -135,7 +135,7 @@ function LecturaDespiece({ version, materiales }: { version: VersionDetalle; mat
   if (version.piezas.length === 0 && version.accesorios.length === 0) return <p className="text-gray-600">Esta versión todavía no tiene piezas.</p>;
   return (
     <div className="flex flex-col gap-4">
-      <ul className="flex flex-col gap-2" aria-label="Piezas">
+      <ul className="eo-piezas" aria-label="Piezas">
         {version.piezas.map((p) => (
           <li key={p.id} className="rounded-xl border border-gray-200 p-3">
             <p className="font-medium">{p.nombre}</p>
@@ -163,6 +163,8 @@ export function Modelo() {
   const { usuario } = useSesion();
   const modelo = useCarga<ModeloDetalle>(`/api/modelos/${id}`);
   const materiales = useCarga<MaterialMin[]>("/api/materiales");
+  const [lote, cambiarLote] = useState("1");
+  const unidades = Number(lote);
   const [elegida, setElegida] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const irA = useNavigate();
@@ -216,6 +218,16 @@ export function Modelo() {
           {m.imagenUrl
             ? <ImagenAmpliable src={m.imagenUrl} alt={`Foto de ${m.nombre}`} className="h-32 w-32 rounded-xl border border-gray-200 object-cover" />
             : <div className="grid h-32 w-32 place-items-center rounded-xl border border-dashed border-gray-300 text-center text-xs text-gray-500">Sin foto referencial</div>}
+          {v && <div className="eo-lote">
+            <div><small>DESPIECE · V{v.numero} · {ETIQUETA_VERSION[v.estado].toUpperCase()}</small>
+              <label>Unidades del lote<input type="number" min="1" max="100000" inputMode="numeric" value={lote} onInput={e=>cambiarLote(e.currentTarget.value)}/></label>
+            </div>
+            {Number.isInteger(unidades)&&unidades>0&&unidades<=100000 ?
+              <output><strong>{v.piezas.reduce((n,p)=>n+p.cantidadPorUnidad,0)*unidades} piezas</strong>
+              <strong>{v.accesorios.reduce((n,a)=>n+a.cantidadPorUnidad,0)*unidades} accesorios</strong>
+              <small>Simulación sobre la versión guardada. Sin reservas de stock.</small></output>
+              : <p role="alert">Ingresa entre 1 y 100 000 unidades enteras.</p>}
+          </div>}
           {editor && (
             <SubirArchivo etiqueta="Foto del mueble" tipos="imagen"
               alSubir={async (archivoId) => { await api(`/api/modelos/${m.id}/imagen`, { method: "PUT", body: JSON.stringify({ archivoId }) }); modelo.recargar(); }} />

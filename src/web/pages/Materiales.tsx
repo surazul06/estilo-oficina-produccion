@@ -50,7 +50,11 @@ export function Materiales() {
   const [tipoFiltro, setTipoFiltro] = useState<string | null>(null);
   const editor = usuario ? puede(usuario.rol, "stock.editar") : false;
   const materiales = [...(datos ?? [])].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
-  const visibles = materiales.filter((m) => (tipoFiltro === null || m.tipo === tipoFiltro) && normalizarTexto(m.nombre).includes(normalizarTexto(busqueda)));
+  const [saldo, cambiarSaldo] = useState("");
+  const [galeria, mostrarGaleria] = useState(false);
+  const estado = (m: MaterialLista) => !m.stock.length ? "Sin conteo" : m.stock.every(s=>s.cantidad===0) ? "Agotados" : "Con stock";
+  const visibles = materiales.filter(m=>(!saldo || estado(m)===saldo) && (!tipoFiltro || m.tipo===tipoFiltro)
+    && normalizarTexto([m.nombre,m.ubicacion,...m.stock.map(s=>s.color)].join(" ")).includes(normalizarTexto(busqueda)));
   const grupos = GRUPOS.map((g) => ({ ...g, items: visibles.filter((m) => m.tipo === g.tipo) })).filter((g) => g.items.length > 0);
   const tiposPresentes = GRUPOS.filter((g) => materiales.some((m) => m.tipo === g.tipo));
   const elegido = abierto?.panel === "stock" ? materiales.find((m) => m.id === abierto.id) ?? null : null;
@@ -110,8 +114,17 @@ export function Materiales() {
 
       {materiales.length > 0 && (
         <div className="flex flex-col gap-3">
+          <div className="eo-proceso eo-stock" role="group" aria-label="Existencias">
+            {["","Con stock","Agotados","Sin conteo"].map(e=><button key={e} aria-pressed={e===saldo} onClick={()=>cambiarSaldo(e)}>
+              <span>{e||"Catálogo"}</span><strong>{materiales.filter(m=>!e||estado(m)===e).length}</strong>
+            </button>)}
+          </div>
+          <div className="eo-selector" role="group" aria-label="Vista de almacén">
+            <button aria-pressed={!galeria} onClick={()=>mostrarGaleria(false)}>Lista</button>
+            <button aria-pressed={galeria} onClick={()=>mostrarGaleria(true)}>Galería</button>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
-            <input type="search" aria-label="Buscar material" placeholder="Buscar material…" defaultValue="" onInput={(e) => setBusqueda(e.currentTarget.value)}
+            <input type="search" aria-label="Buscar material" placeholder="Material, color o ubicación" defaultValue="" onInput={(e) => setBusqueda(e.currentTarget.value)}
               className="w-full max-w-xs rounded-md border border-gray-300 px-3 py-2 text-sm" />
             <div className="flex flex-wrap gap-1.5">
               {[{ tipo: null, titulo: "Todos" }, ...tiposPresentes].map((g) => (
@@ -125,7 +138,7 @@ export function Materiales() {
           {grupos.map((g) => (
             <section key={g.tipo} aria-label={g.titulo} className="overflow-hidden rounded-lg border border-gray-200 bg-white">
               <h2 className="border-b border-gray-100 bg-gray-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500">{`${g.titulo} — ${g.items.length} ${g.items.length === 1 ? "material" : "materiales"}`}</h2>
-              <ul className="divide-y divide-gray-100">
+              <ul className={galeria ? "eo-galeria" : "divide-y divide-gray-100 eo-lista"}>
                 {g.items.map((m) => (
                   <li key={m.id}>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
@@ -139,7 +152,7 @@ export function Materiales() {
                         </div>
                       </div>
                       <div className="flex min-w-24 flex-col sm:items-end">
-                        <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">En stock</span>
+                        <span className="sr-only">En stock</span>
                         {m.stock.length === 0
                           ? <Etiqueta>Sin dato</Etiqueta>
                           : (
