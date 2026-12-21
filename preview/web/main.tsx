@@ -22,6 +22,8 @@ import './v86.css'
 import './v87.css'
 import './v88.css'
 import './v89.css'
+import './v90.css'
+import {Shell,Overview,Audit} from './Hub90'
 import {Plant} from './Plant89'
 import {Catalog} from './Catalog87'
 import {Factory} from './Factory86'
@@ -49,12 +51,10 @@ function Module(){
  const [remote,received]=useState(0)
  useEffect(()=>{const update=()=>received(n=>n+1);window.addEventListener('received',update);return()=>window.removeEventListener('received',update)},[])
  const data=db()
- return <><header className="bar8"><Link to="/almacen"><b>Estilo Oficina</b> / V8.9</Link>
- <Link to="/almacen">Almacén</Link><Link to="/edicion">Edición rápida</Link><Link to="/pedidos">Compras</Link><Link to="/productos">Productos</Link><Link to="/produccion">Producción</Link><Link to="/planta">Planta</Link>
- <Link to="/equipo">{team?'Mi sesión':'Entrar al equipo'}</Link></header>
+ return <><Shell data={data}/>
  <Connection sample={data.sample}/>
  {msg&&<div className="toast8" role="status">{msg}</div>}
- <Routes key={pathname+remote}><Route path="/equipo" element={<Team/>}/><Route path="/edicion" element={<Materiales local/>}/><Route path="*" element={<Navigate to="/almacen" replace/>}/>
+ <Routes key={pathname+remote}><Route path="/inicio" element={<Overview/>}/><Route path="/revision" element={<Audit/>}/><Route path="/equipo" element={<Team/>}/><Route path="/edicion" element={<Materiales local/>}/><Route path="*" element={<Navigate to="/inicio" replace/>}/>
  <Route path="/almacen/*" element={<Shelf><Warehouse/></Shelf>}/><Route path="/almacen/csv" element={puede(rol,'stock.editar')?<CSV/>:<Warehouse/>}/>
  <Route path="/productos/:id?/:mode?" element={<Catalog/>}/>
  <Route path="/planta/:id?" element={<Plant/>}/>

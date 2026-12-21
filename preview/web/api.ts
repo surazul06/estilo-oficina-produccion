@@ -19,7 +19,7 @@ import {leerExcelAlmacen,compararConPlataforma} from './excel'
 import {parsearCsvMateriales} from '../../src/domain/csv-materiales'
 import {analizarCargaStock} from '../../src/domain/carga-stock'
 import {puede,puedeVerPrecios} from '../../src/domain/permisos'
-import {rol} from './sesion'
+import {rol,area} from './sesion'
 import {urlArchivo,subirArchivo} from './subida'
 import xlsx from 'read-excel-file/universal-single-thread'
 export class ErrorApi extends Error{}
@@ -179,8 +179,8 @@ export async function api(path,opt={}){
  if(old)Object.assign(old,data);else list.push(data)
  }else if(type==='planta'){
  const e={...input,id:uid(),by:actor(),at:now()}
- const next={...d,plant89:[...(d.plant89||[]),e]}
- validatePlant(next,d,{id:actor(),role:rol==='almacen'?'editor':rol})
+ const next={...db(),plant89:[...(d.plant89||[]),e]}
+ validatePlant(next,d,{id:actor(),role:['planta','editor'].includes(area)?'editor':rol==='admin'?'admin':'consulta'})
  d.plant89=next.plant89
  result=e
  }else if(type==='productos'){
@@ -257,6 +257,9 @@ export async function api(path,opt={}){
  docs.unshift({...input,id:uid(),proveedor:group[0].proveedor,esperado,estado:estadoInicialComprobante(input.monto,esperado),subidoPor:names[rol],pedidos:[...new Set(group.map(x=>x.pedidoId))],fecha:now()})
  }
  }else throw Error('Operación desconocida')
+ if(type==='planta'&&area==='planta'){
+ check(storage.getItem(key)===before);write(JSON.stringify({...db(),plant89:d.plant89}));window.dispatchEvent(new CustomEvent('saved',{detail:message}));return result
+ }
  totals(d)
  for(const o of orders)for(const l of o.lineas)for(const k of l.compras)delete k.comprobantes
  check(storage.getItem(key)===before,"El inventario cambió. Recarga e inténtalo de nuevo.")

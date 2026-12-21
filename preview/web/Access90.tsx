@@ -1,0 +1,29 @@
+import {useEffect,useState} from 'react'
+import {session,request,write} from './session81'
+import {db} from './api'
+import {area} from './sesion'
+export const profiles={
+ admin:['Administración','Programación, aprobaciones, costos y permisos.'],
+ editor:['Edición operativa','Inventario, pedidos, borradores, OP y partes de planta.'],
+ almacen:['Almacén y preparación','Inventario, pedidos, recepciones, borradores y OP.'],
+ planta:['Planta','Registro de avances y bloqueos. Los demás módulos se consultan.'],
+ consulta:['Consulta','Lectura del documento operativo.']
+}
+export function Access(){
+ const [users,U]=useState([]),[error,E]=useState('')
+ useEffect(()=>{if(area==='admin')request('members').then(r=>U(r.members)).catch(e=>E(e.message))},[])
+ const d=db(),scopes=d.scopes90||[]
+ function assign(id,value){
+  if(!confirm('¿Asignar '+profiles[value][0]+' a '+id+' en el equipo de prueba?'))return
+  const fresh=db()
+  fresh.scopes90=[...(fresh.scopes90||[]).filter(x=>x.id!==id),{id,area:value,at:new Date().toISOString(),by:session.id}]
+  write(JSON.stringify(fresh));window.dispatchEvent(new CustomEvent('saved',{detail:'Perfil actualizado · comprueba la sincronización'}))
+ }
+ return <section className="box access90"><h2>{profiles[area][0]}</h2><p>{profiles[area][1]}</p>
+ {area==='admin'&&<><h3>Accesos del equipo</h3><p>Solo puedes ajustar las cuentas de edición ya activadas. Los permisos de escritura se aplican al sincronizar. Los datos operativos y adjuntos son compartidos.</p>
+ {users.map(u=>{
+ const selected=u.role==='editor'?scopes.find(x=>x.id===u.id)?.area||u.role:u.role
+ return <div className="member90" key={u.id}><div><b>{u.id}</b><small>{profiles[selected][1]}</small></div>
+ {u.role==='editor'?<select className="pick" value={selected} aria-label={'Perfil de '+u.id} onChange={e=>assign(u.id,e.target.value)}>{['editor','almacen','planta','consulta'].map(k=><option key={k} value={k}>{profiles[k][0]}</option>)}</select>:<strong>{profiles[selected][0]}</strong>}</div>
+ })}{error&&<p role="alert">{error}</p>}</>}</section>
+}

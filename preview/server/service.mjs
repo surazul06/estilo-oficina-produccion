@@ -1,3 +1,4 @@
+import {profile,read90,merge90} from './access90.mjs'
 import {validatePlant} from './plant89.mjs'
 import {validateCatalog} from './bom87.mjs'
 import {searchImages,storeImage} from './serper.mjs'
@@ -26,15 +27,20 @@ function terms(data){
  }
  return JSON.stringify([data.suppliers85||[],terms])
 }
-export async function state(db,user,method,body,head=false){
+export async function state(db,user,method,body,head=false,users=[]){
  const row=(await db.execute('SELECT revision, actor, saved '+(head?'':', payload')+' FROM eo_v81 WHERE id=1')).rows[0]
- if(method==='GET')return row?{rev:Number(row.revision),by:row.actor,at:row.saved,...(head?{}:{data:JSON.parse(row.payload)})}:{rev:0}
+ if(method==='GET'){
+  if(!row)return {rev:0}
+  const doc=head?null:JSON.parse(row.payload)
+  return {rev:Number(row.revision),by:row.actor,at:row.saved,...(head?{}:{area:profile(user,doc),data:read90(doc,user.role==='admin')})}
+ }
  if(user.role==='consulta'||method!=='PUT')fail(403)
- const {rev,data}=body||{}
+ let {rev,data}=body||{}
  if(!Number.isSafeInteger(rev)||rev<0||rev!==Number(row?.revision||0))fail(409)
  if(!data||data.sample!==false||!['mats','orders','docs','imports','pieces','moves','tools','pendingLengths','cutLog'].every(k=>Array.isArray(data[k]))||!data.mats.length)fail(422)
  if(data.mats.some(m=>!m?.id||typeof m.nombre!=='string'||!Array.isArray(m.stock)||m.stock.some(s=>!Number.isFinite(s.cantidad)||s.cantidad<0)))fail(422)
  const previous=row?JSON.parse(row.payload):{orders:[]}
+ data=merge90(data,previous,user,users)
  const ops=data.production86??[],codes=new Set(),ids=new Set()
  if(!Array.isArray(ops))fail(422)
  for(const o of ops){
@@ -83,16 +89,26 @@ export async function serve(e,req,db,blob,fetcher=fetch){
    const result=await blob.list({prefix:'v81/health/',limit:1,token:e.V81_BLOB_TOKEN,abortSignal:AbortSignal.timeout(6000)})
    files=Array.isArray(result.blobs)
   }catch{ /* No devolver rutas ni errores del proveedor. */ }
-  return {version:'8.9',users:!!c.users.length,sql,files,images:c.images}
+  return {version:'9.0',users:!!c.users.length,sql,files,images:c.images}
  }
  if(!/^[a-f0-9]{64}$/.test(key||''))fail(401)
  const user=c.users.find(u=>u.hash===hash(key))
  if(!user)fail(401)
+ if(op==='members'&&method==='GET'){
+  if(user.role!=='admin')fail(403)
+  return {members:c.users.map(({id,role})=>({id,role}))}
+ }
  if(op==='me'&&method==='GET')return {id:user.id,role:user.role}
  if(user.role==='consulta'&&method!=='GET')fail(403)
  if(op==='state'||op==='head'){
  if(!c.sql)fail(503)
- return state(await db(),user,method,body,op==='head')
+ if(op==='head'&&method!=='GET')fail(403)
+ return state(await db(),user,method,body,op==='head',c.users)
+ }
+ if(user.role==='editor'&&method!=='GET'&&db){
+  if(!c.sql)fail(503)
+  const {area}=await state(await db(),user,'GET')
+  if(area==='consulta'||area==='planta')fail(403)
  }
  if(op==='file'){
  if(!c.files)fail(503)

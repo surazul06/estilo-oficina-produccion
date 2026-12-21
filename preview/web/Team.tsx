@@ -1,10 +1,15 @@
 import {useEffect,useState} from 'react'
 import {team,session,request,storage,key,ticket,revKey,dirtyKey} from './session81'
+import {Access} from './Access90'
 import {Link} from 'react-router-dom'
 import {seed} from './api'
 const rev=()=>Number(sessionStorage.getItem(revKey)||0)
 const dirty=()=>!!sessionStorage.getItem(dirtyKey)
 function replace(r){
+ if(session&&r.area&&r.area!==(session.area||session.role)){
+  sessionStorage.setItem(ticket,JSON.stringify({...session,area:r.area}))
+  location.reload()
+ }
  sessionStorage.setItem('eo:81:work',JSON.stringify(r.data||seed(false)))
  sessionStorage.setItem(revKey,String(r.rev))
  sessionStorage.removeItem(dirtyKey)
@@ -99,10 +104,10 @@ export function Team(){
  const user=await request('me',undefined,token)
  const r=await request('state',undefined,token)
  replace(r)
- sessionStorage.setItem(ticket,JSON.stringify({...user,token,active:true}))
+ sessionStorage.setItem(ticket,JSON.stringify({...user,area:r.area||user.role,token,active:true}))
  const next=sessionStorage.getItem('eo:return82')
  sessionStorage.removeItem('eo:return82')
- location.hash=next==='excel'?'/almacen/importaciones':'/almacen';location.reload()
+ location.hash=next==='excel'?'/almacen/importaciones':'/inicio';location.reload()
  }catch(e){say(e.message)}finally{wait(false)}
  }
  async function refresh(){
@@ -110,13 +115,14 @@ export function Team(){
  try{const r=await request('state');replace(r);location.reload()}catch(e){say(e.message)}
  }
  return <section className="v6"><h1>Equipo y sincronización</h1>
- <p className="desc">V8.9 · Entorno de pruebas independiente. El inventario local y el compartido se mantienen separados.</p>
+ <p className="desc">V9.0 · Entorno de pruebas independiente. El inventario local y el compartido se mantienen separados.</p>
+ {team&&<Access/>}
  <details className="box diag82"><summary>Estado de los servicios</summary>
  {info?Object.entries({sql:'Inventario · Turso',files:'Adjuntos · Blob privado',users:'Acceso individual',images:'Imágenes · Serper'}).map(([k,t])=><div key={k} className="v6line"><b>{t}</b><span>{info[k]?(k==='sql'||k==='files'?'Conectado':'Configurado'):'Pendiente'}</span></div>):'Consultando…'}</details>
- {team?<div className="box"><h2>{session.id} · {session.role}</h2>
+ {team?<div className="box"><h2>{session.id} · {session.area||session.role}</h2>
  <p>Los cambios se envían automáticamente. La copia en esta pestaña se comprueba cada 12 segundos.</p>
  <div className="v6actions"><button className="sub" onClick={refresh}>Recuperar versión del equipo</button><button className="sub" onClick={()=>{
- const url=URL.createObjectURL(new Blob([storage.getItem(key)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='respaldo-v81.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
+ const url=URL.createObjectURL(new Blob([storage.getItem(key)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='respaldo-v90.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
  }}>Descargar copia sin adjuntos</button><button className="sub" onClick={exit}>Cerrar sesión</button></div></div>:
  info?.users&&info?.sql?<form className="box vform" onSubmit={enter}><h2>Inventario compartido</h2><label>Clave privada de pruebas<input name="key" type="password" autoComplete="current-password" autoCapitalize="none" spellCheck={false} aria-describedby="key-help" required/></label><p id="key-help">Pega la clave privada que guardaste al crear tu acceso. La huella SHA-256 solo sirve para la activación.</p><button disabled={loading} className="action">Entrar al inventario compartido</button></form>:<p className="box">El acceso compartido requiere una base de prueba y usuarios configurados. Puedes seguir trabajando en este navegador.</p>}
  {!team&&<PersonalKey/>}

@@ -3,10 +3,10 @@ import {Link,useParams,useSearchParams} from 'react-router-dom'
 import qr from 'qrcode-generator'
 import {normalizarTexto as norm} from '../../src/domain/texto'
 import {api,db,totals} from './api'
-import {rol} from './sesion'
+import {rol,area} from './sesion'
 import {coverage} from './coverage86'
 import {lima,replay,clock,loads,flags,compare} from '../server/plant89.mjs'
-const admin=rol==='admin',edit=admin||rol==='almacen'
+const admin=rol==='admin',edit=admin||area==='editor'||area==='planta'
 const date=s=>s?s.split('-').reverse().join('/'):'Sin fecha'
 const money=n=>n==null?'Pendiente':'S/ '+n.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2})
 const add=(s,n)=>new Date(Date.parse(s)+n*86400000).toISOString().slice(0,10)

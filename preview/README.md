@@ -1,4 +1,4 @@
-# Productos, Producción, Almacén y Compras V8.9 · evaluación en Vercel Preview
+# Estilo Oficina · Operaciones V9.0 · evaluación en Vercel Preview
 
 No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
 
@@ -90,3 +90,16 @@ En Productos → Nuevo producto, Administración y Edición pueden guardar una f
 4. Imprimir o descargar el QR. Usar Escanear QR en la sesión de prueba con cámara, imagen o código. El QR identifica la operación y no contiene credenciales. Registrar únicamente unidades nuevas y minutos efectivos desde el último parte. La operación se cierra al alcanzar su meta. Los registros se conservan en Historial.
 5. Tiempos y costos suma los minutos por operación, incluyendo tareas paralelas. Para valorar el costo real se ingresan materiales y otros costos totales, más tarifas promedio para los minutos de personal y máquina. Se compara con la última estimación de la misma revisión y cantidad. Si no existe, el estimado queda pendiente. Los costos se guardan en el documento de prueba compartido. El panel financiero se muestra a Administración.
 6. Alertas muestra sobrecarga de la semana, incidencias de turnos abiertos y OP sin programar con entrega vencida o prevista para hoy. Son avisos dentro de la aplicación. La agenda de escritorio incluye una vista horaria y el celular presenta tarjetas por turno.
+
+## V9.0 · Consolidación de la experiencia de prueba
+
+- Entrar por #/equipo y abrir Inicio. En escritorio usar la barra lateral o Ctrl/⌘ K. En el celular usar la barra inferior y el menú superior. El buscador local enlaza materiales, fichas, OP y pedidos.
+- Inicio calcula la cobertura y los pendientes sobre la revisión cargada. Una OP sale de la bandeja cuando se cierra la preparación y se terminan todos sus turnos vigentes. Sin turnos permanece abierta. La agenda usa hora de Lima.
+- Revisión de datos separa las observaciones de importación de los cruces entre módulos. Los hallazgos abren su origen sin ajustar stock. Una ficha sin conteo no equivale a saldo cero.
+- Equipo y accesos permite a Administración limitar cuentas editoras existentes. Edición operativa conserva los permisos anteriores. Almacén y preparación excluye el registro de partes de planta. Planta permite iniciar, bloquear, reanudar y registrar avances. Consulta solo lee. Volver a ingresar al cambiar de perfil. No se crean usuarios. Las restricciones de escritura se validan en servidor.
+- El servidor excluye los costos guardados de fabricación y los eventos de costo real de las lecturas no administrativas, y los conserva al sincronizar. Los precios de Compras, pagos, datos operativos y adjuntos siguen compartidos. El modo local es independiente. Antes de actualizar, sincronizar y cerrar las pestañas antiguas.
+- Comprobación local con bun test preview src/domain/semaforo-stock.test.ts y vite build --config preview/vite.config.ts. Usar datos desechables para probar permisos, carga del Excel, reserva, compra, recepción, entrega y cierre de turno.
+
+### Límites de integración
+
+La base 0dec799 incluye main ced04eb y los cambios de Claude 7326f8b y 0a0cfe1. El cambio se limita a preview/ en codex/almacen-v8-preview. No promover este despliegue a producción. La prueba comparte un documento versionado con control de concurrencia. Para el sistema oficial, adaptar las vistas a las rutas, sesiones, permisos y transacciones de su API, validar la migración con una copia aislada y habilitar por módulo con opción de reversión. Mantener separados datos, claves y archivos.

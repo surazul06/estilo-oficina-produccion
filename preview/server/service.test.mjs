@@ -194,3 +194,34 @@ test('Planta compartida · administración programa, edición registra y consult
  t.duration=90
  await expect(call(0,'PUT',{rev:2,data:d})).rejects.toMatchObject({status:422})
 })
+
+test('V9 · directorio administrativo sin secretos',async()=>{
+ const directory=i=>serve(env,{op:'members',method:'GET',key:users[i].key})
+ await expect(directory(1)).rejects.toMatchObject({status:403})
+ expect((await directory(0)).members).toEqual(users.map(({role})=>({id:role,role})))
+})
+test('V9 · Planta registra avances sin modificar el inventario ni los costos protegidos',async()=>{
+ const call=setup(),t={id:'t',kind:'plan',op:'o',at:'2026-12-20T10:00:00Z',by:'admin',station:'Corte',worker:'Taller',machine:'A',date:'2026-12-20',start:480,duration:60,target:10}
+ const cost={kind:'cost',id:'c',op:'o',at:t.at,by:'admin',materials:100,other:2,labRate:3,macRate:5}
+ const d={...data,production86:[{id:'o',code:'OP',lines:[{mid:'a',qty:10}]}],plant89:[t,cost],scopes90:[{id:'editor',area:'planta'}]}
+ await call(0,'PUT',{rev:0,data:d})
+ const s=await call(1)
+ expect(s.area).toBe('planta')
+ expect(s.data.plant89).toEqual([t])
+ expect((await call(2)).data.plant89).toEqual([t])
+ for(const changes of [{mats:[{...data.mats[0],stock:[{cantidad:2}]}]},{scopes90:[]},{plant89:[t,cost]}])
+  await expect(call(1,'PUT',{rev:1,data:{...s.data,...changes}})).rejects.toMatchObject({status:403})
+ s.data.plant89.push({kind:'start',id:'s',op:'o',task:'t',at:t.at,by:'editor'})
+ expect((await call(1,'PUT',{rev:1,data:s.data})).rev).toBe(2)
+ expect((await call(0)).data.plant89).toEqual([t,cost,s.data.plant89[1]])
+})
+test('V9 · solo se limitan editores y se impide escribir fuera del área',async()=>{
+ const call=setup(),scoped=(area,id='editor')=>({...data,scopes90:[{id,area}]})
+ await expect(call(0,'PUT',{rev:0,data:scoped('admin')})).rejects.toMatchObject({status:422})
+ await expect(call(0,'PUT',{rev:0,data:scoped('editor','consulta')})).rejects.toMatchObject({status:403})
+ await call(0,'PUT',{rev:0,data:scoped('almacen')})
+ await expect(call(1,'PUT',{rev:1,data:{...scoped('almacen'),plant89:[{kind:'start'}]}})).rejects.toMatchObject({status:403})
+ await call(1,'PUT',{rev:1,data:scoped('almacen')})
+ await call(0,'PUT',{rev:2,data:scoped('consulta')})
+ await expect(call(1,'PUT',{rev:3,data:scoped('consulta')})).rejects.toMatchObject({status:403})
+})
