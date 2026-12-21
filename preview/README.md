@@ -1,4 +1,4 @@
-# Almacén y Compras V8.5 · evaluación en Vercel Preview
+# Producción, Almacén y Compras V8.6 · evaluación en Vercel Preview
 
 No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
 
@@ -55,3 +55,13 @@ En la sesión de prueba, abrir Compras → Nueva solicitud o Almacén → Reposi
 4. Registrar pagos y comprobantes en la orden. Revisar Resumen. Las sesiones comparten el documento de prueba de V8.4, con control de revisión. Cerrar las pestañas anteriores una vez sincronizadas. No hace falta volver a importar el Excel.
 
 Los roles de la interfaz no garantizan confidencialidad por campo en el documento compartido. Antes de pasar a producción separar permisos y validaciones en el servidor por operación, exigir doble aprobación si corresponde y validar contra el sistema oficial.
+
+## Preparación de materiales V8.6
+
+Abrir Producción → Nueva orden con el rol de administración o edición. Usar un código de OP único. Los pedidos y reservas anteriores que tengan el mismo código se vinculan aunque su proyecto esté escrito de otra forma. Revisar referencias antes de guardar. Las cantidades son totales del lote y quedan fijas al crear la OP. El porcentaje es el promedio de cobertura por línea, contando reservas y entregas netas.
+
+- Reservar aparta saldo. Entregar descuenta existencias. Liberar y devolver recalculan la necesidad. Cerrar preparación indica que se entregaron los materiales. No certifica la fabricación.
+- Solicitar faltantes crea un pedido interno por el saldo descubierto, descontando solo pedidos de esa OP. Tras una recepción volver a la OP y reservar el nuevo saldo. Los ingresos quedan libres hasta confirmar la reserva.
+- Tubos y perfiles admiten un largo por material y color en cada OP. Se eligen piezas completas de menor a mayor, con espesor configurable entre cortes. Se proponen barras completas si el material tiene largo estándar. Para otros largos revisar la oferta con el proveedor. Los pedidos en metros esperan recepción antes de volver a solicitar. Es una sugerencia de aprovechamiento, sin optimización global ni corte físico automático.
+- Para melamina se cuentan planchas. Las medidas opcionales filtran sobrantes del mismo color sin rotación en Piezas y retazos. Confirmar manualmente cada corte. No se deducen planchas por equivalencias de área.
+- Las OP se crean en Preview. No se importan órdenes del sistema oficial. Los avisos de sincronización y límites de tamaño de la V8.5 se mantienen.

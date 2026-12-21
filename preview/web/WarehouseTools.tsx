@@ -22,7 +22,7 @@ const state=m=>m.photo?.state||(pics(m)?'Referencial':'Sin imagen')
 import {Operations} from './Operations'
 
 import {Pieces} from './Pieces'
-function save(fn,msg){
+export function save(fn,msg){
  if(!edit)return
  try{const d=db();fn(d);write(JSON.stringify(d));window.dispatchEvent(new CustomEvent('saved',{detail:msg}));return true}catch(e){alert(e.message);return false}
 }

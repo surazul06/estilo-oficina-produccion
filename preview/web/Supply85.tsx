@@ -112,6 +112,7 @@ export function Order(){
  const {id}=useParams(),{d,remove,prov}=useOutletContext(),p=d.orders.find(x=>x.id===id)
  if(!p)return <Blank>Solicitud no encontrada. <Link to="/pedidos">Volver</Link></Blank>
  return <><Link className="back85" to="/pedidos">← Pedidos</Link>
+ {d.production86?.filter(o=>o.id===p.productionId||norm(o.code)===norm(p.op||'')).map(o=><Link className="soft85" key={o.id} to={'/produccion/'+o.id}>Producción · {o.code} →</Link>)}
  <Header title={ref(p)+' · '+(p.proyecto||'Almacén')} sub={[p.op,p.solicitante,date(p.creadoEn),p.nota].filter(Boolean).join(' · ')}><div>{stages(p).map(s=><Badge s={s} key={s}/>)}</div></Header>
  <datalist id="suppliers85">{prov.map(v=><option key={v.id} value={v.nombre}/>)}</datalist>
  {p.lineas.map(l=><Line key={l.id} p={p} l={l} m={d.mats.find(x=>x.id===l.materialId)}/>)}

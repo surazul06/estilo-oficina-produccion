@@ -32,8 +32,24 @@ export async function state(db,user,method,body,head=false){
  if(!Number.isSafeInteger(rev)||rev<0||rev!==Number(row?.revision||0))fail(409)
  if(!data||data.sample!==false||!['mats','orders','docs','imports','pieces','moves','tools','pendingLengths','cutLog'].every(k=>Array.isArray(data[k]))||!data.mats.length)fail(422)
  if(data.mats.some(m=>!m?.id||typeof m.nombre!=='string'||!Array.isArray(m.stock)||m.stock.some(s=>!Number.isFinite(s.cantidad)||s.cantidad<0)))fail(422)
+ const previous=row?JSON.parse(row.payload):{orders:[]}
+ const ops=data.production86??[],codes=new Set(),ids=new Set()
+ if(!Array.isArray(ops))fail(422)
+ for(const o of ops){
+  const code=typeof o?.code==='string'&&o.code.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()
+  if(!code||codes.has(code)||!o.id||ids.has(o.id)||!Array.isArray(o.lines)||!o.lines.length)fail(422)
+  ids.add(o.id);codes.add(code)
+  for(const l of o.lines){
+   const m=data.mats.find(x=>x.id===l?.mid)
+   if(!m||m.unidadCompra!==l.unit||!Number.isFinite(l.qty)||l.qty<=0)fail(422)
+   if(['tubo','perfil'].includes(m.tipo)&&l.unit==='m'&&(!Number.isInteger(l.qty)||l.qty>500||!Number.isInteger(l.length)||l.length<1||l.length>(m.standard||30000)||!Number.isInteger(l.kerf)||l.kerf<0||l.kerf>50))fail(422)
+  }
+ }
+ for(const old of previous.production86||[]){
+  const next=ops.find(x=>x.id===old.id)
+  if(!next||old.code!==next.code||JSON.stringify(old.lines)!==JSON.stringify(next.lines))fail(409)
+ }
  if(user.role!=='admin'){
-  const previous=row?JSON.parse(row.payload):{orders:[]}
   if(terms(data)!==terms(previous))fail(403)
  }
  const payload=JSON.stringify(data)
@@ -57,7 +73,7 @@ export async function serve(e,req,db,blob,fetcher=fetch){
    const result=await blob.list({prefix:'v81/health/',limit:1,token:e.V81_BLOB_TOKEN,abortSignal:AbortSignal.timeout(6000)})
    files=Array.isArray(result.blobs)
   }catch{ /* No devolver rutas ni errores del proveedor. */ }
-  return {version:'8.5',users:!!c.users.length,sql,files,images:c.images}
+  return {version:'8.6',users:!!c.users.length,sql,files,images:c.images}
  }
  if(!/^[a-f0-9]{64}$/.test(key||''))fail(401)
  const user=c.users.find(u=>u.hash===hash(key))

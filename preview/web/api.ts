@@ -1,3 +1,4 @@
+import {createOP,prepare} from './coverage86'
 import {team,session,storage,write} from './session81'
 import {clean,unitKey,logChange,identity} from './quality83'
 import {readGear,mergeGear} from './gear'
@@ -173,8 +174,13 @@ export async function api(path,opt={}){
  const data={id:key85,nombre,telefono:input.telefono,contacto:input.contacto,nota:input.nota,ruc:input.ruc,by:actor(),at:now()}
  if(data.ruc)check(/^\d{11}$/.test(data.ruc)&&!list.some(x=>x.id!==key85&&x.ruc===data.ruc),'Revisa los 11 dígitos del RUC y que no esté repetido.')
  if(old)Object.assign(old,data);else list.push(data)
- }else if(type=='pedidos'){
- if(!id){
+ }else if(type==='produccion'&&act!=='purchase'){
+ allow('stock.editar')
+ if(!id)result=createOP(d,input)
+ else prepare(d,d.production86?.find(o=>o.id===id),act)
+ }else if(type=='pedidos'||type==='produccion'&&act==='purchase'){
+ if(!id||type==='produccion'){
+ if(type==='produccion')Object.assign(input,prepare(d,d.production86?.find(o=>o.id===id),act))
  allow('pedido.crear');check(input.lineas.length,'Agrega una línea')
  const seen=new Set()
  const lines=input.lineas.map(l=>{
@@ -188,6 +194,7 @@ export async function api(path,opt={}){
  result=pedido(uid(),input.proyectoId||null,lines,input.nota)
  if(input.project?.trim()){result.proyecto=input.project.trim();result.proyectoId='ref-'+norm(result.proyecto);result.motivo='proyecto'}
  Object.assign(result,{op:input.op?.trim(),itemId:input.itemId,solicitante:actor(),restock:!!input.restock})
+ if(type==='produccion')result.productionId=id
  orders.unshift(result)
  }else if(id=='lineas'){
  const {p,l}=all.find(v=>v.l.id==act);check(!p.cancelado)

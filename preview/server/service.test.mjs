@@ -145,3 +145,13 @@ test('Almacén solicita y recibe pero no aprueba ni cambia importes',async()=>{
  k.precioUnitario=7
  await expect(call(1,'PUT',{rev:3,data:d})).rejects.toMatchObject({status:403})
 })
+test('Conserva la OP y sus requerimientos al sincronizar, incluso desde una versión anterior',async()=>{
+ const call=setup()
+ const op={id:'op',code:'OP-86',lines:[{mid:'a',unit:'unidad',qty:4}]}
+ const d={...data,mats:[{...data.mats[0],unidadCompra:'unidad'}],production86:[op]}
+ expect((await call(1,'PUT',{rev:0,data:d})).rev).toBe(1)
+ await expect(call(0,'PUT',{rev:1,data})).rejects.toMatchObject({status:409})
+ await expect(call(1,'PUT',{rev:1,data:{...d,production86:[op,{...op,id:'otro',code:' op-86 '}]}})).rejects.toMatchObject({status:422})
+ op.lines[0].qty=2
+ await expect(call(1,'PUT',{rev:1,data:d})).rejects.toMatchObject({status:409})
+})

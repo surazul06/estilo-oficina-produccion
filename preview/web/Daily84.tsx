@@ -77,6 +77,7 @@ export function Reservations({d,save,edit,mid}){
  const m=d.mats.find(x=>x.id===r.mid),back=round((r.delivered||0)-(r.returned||0))
  return <article className="panel84" key={r.id}>
  <div className="top84"><b>{r.project&&r.project+' · '}{r.op}</b><strong>{r.closed||'Activa'}</strong></div>
+ {r.productionId&&<Link to={'/produccion/'+r.productionId}>Ver orden de producción →</Link>}
  <Link to={'/almacen/'+m.id}>{m.nombre} {r.color}</Link>
  <small>{localTime(r.at)} · {r.by||'Registro anterior'} · {m.ubicacion||'Sin ubicación'}</small>
  <p>Reserva de {num(r.initial??r.qty)} {unit(m.unidadCompra,r.initial??r.qty)} · Pendiente {r.closed?0:num(r.qty)} {r.initial!=null&&' · Entregado '+num(r.delivered)+' · Devuelto '+num(r.returned)}</p>

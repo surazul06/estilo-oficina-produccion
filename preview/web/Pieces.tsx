@@ -20,8 +20,9 @@ export function Pieces({d,save,edit}){
 }
 function Bench({d,m,edit,save}){
  const board=m.tipo==='melamina',stock=m.stock.reduce((n,s)=>n+s.cantidad,0),pending=d.pendingLengths.filter(p=>p.mid===m.id)
- const [variant,V]=useState(m.stock[0]?.color||'')
- const [l,L]=useState(board?600:2000),[w,W]=useState(board?400:0),[k,K]=useState(3),[note,N]=useState(''),[qty,Q]=useState(2),[message,show]=useState(''),[sel,choose]=useState('')
+ const query=new URLSearchParams(useLocation().search)
+ const [variant,V]=useState(query.get('color')??(m.stock[0]?.color||''))
+ const [l,L]=useState(Number(query.get('l'))||(board?600:2000)),[w,W]=useState(board?Number(query.get('w'))||400:0),[k,K]=useState(Number(query.get('k')??3)),[note,N]=useState(query.get('op')||''),[qty,Q]=useState(2),[message,show]=useState(''),[sel,choose]=useState('')
  const pieces=d.pieces.filter(p=>p.mid===m.id&&p.n&&(!board||(p.color||'')===variant)).sort((a,b)=>a.l*(a.w||1)-b.l*(b.w||1))
  const usable=pieces.filter(p=>cut(p,l,w,k)),best=usable.find(p=>p.id===sel)||usable[0],rem=best&&cut(best,l,w,k)
  const n=pieces.reduce((a,p)=>a+p.n,0),meters=pieces.reduce((a,p)=>a+p.n*p.l,0)/1000
