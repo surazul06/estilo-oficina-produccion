@@ -29,7 +29,6 @@ export async function ensayar(origen,d,exportar?: (consulta:any)=>Promise<void>)
  try{
  await insertar('usuario',{id:actor,nombre:'Operador RC',correo:'rc@example.invalid',rol:'admin',creado_en:0,actualizado_en:0})
  for(const m of datos.materials){
-  if(['perfil','vidrio','acrilico'].includes(m.tipo))avisos.add('Ampliar los tipos en el validador oficial de materiales.')
   await insertar('material',m)
  }
  const db=drizzle(cliente) as any

@@ -1,8 +1,8 @@
 import {normalizarTexto as norm} from '../../src/domain/texto'
 
 // Rehearsal of the material and stock projection. Never connects to a database.
-const types=new Set(['tablero','tubo','accesorio','pintura','herramienta','insumo','embalaje','electrico','otro'])
-export function stage(d,extended=false){
+const types=new Set(['tablero','tubo','perfil','vidrio','acrilico','accesorio','pintura','herramienta','insumo','embalaje','electrico','otro'])
+export function stage(d,extended=true){
  const materials=[],stock=[],issues=[],ids=new Set(),names=new Set()
  for(const m of d.mats){
   const warn=message=>issues.push({id:m.id,name:m.nombre,message})
@@ -11,7 +11,7 @@ export function stage(d,extended=false){
   const start=issues.length
   if(!m.id||ids.has(m.id)||!name||names.has(name))warn('Nombre o identificador ausente o repetido')
   names.add(name);ids.add(m.id)
-  if(!types.has(type)&&!(extended&&["perfil","vidrio","acrilico"].includes(type)))warn('Tipo pendiente de homologación · '+m.tipo)
+  if(!types.has(type)||(!extended&&['perfil','vidrio','acrilico'].includes(type)))warn('Tipo pendiente de homologación · '+m.tipo)
   if(!m.unidadCompra||!m.unidadConsumo||!Number.isFinite(m.factorConversion)||m.factorConversion<=0||
    !Number.isFinite(m.merma??0)||(m.merma??0)<0||m.merma>1)warn('Revisar unidad, conversión o merma')
   if(m.tipo==='melamina'&&m.unidadCompra!=='plancha')warn('Verificar conteo por planchas')

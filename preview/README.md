@@ -1,4 +1,4 @@
-# Estilo Oficina · Operaciones V9.5 · evaluación en Vercel Preview
+# Estilo Oficina · Operaciones V9.6 · evaluación en Vercel Preview
 
 No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
 
@@ -173,3 +173,21 @@ El prefijo rc95_ identifica una réplica de las 30 tablas de las 18 migraciones 
 3. Probar con personas distintas en Planta, Almacén, Consulta y Administración. Con dos sesiones en la misma revisión, guardar cambios simultáneos. Comprobar que la segunda recibe el conflicto, descargar sus cambios pendientes y conciliarlos con la versión vigente. Ensayar la recepción parcial y final, el consumo de materiales y el cierre de la OP.
 4. Antes del corte oficial, completar los tipos adicionales del validador, aprobar los vínculos de usuarios y proyectos, validar estaciones ambiguas y adjuntos, medir tiempos con carga real y comprobar la recuperación desde una copia independiente de Turso y Blob. Las cinco versiones en la misma base cubren el documento y las referencias, no los archivos binarios ni la pérdida del servicio.
 5. Ante un fallo, detener la edición, conservar los respaldos de ambas versiones y volver al enlace V9.4 solo tras identificar los cambios posteriores. Reproducir y conciliar esos cambios en una base aislada. No ejecutar borrados, repoblar producción ni promover este despliegue. La salida oficial requiere una publicación independiente y autorización.
+
+## V9.6 · Candidata de operación piloto
+
+Aplicar esta sección en lugar de las instrucciones de las versiones anteriores. Rama de prueba codex/almacen-v8-preview. No promover el despliegue. Los únicos cambios en src amplían los tipos de materiales en Zod y en la declaración TypeScript de la columna de Drizzle. La columna sigue siendo TEXT sin restricción SQL de enumeración. No se requiere alterar esa columna ni modificar las 18 migraciones originales.
+
+La instalación importa la revisión de V9.5 una vez. El prefijo eo96_ identifica la capa operativa, rc96_ las 30 tablas del modelo oficial y ext96_ las 15 tablas adicionales de la candidata. Los tres grupos se actualizan en la misma transacción. Los detalles no normalizados se conservan en los registros operativos. El mecanismo de sincronización continúa intercambiando el documento de equipo, con el límite de 1,5 MB. Las sesiones conservan el servicio de identidad de pruebas. No editar las tablas directamente ni introducir operaciones nuevas en V9.5.
+
+### Prueba de aceptación
+
+1. Ingresar por Equipo con cuentas de prueba independientes. En Administración abrir Revisión de datos, verificar la copia y revisar diferencias de saldo, movimientos, reservas y pendientes del Excel. No cerrar diferencias sin conteo físico.
+2. Crear un proyecto, vincular una OP a una ficha publicada y reservar materiales. Con Almacén, solicitar los faltantes. Con Administración registrar la compra. Recibir parcialmente y comprobar el stock antes de completar la recepción.
+3. En Planta registrar inicio, bloqueo, reanudación y parte. Verificar el costo como administrador. Confirmar que Consulta no puede editar y que Planta no puede modificar saldos.
+4. Repetir el guardado desde dos cuentas sobre la misma versión. Descargar los cambios pendientes si aparece un conflicto. Verificar la revisión actual antes de conciliar.
+5. Ejecutar Verificar copia y Crear respaldo. Conservar la referencia en el registro interno de aceptación. Los respaldos de Blob incluyen los archivos identificados mediante UUID y el documento de trabajo. La cuenta privada de pruebas contiene originales y copias. Las cinco versiones SQL rotan por separado. Los respaldos completos se generan al desplegar y a petición del administrador. Las copias en Blob no se eliminan automáticamente.
+
+### Recuperación y criterios de parada
+
+El instalador verifica la huella de cada archivo y reconstruye datos y adjuntos en memoria mediante restore96.ts. El ensayo no restaura credenciales ni sesiones. No aceptar el piloto ante diferencias sin explicar, fallos de integridad, permisos incorrectos o pérdida de adjuntos. Detener las escrituras y conservar ambas revisiones antes de volver a V9.5. Los cambios posteriores al corte deben conciliarse. Para producción aún se necesita una copia independiente del proveedor, la aceptación de los responsables y una publicación separada.

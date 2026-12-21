@@ -29,3 +29,6 @@ body:has(.rail90) :is(.primary85,.action,.go90,.light90){min-height:42px}
 .metricas95>div{border:1px solid var(--line);padding:12px;border-radius:12px;font-size:13px}
 .metricas95 b{display:block;font-size:23px;color:var(--navy)}
 @media(max-width:540px){.control95 button{width:100%;min-height:46px}.metricas95{grid-template-columns:1fr 1fr}}
+.respaldo96{display:flex;align-items:center;justify-content:space-between;gap:16px;background:#f5f8fa;border:1px solid var(--line);padding:16px;border-radius:12px;margin-block:16px}
+.respaldo96 p{margin:6px 0 0}.respaldo96 button{flex:none}.control95 [role=status]{overflow-wrap:anywhere}
+@media(max-width:620px){.respaldo96{display:grid;grid-template-columns:1fr}.respaldo96 button{min-height:44px;width:100%}}

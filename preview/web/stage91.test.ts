@@ -4,7 +4,7 @@ import {stage} from './stage91'
 const m={id:'m',tipo:'melamina',nombre:'Roble',unidadCompra:'plancha',unidadConsumo:'plancha',factorConversion:1,stock:[{color:'Natural',cantidad:4,actualizadoEn:'2026-12-21'}]}
 test('V9.1 · ensayo reversible en SQLite en memoria, sin mezclar perfiles y tubos',()=>{
  const d={mats:[m,{...m,id:'p',tipo:'perfil',nombre:'Perfil L'}]},original=structuredClone(d)
- const {materials,stock,issues}=stage(d)
+ const {materials,stock,issues}=stage(d,false)
  expect(stage(d,true).materials.map(x=>x.tipo)).toEqual(['tablero','perfil'])
  expect(stage({mats:[{...m,tipo:'desconocido'}]},true).materials).toHaveLength(0)
  expect(issues.map(x=>x.id)).toEqual(['p'])
@@ -27,5 +27,5 @@ test('V9.1 · excluye materiales completos si una variante no es válida',()=>{
 })
 import {rehearse} from '../rehearse91'
 test('V9.1 · el ensayo compara unidades y cantidades y revierte las dos tablas',()=>{
- expect(rehearse({mats:[m,{...m,id:'p',tipo:'perfil',nombre:'Perfil L'}]})).toEqual({actual:1,propuesta:2,saldos:2,pendientes:0,reversion:true})
+ expect(rehearse({mats:[m,{...m,id:'p',tipo:'perfil',nombre:'Perfil L'}]})).toEqual({actual:2,propuesta:2,saldos:2,pendientes:0,reversion:true})
 })
