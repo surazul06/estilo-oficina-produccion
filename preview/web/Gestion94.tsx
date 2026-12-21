@@ -35,7 +35,7 @@ export function Proyectos(){
  const ops=(d.production86||[]).filter(x=>x.projectId94===p.id)
  return <section key={p.id} className="panel90"><small>{p.codigoOp} · {p.normaAplicable==='expediente'?'Expediente':'MINEDU EBR'}</small><h2>{p.nombre}</h2><p>{p.cliente} · {ops.length} OP vinculadas</p>
  {ops.map(o=><Link className="line90" key={o.id} to={'/produccion/'+o.id}><span>{o.code}<small>{o.product}</small></span>→</Link>)}
- <Link className="more90" to={"/traza?proyecto="+encodeURIComponent("p:"+p.id)}>Ver trazabilidad →</Link>
+ <Link className="more90" to={"/traza?proyecto="+encodeURIComponent("p:"+p.id)}>Ver trazabilidad →</Link>{area==='admin'&&<Link className="more90" to={"/rentabilidad?proyecto="+encodeURIComponent("p:"+p.id)}>Rentabilidad →</Link>}
  {['admin','almacen','editor'].includes(area)&&<Link className="more90" to={'/produccion/nueva?proyecto='+encodeURIComponent(p.id)}>Crear OP para este proyecto →</Link>}</section>})}</div></main>
 }
 export function Actividad(){

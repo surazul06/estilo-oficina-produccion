@@ -52,7 +52,7 @@ function Calendar(ctx){
  const late=pending.filter(o=>o.due&&o.due<=today)
  const alertCount=alertTasks.length+overload.length+late.length
  return <>
- <div className="head85"><div><h1>Control de planta</h1><p>Turnos, recursos y avances · Hora de Lima</p></div><div className="strip85"><Link className="soft85" to="/almacen/escanear">Escanear QR</Link><button className="primary85" onClick={()=>set(day,'Órdenes')}>{admin?'Programar OP':'Ver órdenes'}</button></div></div>
+ <div className="head85"><div><h1>Control de planta</h1><p>Turnos, recursos y avances · Hora de Lima</p></div><div className="strip85"><Link className="soft85" to="/gantt">Ver Gantt</Link><Link className="soft85" to="/almacen/escanear">Escanear QR</Link><button className="primary85" onClick={()=>set(day,'Órdenes')}>{admin?'Programar OP':'Ver órdenes'}</button></div></div>
  <div className="metrics85">{[['Turnos del día',tasks.filter(t=>t.date===day).length,'Agenda'],['En curso ahora',tasks.filter(t=>t.state==='En curso').length,'En curso'],['Sin programar',pending.length,'Pendientes'],['Alertas',alertCount,'Alertas']].map(([label,n,v])=><button key={v} aria-pressed={tab===v} onClick={()=>set(day,v)}>{label}<strong>{n}</strong></button>)}</div>
  <div className="nav88">{['Agenda','Órdenes','En curso','Capacidad','Alertas'].map(v=><button key={v} aria-pressed={tab===v} onClick={()=>set(day,v)}>{v}</button>)}</div>
  {['Agenda','Capacidad','Alertas'].includes(tab)&&<section className="box85">

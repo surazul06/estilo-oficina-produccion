@@ -1,6 +1,10 @@
-# Estilo Oficina · Operaciones V9.8 · evaluación en Vercel Preview
+# Estilo Oficina · Operaciones V9.9 · evaluación en Vercel Preview
 
 No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
+
+## V9.9 · 21 de diciembre de 2026
+
+Consultar [auditoría y reversión](AUDITORIA-V99.md). Gerencia incorpora Rentabilidad para administradores y el calendario Gantt. La campana permite configurar avisos del equipo. La versión toma una copia inicial de la V9.8 en tablas propias del entorno de pruebas. Evitar operar simultáneamente en ambas versiones.
 
 ## Preparación de pruebas
 

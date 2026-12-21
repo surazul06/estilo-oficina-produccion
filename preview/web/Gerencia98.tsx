@@ -1,3 +1,4 @@
+import {Margen,Gantt} from './Panel99'
 import {useEffect,useState} from 'react'
 import {Link,Navigate,useSearchParams} from 'react-router-dom'
 import {db,totals} from './api'
@@ -10,12 +11,12 @@ import {avisos98,clave98,historia98,resumen98} from './gestion98'
 import './gerencia98.css'
 const soles=n=>n==null?'Sin registro':n.toLocaleString('es-PE',{style:'currency',currency:'PEN'})
 const fecha=s=>s?.length===10?s.split('-').reverse().join('/'):new Date(s).toLocaleString('es-PE',{timeZone:'America/Lima',dateStyle:'short',timeStyle:'short'})
-const tabs={gerencia:'Panel gerencial',alertas:'Centro de alertas',traza:'Trazabilidad'}
+const tabs={gerencia:'Panel gerencial',alertas:'Centro de alertas',traza:'Trazabilidad',gantt:'Calendario Gantt',rentabilidad:'Rentabilidad por proyecto'}
 export function Gerencia({vista}){
  const [params,P]=useSearchParams(),[limite,L]=useState(25),[ahora,T]=useState(lima())
  useEffect(()=>{const t=setInterval(()=>T(lima()),30000);return()=>clearInterval(t)},[])
  const admin=area==='admin',key=params.get('proyecto')||'',f=params.get('tipo')||'',mias=params.has('mias')
- if(vista==='gerencia'&&!admin)return <Navigate to="/alertas" replace/>
+ if(['gerencia','rentabilidad'].includes(vista)&&!admin)return <Navigate to="/alertas" replace/>
  const d=db();totals(d)
  const r=inspect(d,ahora),state=replay(d)
  const all=r.jobs.map(j=>({...j,cost:admin?compare(d,state,j.o):null}))
@@ -46,7 +47,9 @@ export function Gerencia({vista}){
  return <main className="hub90 g98">
  <header><div><small>Operaciones · Lima · {ahora.slice(11)}</small><h1>{tabs[vista]}</h1></div>
  <label>Proyecto u orden sin vincular<select value={key} onChange={e=>elegir(e.target.value,'',false)}><option value="">Todos los proyectos</option>{[...grupos].map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label></header>
- <nav>{Object.keys(tabs).filter(k=>k!=='gerencia'||admin).map(k=><Link key={k} aria-current={k===vista?'page':undefined} to={url(k)}>{{gerencia:'Resumen',alertas:'Alertas · '+avisos.length,traza:'Historial'}[k]}</Link>)}</nav>
+ <nav>{Object.keys(tabs).filter(k=>!['gerencia','rentabilidad'].includes(k)||admin).map(k=><Link key={k} aria-current={k===vista?'page':undefined} to={url(k)}>{{gerencia:'Resumen',alertas:'Alertas · '+avisos.length,traza:'Historial',gantt:'Gantt',rentabilidad:'Margen'}[k]}</Link>)}</nav>
+ {vista==='gantt'&&<Gantt key={key} jobs={jobs} ahora={ahora}/>}
+ {vista==='rentabilidad'&&admin&&<Margen key={key} d={d} jobs={jobs} grupos={grupos} clave={key}/>}
  {vista==='gerencia'&&<>
  <div className="kpis98">{fichas.map(([t,n,v,tipo])=><Link key={t} to={url(v,key,tipo)}><span>{t}</span><b>{n}</b></Link>)}</div>
  <div className="cols98"><section className="fin98"><h2>Compras y costos</h2>{[['Compras con IGV',soles(s.compras)],['Pendiente de pago',soles(s.saldo)],['Costo real registrado',soles(s.real)],['Real menos estimado',soles(s.desvio)]].map(([t,n])=><div key={t}>{t}<strong>{n}</strong></div>)}<p>{s.conCosto} de {jobs.length} órdenes con costo real · {s.pares} con estimación comparable. Las compras se muestran por separado.</p></section>

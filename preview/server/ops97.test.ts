@@ -64,3 +64,20 @@ test('V9.8 · conserva V9.7 al sincronizar el nuevo piloto',async()=>{
  expect((await state(almacen96(aislar97(c)),user,'GET')).rev).toBe(1)
  }finally{c.close()}
 })
+import {aislar99} from './ops97.mjs'
+test('V9.9 · ventas sincronizadas sin alterar V9.8 ni exponerlas a consulta',async()=>{
+ const c=await origen()
+ try{
+ await instalar94(env,c);await instalar95(env,c);await instalar96(env,c)
+ await instalar96(env,aislar97(c));await instalar96(env,aislar98(c))
+ const cli=aislar99(c);await instalar96(env,cli)
+ const db=almacen96(cli),a=await state(db,user,'GET')
+ a.data.projects94=[{id:'p',nombre:'Proyecto',cliente:'Cliente',codigoOp:'P-1'}]
+ a.data.finanzas99=[{clave:'p:p',venta:1000,presupuesto:700,otros:0,at:new Date().toISOString(),by:user.id}]
+ await state(db,user,'PUT',a)
+ expect((await instalar96(env,cli)).revision).toBe(2)
+ expect((await state(db,{id:'x',role:'consulta'},'GET')).data.finanzas99).toBeUndefined()
+ expect((await state(db,user,'GET')).data.finanzas99[0].venta).toBe(1000)
+ expect((await state(almacen96(aislar98(c)),user,'GET')).rev).toBe(1)
+ }finally{c.close()}
+})

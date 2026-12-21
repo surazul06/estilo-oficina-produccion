@@ -1,4 +1,5 @@
 const groups={
+ 'Rentabilidad':['finanzas99'],
  'Almacén':['mats','imports','tools','moves','pieces','pendingLengths','cutLog','reservas','resolved94'],
  'Compras':['orders','suppliers85','docs'],
  'Productos':['products87','costs88'],
