@@ -28,6 +28,10 @@ export function createOP(d,input){
   return {offcut:board?{l:l.length,w:l.width}:null,mid:m.id,color:l.color||null,qty:l.qty,unit:m.unidadCompra,length:linear(m)?l.length:null,kerf:linear(m)?l.kerf:null}
  })
  const o={id:crypto.randomUUID(),code,project,product,lines,by:actor(),at:new Date().toISOString(),due:input.due||''}
+ if(input.projectId94){
+  check(d.projects94?.some(x=>x.id===input.projectId94&&x.nombre===project),'El proyecto cambió. Vuelve a seleccionarlo.')
+  Object.assign(o,{projectId94:input.projectId94})
+ }
  ;(d.production86??=[]).unshift(o)
  return o
 }

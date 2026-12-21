@@ -12,7 +12,7 @@ export async function request(op,body?,token=session?.token){
  if(token)headers['x-eo-key']=token
  if(body)headers['content-type']=upload?body.type||'application/octet-stream':'application/json'
  const res=await fetch('/api?op='+op,{method:body?op==='images'?'POST':'PUT':'GET',headers,body:upload?body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(20000)})
- if(!res.ok)throw Object.assign(Error(({401:'Acceso no válido o revocado',403:'Sin permiso',409:'Hay cambios de otra persona',413:'El archivo o inventario supera el límite',503:'Servicio de prueba sin configurar'})[res.status]||'No se pudo conectar al servicio de prueba'),{status:res.status})
+ if(!res.ok)throw Object.assign(Error(({401:'Acceso no válido o revocado',403:'Sin permiso',409:'Hay cambios de otra persona',422:'Revisa unidades, piezas, referencias o cantidades antes de sincronizar',413:'El archivo o inventario supera el límite',503:'Servicio de prueba sin configurar'})[res.status]||'No se pudo conectar al servicio de prueba'),{status:res.status})
  if(replica&&op==='status')return {...await res.json(),images:false}
  return op.startsWith('file&')&&!body?res.blob():res.json()
 }

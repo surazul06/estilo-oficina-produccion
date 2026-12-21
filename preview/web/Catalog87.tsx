@@ -1,3 +1,4 @@
+import {CampoProyecto} from './Gestion94'
 import {Reader,Parts,Cutting,Costing} from './Engineering88'
 import {useState} from 'react'
 import {Link,useNavigate,useParams} from 'react-router-dom'
@@ -141,7 +142,7 @@ function Sheet({d,p,v,go,send,busy,fail}){
  {error?<p role="alert">{error}</p>:<><b>{sim.rows.filter(r=>r.request>0).length} {sim.rows.filter(r=>r.request>0).length===1?'material':'materiales'} por comprar</b><p>{sim.rows.filter(r=>r.blocked).length} por verificar · El cálculo usa el saldo libre. Simular no mueve stock.</p></>}
  {live&&edit?<form onSubmit={e=>{e.preventDefault();send('orden',{...Object.fromEntries(new FormData(e.currentTarget)),rev:v.rev,units:n})}}>
  <label>Orden de producción<input required maxLength={60} name="code" placeholder="Código nuevo de OP"/></label>
- <label>Proyecto<input required name="project" maxLength={80}/></label>
+ <CampoProyecto d={d}/>
  <label>Entrega prevista<input type="date" name="due"/></label>
  <button className="primary85" disabled={busy||!sim}>Crear OP desde ficha</button><small>Si reutilizas un código, la OP vinculará pedidos y reservas anteriores. Confirma el saldo en Producción.</small></form>:<p>{draft?'Pendiente de publicación por Administración.':!live?'Para fabricar abre la revisión vigente.':'Solo consulta.'}</p>}
  </section>

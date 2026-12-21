@@ -1,3 +1,4 @@
+import {CampoProyecto} from './Gestion94'
 import {useState} from 'react'
 import {Link,useNavigate,useParams} from 'react-router-dom'
 import {normalizarTexto as norm} from '../../src/domain/texto'
@@ -43,6 +44,7 @@ function List({d,ops}){
  const shown=cards.filter(groups[filter]).filter(({o,rows})=>norm([o.code,o.product,o.project,...rows.map(r=>r.m.nombre)].join(' ')).includes(norm(q)))
  return <>
  <div className="head85"><div><h1>Producción</h1><p>Disponibilidad de materiales por orden de trabajo</p></div>{edit&&<Link className="primary85" to="/produccion/nueva">＋ Nueva orden</Link>}</div>
+ <Link className="soft85" to="/proyectos">Proyectos y clientes →</Link>
  <div className="metrics85">{Object.entries(groups).map(([key,test])=><button key={key} aria-pressed={filter===key} onClick={()=>F(key)}>{key}<strong>{cards.filter(test).length}</strong></button>)}</div>
  {edit&&<Link className="soft85" to="/productos">Crear OP desde un producto y su lista de materiales →</Link>}
  <Link className="soft85" to="/planta">Calendario y control de planta →</Link>
@@ -69,7 +71,7 @@ function New({d,run}){
  <Link className="soft85" to="/productos">Usar una ficha técnica en lugar de ingresar los materiales a mano →</Link>
  <form onSubmit={submit}><div className="box85 fields85">
  <label>Código de OP<input required name="code" maxLength={60} placeholder="OP-001"/></label>
- <label>Proyecto<input required name="project" maxLength={80} placeholder="Nombre del proyecto"/></label>
+ <CampoProyecto d={d}/>
  <label>Producto o lote<input required name="product" maxLength={120} placeholder="20 escritorios"/></label>
  <label>Entrega prevista<input type="date" name="due"/></label></div>
  <p>Usa el mismo código para vincular pedidos y reservas anteriores de esa OP. Revisa el código antes de guardar.</p>

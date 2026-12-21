@@ -1,3 +1,4 @@
+import {almacen94} from './unified94.ts'
 import {piloto,estado93} from './pilot93.ts'
 import {allowed,settings} from './service.mjs'
 import {ejecutar92} from './runtime92.ts'
@@ -23,19 +24,24 @@ export default async function handler(req,res){
  if(op==='file'&&typeof body==='string')body=Buffer.from(body,'base64')
  if(op!=='file'&&(typeof body==='string'||Buffer.isBuffer(body)))body=JSON.parse(body.toString())
  }
- if(op==='rc93'){
-  if(!allowed(e)||!settings(e).sql||req.method!=='PUT'||!req.headers['x-eo-key'])return res.writeHead(403).end('{}')
-  const cookie='__Host-eo93'
-  const token=req.headers.cookie?.split(/; */).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)
-  const r=await piloto(e,database(),req.headers['x-eo-key'],token,body)
-  if(body.action==='entrar'||body.action==='salir'){
-   const value=body.action==='entrar'?r.token:''
+ const clave=req.headers['x-eo-key']
+ const cookie='__Host-eo94'
+ const token=req.headers.cookie?.split(/; */).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)
+ const acceso=()=>almacen94(database())
+ if(op!=='status'){
+  if(!allowed(e)||!settings(e).sql||!clave)return res.writeHead(403).end('{}')
+  if(op==='sesion94'&&req.method==='PUT'&&['entrar','salir'].includes(body?.action)){
+   const user=await serve(e,{op:'me',method:'GET',key:clave},acceso)
+   const s=await piloto(e,database(),clave,token,{action:body.action,unificada:true})
+   const value=body.action==='entrar'?s.token:''
    res.setHeader('Set-Cookie',cookie+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+(value?28800:0))
-   delete r.token
+   return res.end(JSON.stringify(user))
   }
-  return res.end(JSON.stringify(r))
+  if(op==='rc93')return res.writeHead(404).end('{}')
+  if(!token)return res.writeHead(401).end('{}')
+  await piloto(e,database(),clave,token,{action:'verificar',unificada:true})
  }
- const result=await serve(e,{key:req.headers['x-eo-key'],method:req.method,op,body,mime,file:url.searchParams.get('id')},database,{get,put,list},fetch,ejecutar92)
+ const result=await serve(e,{key:clave,method:req.method,op,body,mime,file:url.searchParams.get('id')},acceso,{get,put,list},fetch,ejecutar92)
  if(result.binary){
  res.setHeader('Content-Type',result.type)
  res.setHeader('Content-Disposition','attachment')
@@ -44,6 +50,7 @@ export default async function handler(req,res){
  if(op==='status'){
   const prueba=await diagnostico()
   result.rc92=prueba
+  result.rc94=result.sql&&await database().execute("SELECT revision FROM eo94_control WHERE id=1").then(r=>r.rows.length===1).catch(()=>false)
   result.rc93=result.sql&&await estado93(database()).then(()=>true).catch(()=>false)
  }
  return res.end(JSON.stringify(result))

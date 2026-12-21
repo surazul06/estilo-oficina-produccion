@@ -8,6 +8,7 @@ const same=(a,b)=>norm(a||'')===norm(b||'')
 export function inspect(d,now=lima()){
  const today=now.slice(0,10),excel=review(d),issues=[]
  const issue=(group,label,message,to)=>issues.push({group,label,message,to})
+ for(const [i,x] of (d.review94||[]).entries())if(!d.resolved94?.[i])issue('Conciliación',x.nombre,'Equipo '+(x.actual??'sin conteo')+' · piloto '+x.piloto+' · '+(x.color||'sin color'),'/almacen/'+x.mid)
  for(const m of d.mats){
   const to='/almacen/'+m.id
   if(!m.stock.length)issue('Inventario',m.nombre,'Sin conteo',to)

@@ -11,7 +11,7 @@ import {ref} from './purchasing85'
 import {Readiness} from './Review91'
 import icons from './ico.json'
 const modules=[['Inicio','/inicio','layout-grid'],['Almacén','/almacen','warehouse'],['Compras','/pedidos','shopping-cart'],['Productos','/productos','box'],['Producción','/produccion','clipboard-list'],['Planta','/planta','calendar-days']]
-const extras=[['Revisión de datos','/revision','circle-check'],['Escanear QR','/almacen/escanear','scan-line'],['Edición rápida','/edicion','pencil'],['Equipo y accesos','/equipo','sliders-horizontal']].filter(x=>x[1]!=="/edicion"||["admin","editor","almacen"].includes(area))
+const extras=[['Proyectos','/proyectos','clipboard-list'],['Actividad','/actividad','clock'],['Revisión de datos','/revision','circle-check'],['Escanear QR','/almacen/escanear','scan-line'],['Edición rápida','/edicion','pencil'],['Equipo y accesos','/equipo','sliders-horizontal']].filter(x=>x[1]!=="/edicion"||["admin","editor","almacen"].includes(area))
 function Icon({n,size=19}){return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{__html:icons[n]||icons.box}}/>}
 const purchase='/pedidos?estado='
 const date=s=>s?new Date(s+'T12:00:00Z').toLocaleDateString('es-PE',{day:'numeric',month:'short',timeZone:'America/Lima'}):'Sin fecha'
@@ -19,7 +19,7 @@ const cash=n=>n.toLocaleString('es-PE',{style:'currency',currency:'PEN'})
 const route=t=>'/planta/'+t.op+'?tarea='+t.id
 function Search({data,close}){
  const [q,Q]=useState('')
- const list=[...modules,...extras,...data.mats.map(m=>[m.nombre,'/almacen/'+m.id,'package',['Material',m.ubicacion,...m.stock.map(s=>s.color)].filter(Boolean).join(' · ')]),
+ const list=[...modules,...extras,...(data.projects94||[]).map(x=>[x.codigoOp+" · "+x.nombre,"/proyectos?buscar="+encodeURIComponent(x.codigoOp),"clipboard-list",x.cliente]),...data.mats.map(m=>[m.nombre,'/almacen/'+m.id,'package',['Material',m.ubicacion,...m.stock.map(s=>s.color)].filter(Boolean).join(' · ')]),
  ...(data.products87||[]).map(p=>[p.sku+' · '+(p.versions.at(-1)||p.draft).name,'/productos/'+p.id,'box','Producto']),
  ...(data.production86||[]).map(o=>[o.code+' · '+o.product,'/produccion/'+o.id,'clipboard-list','Producción · '+o.project]),
  ...data.orders.map(p=>[ref(p)+' · '+(p.proyecto||'Reposición'),'/pedidos/'+p.id,'shopping-cart',['Compras',p.op,...p.lineas.map(x=>x.material)].filter(Boolean).join(' · ')])]
@@ -39,10 +39,10 @@ export function Shell({data}){
  <Link className="brand90" to="/inicio"><span className="mark90"><i/><i/><i/></span><strong>Estilo Oficina<small>OPERACIONES</small></strong></Link>
  <small className="label90">GESTIÓN</small><nav aria-label="Módulos">{modules.map(nav)}</nav>
  <div className="tools90"><small className="label90">HERRAMIENTAS</small>{extra.map(nav)}</div>
- <footer><span>V9.3</span> Entorno de prueba</footer></header>
+ <footer><span>V9.4</span> Entorno de prueba</footer></header>
  <div className="top90"><b><span>Estilo Oficina</span><i>/</i>{current[0]}</b>
  <button onClick={open} aria-label="Buscar o ir a otro módulo"><Icon n="search" size={17}/><span>Buscar en la plataforma</span><kbd>⌘ K</kbd></button>
- <Link to="/equipo" className="person90"><strong>{(session?.id||'EO').slice(0,2).toUpperCase()}</strong><span>{team?session.id:'Entrar al equipo'}<small>{team?profiles[area][0]:'V9.3 · Pruebas'}</small></span></Link>
+ <Link to="/equipo" className="person90"><strong>{(session?.id||'EO').slice(0,2).toUpperCase()}</strong><span>{team?session.id:'Entrar al equipo'}<small>{team?profiles[area][0]:'V9.4 · Pruebas'}</small></span></Link>
  <button className="menu90" aria-label="Herramientas" onClick={open}><Icon n="menu"/></button>
  </div>
  <dialog className="find90" ref={dialog} onClose={()=>A(false)} onClick={e=>{if(e.target===dialog.current)close()}} aria-label="Buscador y herramientas">{active&&<Search data={data} close={close}/>}</dialog></>
@@ -81,13 +81,14 @@ export function Overview(){
  {tasks.slice(0,5).map(t=><Link className="line90" key={t.id} to={route(t)}><b>{clock(t.start)}</b><span>{t.station} · {t.worker}</span><small>{t.state}</small></Link>)}
  </section></div><aside>
  <section className="panel90"><h2>Pendientes</h2>
- <Row icon="file-spreadsheet" label="Revisiones de Excel" n={r.excel.total} to="/almacen/importaciones"/>
+ <Row icon="clipboard-list" label="Proyectos" n={d.projects94?.length||0} to="/proyectos"/>
+ <Row icon="file-spreadsheet"  label="Revisiones de Excel" n={r.excel.total} to="/almacen/importaciones"/>
  <Row icon="shopping-cart" label="Por cotizar" n={r.quotes} to={purchase+'Por cotizar'}/>
  <Row icon="package-check" label="Por recibir" n={r.incoming} to={purchase+'Por recibir'}/>
  <Row icon="triangle-alert" label="Incidencias de planta" n={r.alerts.length} to="/planta?vista=Alertas"/>
  <Row icon="circle-alert" label="Cruces por revisar" n={r.issues.length} to="/revision"/></section>
  {area==='admin'&&<Link className="money90" to="/resumen"><span>Saldo por pagar <Icon n="arrow-up-right"/></span><strong>{cash(ks.reduce((s,k)=>s+Math.max(0,k.pendiente),0))}</strong><small>Compras aprobadas · Incluye IGV</small></Link>}
- <section className="panel90"><h2>Datos del equipo</h2><p>{d.mats.length} materiales · {(d.products87||[]).filter(p=>p.versions.length).length} productos publicados</p><p>{d.imports.find(x=>!x.undone)?.name||'Sin Excel activo'}</p><Link className="more90" to="/revision">Revisar datos · {issues} →</Link></section>
+ <section className="panel90"><div className="spread90"><h2>Datos del equipo</h2><Link className="more90" to="/actividad">Actividad →</Link></div><p>{d.mats.length} materiales · {(d.products87||[]).filter(p=>p.versions.length).length} productos publicados</p><p>{d.imports.find(x=>!x.undone)?.name||'Sin Excel activo'}</p><Link className="more90" to="/revision">Revisar datos · {issues} →</Link></section>
  </aside></div></main>
 }
 export function Audit(){

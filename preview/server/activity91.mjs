@@ -1,8 +1,8 @@
 const groups={
- 'Almacén':['mats','imports','tools','moves','pieces','pendingLengths','cutLog','reservas'],
+ 'Almacén':['mats','imports','tools','moves','pieces','pendingLengths','cutLog','reservas','resolved94'],
  'Compras':['orders','suppliers85','docs'],
  'Productos':['products87','costs88'],
- 'Producción':['production86'],
+ 'Producción':['production86','projects94'],
  'Planta':['plant89'],
  'Accesos':['scopes90','disabled91']
 }

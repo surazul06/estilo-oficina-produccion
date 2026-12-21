@@ -1,4 +1,4 @@
-# Estilo Oficina · Operaciones V9.3 · evaluación en Vercel Preview
+# Estilo Oficina · Operaciones V9.4 · evaluación en Vercel Preview
 
 No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
 
@@ -153,3 +153,11 @@ Desde Equipo y sincronización, elegir Abrir piloto persistente. El piloto tiene
 - Almacén admite conteo y solicitud. Planta puede solicitar. Administración registra además compra, modelo y proyecto. Administración y Almacén reciben contra una compra. Cada mutación pasa por la ruta Hono con sus validaciones y queda en una transacción con la revisión y el historial. Actualizar antes de repetir una acción ante una versión distinta. Las últimas 30 operaciones se muestran en Actividad.
 - Los datos complementarios de la V9.2 permanecen para conciliación en eo93_origen. La planificación detallada, BOM avanzada, reservas y retazos no se sincronizan con las escrituras del piloto. Evitar usarlo para comprometer stock real. Las identidades son de prueba y las referencias históricas no acreditan autoría oficial.
 - Para volver al flujo anterior, salir del piloto. No borrar ni sobrescribir el documento inicial ni las tablas de V9.3. Antes de cualquier corte real se requiere reconciliar diferencias, probar restauración de datos y adjuntos y obtener conformidad de cada área.
+
+## V9.4 · Área compartida de pruebas
+
+Entrar por #/equipo con la clave de pruebas. La sesión requiere la clave y una cookie HttpOnly de ocho horas. Proyectos, Actividad y los módulos operativos usan la misma versión. Para probar, crear un proyecto, abrir una OP desde su tarjeta y comprobar en otra sesión la OP vinculada tras la sincronización. Los ejemplos locales y el ensayo temporal de V9.2 son independientes.
+
+El instalador necesita la fuente eo_v81 y el piloto V9.3 inicializados. Solo la primera ejecución importa ambos. Conserva la fuente compartida y aplica los ajustes y recepciones identificados en el historial del piloto. Si la versión de origen cambió, los saldos discrepantes se revisan en Revisión de datos. Administración verifica el conteo físico después de actualizar la ficha. Dejar de editar en los enlaces antiguos, que mantienen sus propias copias. Si se vuelve a una URL previa, exportar antes los cambios de V9.4 y conciliar por separado.
+
+El esquema eo94 guarda registros JSON por fila en 20 tablas y metadatos en eo94_control. Cinco vistas exponen stock, revisiones, BOM, partes y líneas de pedido. Cada guardado reemplaza las colecciones modificadas en una transacción con control de versión. Los adjuntos siguen en el Blob privado de prueba. La validación de compatibilidad usa la réplica temporal de las 18 migraciones. Sigue pendiente una migración al esquema definitivo, pruebas con usuarios y un ensayo de restauración antes de cualquier salida oficial.

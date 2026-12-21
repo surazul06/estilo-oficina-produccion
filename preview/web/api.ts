@@ -72,7 +72,7 @@ export async function api(path,opt={}){
  const all=orders.flatMap(p=>p.lineas.map(l=>({l,p}))),pairs=all.flatMap(v=>v.l.compras.map(k=>({...v,k}))),visible=puedeVerPrecios(rol)
  const subset=(x)=>visible?x:{...x,lineas:x.lineas.map(({compras,cotizaciones,...l})=>l)}
  if(method=='GET'){
- if(type=='proyectos')return id?projects.find(x=>x.id==id):projects
+ if(type=='proyectos'){const lista=team?(d.projects94||[]).map(x=>({...x,items:[]})):projects;return id?lista.find(x=>x.id==id):lista}
  if(type=='archivos')return {url:await urlArchivo(id)}
  if(type=='materiales'){
  if(!id)return Promise.all(mats.map(async x=>({...x,imagenUrl:x.archivoId?await urlArchivo(x.archivoId):x.imagenUrl,libre:x.stock.length?x.stock.reduce((sum,c)=>sum+plan(d,x,c.color).available,0):null})))
@@ -166,6 +166,22 @@ export async function api(path,opt={}){
  Object.assign(m,input)
  }
  if(act==='imagen')logChange(d,m,'Foto · '+(m.photo?.source||'Retirada'),session?.id||rol)
+ }else if(type==='conciliar'){
+  check(rol==='admin')
+  const x=d.review94[input.index]
+  const saldo=d.mats.find(m=>m.id===x.mid)?.stock.find(s=>eq(s.color,x.color))
+  check(saldo&&saldo.cantidad===input.qty,'El conteo difiere del saldo. Actualiza la ficha y vuelve a verificar.')
+  result={qty:input.qty,by:session.id,at:now()}
+  ;(d.resolved94??={})[input.index]=result
+  message='Conteo verificado'
+ }else if(type==='proyectos'){
+  check(rol==='admin')
+  const nombre=input.nombre.trim(),cliente=input.cliente.trim(),codigoOp=input.codigoOp.trim()
+  check(nombre&&cliente&&codigoOp,'Completa los datos del proyecto.')
+  const lista=d.projects94??=[]
+  check(!lista.some(x=>norm(x.codigoOp)===norm(codigoOp)),'Ese código ya está en uso.')
+  result={id:uid(),nombre,cliente,codigoOp,normaAplicable:input.normaAplicable,creadoEn:now(),by:actor()}
+  lista.unshift(result);message='Proyecto registrado'
  }else if(type==='proveedores'){
  allow('compra.registrar')
  const nombre=input.nombre.trim(),key85=norm(nombre)

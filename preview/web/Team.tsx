@@ -16,8 +16,9 @@ function replace(r){
  sessionStorage.setItem(revKey,String(r.rev))
  sessionStorage.removeItem(dirtyKey)
 }
-function exit(){
+async function exit(){
  if(dirty()&&!confirm('Quedan cambios sin sincronizar. ¿Descartar esta copia de la pestaña?'))return
+ try{await request('sesion94',{action:'salir'})}catch{}
  for(const name of [ticket,'eo:81:work',revKey,dirtyKey])sessionStorage.removeItem(name)
  location.reload()
 }
@@ -48,6 +49,7 @@ export function Connection({sample}){
  }
  }
  }
+ if(dirty())setTimeout(sync,250)
  confirmSync(!dirty());set(dirty()?'Cambios pendientes':'Versión '+rev()+' · sincronizada')
   }catch(e){
  if(!dirty()&&[401,403].includes(e.status)){
@@ -110,7 +112,7 @@ export function Team(){
  if(!/^[a-f0-9]{64}$/.test(token)){say('La clave privada debe tener 64 caracteres hexadecimales. Comprueba que la copiaste completa.');return}
  wait(true)
  try{
- const user=await request('me',undefined,token)
+ const user=await request('sesion94',{action:'entrar'},token)
  const r=await request('state',undefined,token)
  replace(r)
  sessionStorage.setItem(ticket,JSON.stringify({...user,area:r.area||user.role,token,active:true}))
@@ -124,16 +126,15 @@ export function Team(){
  try{const r=await request('state');replace(r);location.reload()}catch(e){say(e.message)}
  }
  return <section className="v6"><h1>Equipo y sincronización</h1>
- <p className="desc">V9.3 · Entorno de pruebas independiente. El inventario local y el compartido se mantienen separados.</p>
- {team&&<section className="box"><h2>Piloto persistente · V9.3</h2><p>Trabaja en una base compartida de pruebas. Los cambios se conservan al salir y se mantienen separados del inventario anterior.</p><Link className="go90" to="/piloto">Abrir piloto persistente</Link></section>}
+ <p className="desc">V9.4 · Entorno de pruebas. Al entrar, todos los módulos trabajan con la misma versión del equipo.</p>
  {team&&session.role==='admin'&&<AbrirReplica/>}
  {team&&<Access/>}
  <details className="box diag82"><summary>Estado de los servicios</summary>
- {info?Object.entries({sql:'Inventario · Turso',files:'Adjuntos · Blob privado',users:'Acceso individual',images:'Imágenes · Serper'}).map(([k,t])=><div key={k} className="v6line"><b>{t}</b><span>{info[k]?(k==='sql'||k==='files'?'Conectado':'Configurado'):'Pendiente'}</span></div>):'Consultando…'}</details>
+ {info?Object.entries({sql:'Inventario · Turso',files:'Adjuntos · Blob privado',users:'Acceso individual',images:'Imágenes · Serper',rc94:'Módulos integrados'}).map(([k,t])=><div key={k} className="v6line"><b>{t}</b><span>{info[k]?(k==='sql'||k==='files'?'Conectado':'Configurado'):'Pendiente'}</span></div>):'Consultando…'}</details>
  {team?<div className="box"><h2>{session.id} · {session.area||session.role}</h2>
  <p>Los cambios se envían automáticamente. La copia en esta pestaña se comprueba cada 12 segundos.</p>
  <div className="v6actions"><button className="sub" onClick={refresh}>Recuperar versión del equipo</button><button className="sub" onClick={()=>{
- const url=URL.createObjectURL(new Blob([storage.getItem(key)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='respaldo-v92.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
+ const url=URL.createObjectURL(new Blob([storage.getItem(key)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='respaldo-v94.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
  }}>Descargar copia sin adjuntos</button><button className="sub" onClick={exit}>Cerrar sesión</button></div></div>:
  info?.users&&info?.sql?<form className="box vform" onSubmit={enter}><h2>Inventario compartido</h2><label>Clave privada de pruebas<input name="key" type="password" autoComplete="current-password" autoCapitalize="none" spellCheck={false} aria-describedby="key-help" required/></label><p id="key-help">Pega la clave privada que guardaste al crear tu acceso. La huella SHA-256 solo sirve para la activación.</p><button disabled={loading} className="action">Entrar al inventario compartido</button></form>:<p className="box">El acceso compartido requiere una base de prueba y usuarios configurados. Puedes seguir trabajando en este navegador.</p>}
  {!team&&<PersonalKey/>}

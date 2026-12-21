@@ -1,3 +1,4 @@
+import {normalizarTexto} from '../../src/domain/texto.ts'
 import {enabled,record} from './activity91.mjs'
 import {profile,read90,merge90} from './access90.mjs'
 import {validatePlant} from './plant89.mjs'
@@ -29,7 +30,7 @@ function terms(data){
  return JSON.stringify([data.suppliers85||[],terms])
 }
 export async function state(db,user,method,body,head=false,users=[]){
- const row=(await db.execute('SELECT revision, actor, saved '+(head?", json_extract(payload,'$.disabled91') as disabled":', payload')+' FROM eo_v81 WHERE id=1')).rows[0]
+ const row=db.leer94?await db.leer94(head):(await db.execute('SELECT revision, actor, saved '+(head?", json_extract(payload,'$.disabled91') as disabled":', payload')+' FROM eo_v81 WHERE id=1')).rows[0]
  if(method==='GET'){
   if(!row)return {rev:0}
   const doc=head?null:JSON.parse(row.payload)
@@ -63,7 +64,7 @@ export async function state(db,user,method,body,head=false,users=[]){
  }
  for(const old of previous.production86||[]){
   const next=ops.find(x=>x.id===old.id)
-  if(!next||old.code!==next.code||JSON.stringify(old.lines)!==JSON.stringify(next.lines))fail(409)
+  if(!next||old.projectId94!==next.projectId94||old.code!==next.code||JSON.stringify(old.lines)!==JSON.stringify(next.lines))fail(409)
  }
  try{validateCatalog(data,previous,user.role==='admin',user.id)}catch{fail(422)}
  if(user.role!=='admin'){
@@ -79,6 +80,23 @@ export async function state(db,user,method,body,head=false,users=[]){
  data.history91=record(previous,data,user,users,rev+1,saved)
  const payload=JSON.stringify(data)
  if(Buffer.byteLength(payload)>1500000)fail(413)
+ if(db.guardar94){
+  if(user.role!=='admin'&&JSON.stringify(data.projects94)!==JSON.stringify(previous.projects94))fail(403)
+  if(JSON.stringify(data.resolved94)!==JSON.stringify(previous.resolved94)){
+   if(user.role!=='admin')fail(403)
+   for(const [k,x] of Object.entries(previous.resolved94||{}))if(JSON.stringify(data.resolved94?.[k])!==JSON.stringify(x))fail(409)
+   for(const [k,x] of Object.entries(data.resolved94||{})){
+    if(previous.resolved94?.[k])continue
+    const issue=previous.review94?.[k]
+    if(!/^(0|[1-9]\d*)$/.test(k)||!issue||x?.by!==user.id||!Number.isFinite(x.qty))fail(422)
+    const item=data.mats.find(m=>m.id===issue.mid)
+    const saldo=item?.stock.find(s=>normalizarTexto(s.color||'')===normalizarTexto(issue.color||''))
+    if(saldo?.cantidad!==x.qty)fail(422)
+   }
+  }
+  await db.guardar94(data,previous,rev,user.id,saved)
+  return {rev:rev+1,by:user.id,at:saved}
+ }
  const result=await db.execute(rev?{sql:'UPDATE eo_v81 SET revision=revision+1,payload=?,actor=?,saved=? WHERE id=1 AND revision=?',args:[payload,user.id,saved,rev]}:{sql:'INSERT OR IGNORE INTO eo_v81(id,revision,payload,actor,saved) VALUES(1,1,?,?,?)',args:[payload,user.id,saved]})
  if(result.rowsAffected!==1)fail(409)
  return {rev:rev+1,by:user.id,at:saved}
@@ -97,7 +115,7 @@ export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92){
    const result=await blob.list({prefix:'v81/health/',limit:1,token:e.V81_BLOB_TOKEN,abortSignal:AbortSignal.timeout(6000)})
    files=Array.isArray(result.blobs)
   }catch{ /* No devolver rutas ni errores del proveedor. */ }
-  return {version:'9.3',users:!!c.users.length,sql,files,images:c.images}
+  return {version:'9.4',users:!!c.users.length,sql,files,images:c.images}
  }
  if(!/^[a-f0-9]{64}$/.test(key||''))fail(401)
  const user=c.users.find(u=>u.hash===hash(key))
@@ -111,7 +129,8 @@ export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92){
  if(op==='activity'&&method==='GET'){
   if(user.role!=='admin')fail(403)
   if(!c.sql)fail(503)
-  const row=(await (await db()).execute('SELECT revision,payload FROM eo_v81 WHERE id=1')).rows[0]
+  const cliente=await db()
+  const row=cliente.leer94?await cliente.leer94():(await cliente.execute('SELECT revision,payload FROM eo_v81 WHERE id=1')).rows[0]
   return {rev:Number(row?.revision||0),events:row?(JSON.parse(row.payload).history91||[]).reverse():[]}
  }
  if(user.role!=='admin'&&db&&['file','images','me'].includes(op)){
