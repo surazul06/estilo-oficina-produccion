@@ -14,7 +14,7 @@ export async function request(op,body?,token=session?.token){
  return op.startsWith('file&')&&!body?res.blob():res.json()
 }
 export function write(snapshot){
- if(team&&session.role==='consulta')throw Error('Solo lectura')
+ if(team&&(session.role==='consulta'||session.area==='consulta'))throw Error('Solo lectura')
  storage.setItem(key,snapshot)
  if(team)storage.setItem(dirtyKey,'1')
 }

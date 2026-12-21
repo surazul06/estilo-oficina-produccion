@@ -1,4 +1,4 @@
-# Estilo Oficina · Operaciones V9.0 · evaluación en Vercel Preview
+# Estilo Oficina · Operaciones V9.1 · evaluación en Vercel Preview
 
 No promover ni fusionar la configuración de esta rama. La instalación y el servidor solo admiten el entorno Preview de la rama codex/almacen-v8-preview. El paquete original api/index.mjs solo se sustituye en la compilación temporal. El modo local conserva los ejemplos y el inventario del navegador sin enviar sus datos a la API. Las rutas de la API oficial permanecen bloqueadas.
 
@@ -103,3 +103,23 @@ En Productos → Nuevo producto, Administración y Edición pueden guardar una f
 ### Límites de integración
 
 La base 0dec799 incluye main ced04eb y los cambios de Claude 7326f8b y 0a0cfe1. El cambio se limita a preview/ en codex/almacen-v8-preview. No promover este despliegue a producción. La prueba comparte un documento versionado con control de concurrencia. Para el sistema oficial, adaptar las vistas a las rutas, sesiones, permisos y transacciones de su API, validar la migración con una copia aislada y habilitar por módulo con opción de reversión. Mantener separados datos, claves y archivos.
+
+## V9.1 · Preparación para el despliegue
+
+La rama sigue siendo exclusiva de Preview. No promover la URL, sus secretos ni su API. Las cuentas se aprovisionan desde V81_USERS. Administración puede limitar, suspender y reactivar cuentas operativas en Equipo. Nunca compartir una clave entre operadores. La suspensión se aplica en los servicios V9.1 al volver a consultar o escribir. No revoca copias descargadas ni despliegues antiguos. Ante una baja, retirar también la credencial y cerrar el acceso a los despliegues previos.
+
+El historial de Equipo registra las últimas 250 revisiones confirmadas desde V9.1, con usuario autenticado, hora del servidor, módulos y transiciones de acceso. Comparte el límite de 1,5 MB del documento. Las consultas, los archivos subidos por separado y los intentos fallidos no forman parte de ese registro. En el sistema oficial usar una tabla de auditoría independiente con inserción transaccional y política de retención. La copia del navegador excluye el historial y los adjuntos.
+
+### Ensayo repetible sin conexiones externas
+
+1. Con una cuenta de Administración sincronizada, abrir Revisión de datos, descargar el informe y revisar los pendientes de Excel y los cruces. El informe no contiene una copia restaurable.
+2. En Equipo, descargar copia sin adjuntos. Mantenerla en almacenamiento privado fuera del repositorio. Ejecutar `bun preview/rehearse91.ts /ruta/privada/copia.json`. El comando solo trabaja en SQLite en memoria. Verifica identificadores, unidades, tipos, colores y cantidades de las filas proyectadas, y revierte las dos tablas de ensayo. Un pendiente en la propuesta produce salida distinta de cero.
+3. La referencia es src/db/schema.ts de main ced04eb. La proyección de melamina usa tablero y mantiene plancha. La alternativa añade perfil, vidrio y acrilico. Antes de migrar, ampliar validadores, formularios y reglas de consumo, validar factores y dimensiones, y conservar la familia original. El ensayo no verifica colisiones con registros oficiales ni crea claves oficiales de stock.
+
+### Condiciones para habilitar módulos en la aplicación oficial
+
+- Preparar un entorno separado con el esquema oficial y una copia autorizada. Inventariar objetos de almacenamiento, respaldar y comprobar restauración completa. Prohibir escrituras en producción durante el ensayo.
+- Adaptar las vistas a las sesiones y permisos de la aplicación oficial. Probar con un usuario por área. Almacén verifica conteos y reservas, Compras prueba recepción parcial y pagos, Ingeniería valida ficha y BOM, Producción crea una OP y Planta prueba inicio, bloqueo y cierre. Consulta debe fallar al modificar y Administración debe conservar costos y aprobaciones. Registrar incidencias y conformidad por área.
+- Homologar identificadores de usuarios, materiales y archivos antes de modelos, fichas, pedidos y OP. Conciliar piezas y reservas, unidades por color, pagos, recepciones, adjuntos y avances de planta. Resolver omisiones y duplicados sin sustituir faltantes por cero.
+- Ejecutar la migración completa dos veces sobre una réplica restaurable y comprobar que no duplica registros. Detener ante cualquier diferencia inexplicada, permiso incorrecto o archivo inaccesible.
+- Para una publicación futura autorizada, usar cambios aditivos, una bandera por módulo y un único origen de escritura. Habilitar primero lectura para el grupo piloto. Ante una discrepancia, desactivar la bandera, congelar nuevas escrituras y conciliar las posteriores al respaldo antes de restaurar. La validación de usuarios y la recuperación integral siguen pendientes.

@@ -8,7 +8,7 @@ import {profiles} from './Access90'
 import {db,totals} from './api'
 import {inspect} from './overview90'
 import {ref} from './purchasing85'
-import {review} from './reviewQueue'
+import {Readiness} from './Review91'
 import icons from './ico.json'
 const modules=[['Inicio','/inicio','layout-grid'],['Almacén','/almacen','warehouse'],['Compras','/pedidos','shopping-cart'],['Productos','/productos','box'],['Producción','/produccion','clipboard-list'],['Planta','/planta','calendar-days']]
 const extras=[['Revisión de datos','/revision','circle-check'],['Escanear QR','/almacen/escanear','scan-line'],['Edición rápida','/edicion','pencil'],['Equipo y accesos','/equipo','sliders-horizontal']].filter(x=>x[1]!=="/edicion"||["admin","editor","almacen"].includes(area))
@@ -39,10 +39,10 @@ export function Shell({data}){
  <Link className="brand90" to="/inicio"><span className="mark90"><i/><i/><i/></span><strong>Estilo Oficina<small>OPERACIONES</small></strong></Link>
  <small className="label90">GESTIÓN</small><nav aria-label="Módulos">{modules.map(nav)}</nav>
  <div className="tools90"><small className="label90">HERRAMIENTAS</small>{extra.map(nav)}</div>
- <footer><span>V9.0</span> Entorno de prueba</footer></header>
+ <footer><span>V9.1</span> Entorno de prueba</footer></header>
  <div className="top90"><b><span>Estilo Oficina</span><i>/</i>{current[0]}</b>
  <button onClick={open} aria-label="Buscar o ir a otro módulo"><Icon n="search" size={17}/><span>Buscar en la plataforma</span><kbd>⌘ K</kbd></button>
- <Link to="/equipo" className="person90"><strong>{(session?.id||'EO').slice(0,2).toUpperCase()}</strong><span>{team?session.id:'Entrar al equipo'}<small>{team?profiles[area][0]:'V9.0 · Pruebas'}</small></span></Link>
+ <Link to="/equipo" className="person90"><strong>{(session?.id||'EO').slice(0,2).toUpperCase()}</strong><span>{team?session.id:'Entrar al equipo'}<small>{team?profiles[area][0]:'V9.1 · Pruebas'}</small></span></Link>
  <button className="menu90" aria-label="Herramientas" onClick={open}><Icon n="menu"/></button>
  </div>
  <dialog className="find90" ref={dialog} onClose={()=>A(false)} onClick={e=>{if(e.target===dialog.current)close()}} aria-label="Buscador y herramientas">{active&&<Search data={data} close={close}/>}</dialog></>
@@ -94,6 +94,7 @@ export function Audit(){
  const d=db();totals(d)
  const {issues,excel}=inspect(d)
  return <main className="hub90"><div className="head90"><div><div className="eyebrow90">Control interno</div><h1>Revisión de datos</h1></div><Link className="light90" to="/inicio">Volver al inicio</Link></div>
+ {area==="admin"&&<Readiness d={d} excel={excel} issues={issues}/>}
  <section className="panel90"><h2>Importaciones de Almacén</h2><Row to="/almacen/importaciones" n={excel.total} icon="file-spreadsheet" label="Pendientes del Excel"/><p>{excel.balances.length} saldos · {excel.tools.length} herramientas · {excel.lengths.length} largos · {excel.omitted.length} omisiones</p></section>
  <section className="panel90"><h2>Cruces entre módulos · {issues.length}</h2><p>Se revisan conteos, reservas, piezas, materiales de fichas vigentes, recepciones, pagos y referencias de OP. Abre cada registro para verificarlo. La revisión no altera los datos.</p>
  {!issues.length&&<div className="empty90"><Icon n="circle-check" size={30}/>Sin diferencias en los controles ejecutados.</div>}

@@ -15,7 +15,7 @@ export default defineConfig({
       }
     },
     transformIndexHtml(html){
-      return html.replace(/<link rel="manifest".*?\/>/,'').replace('<title>Estilo Oficina</title>','<meta http-equiv="Content-Security-Policy" content="connect-src \'self\'; img-src https://encrypted-tbn0.gstatic.com https://encrypted-tbn1.gstatic.com https://encrypted-tbn2.gstatic.com https://encrypted-tbn3.gstatic.com \'self\' blob: data:; form-action \'none\'; object-src \'none\'"><title>Estilo Oficina · V9.0 de prueba</title>')
+      return html.replace(/<link rel="manifest".*?\/>/,'').replace('<title>Estilo Oficina</title>','<meta http-equiv="Content-Security-Policy" content="connect-src \'self\'; img-src https://encrypted-tbn0.gstatic.com https://encrypted-tbn1.gstatic.com https://encrypted-tbn2.gstatic.com https://encrypted-tbn3.gstatic.com \'self\' blob: data:; form-action \'none\'; object-src \'none\'"><title>Estilo Oficina · V9.1 de prueba</title>')
     },
     generateBundle(_,bundle){
       const paths=Object.values(bundle).flatMap(x=>x.type==='chunk'?Object.keys(x.modules):[])

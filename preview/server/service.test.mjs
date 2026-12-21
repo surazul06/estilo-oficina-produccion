@@ -12,7 +12,7 @@ function setup(){
  const sql=new Database(':memory:')
  sql.exec(readFileSync(new URL('schema.sql',import.meta.url),'utf8'))
  const db=()=>({execute:q=>typeof q==='string'?{rows:sql.query(q).all()}:{rowsAffected:sql.query(q.sql).run(...q.args).changes}})
- return (id,method='GET',body)=>serve(env,{op:'state',method,body,key:users[id]?.key},db)
+ return (id,method='GET',body,op='state')=>serve(env,{op,method,body,key:users[id]?.key},db)
 }
 test('Nunca usa las credenciales heredadas ni funciona en producción',async()=>{
  const prod={...env,VERCEL_ENV:'production'}
@@ -224,4 +224,26 @@ test('V9 · solo se limitan editores y se impide escribir fuera del área',async
  await call(1,'PUT',{rev:1,data:scoped('almacen')})
  await call(0,'PUT',{rev:2,data:scoped('consulta')})
  await expect(call(1,'PUT',{rev:3,data:scoped('consulta')})).rejects.toMatchObject({status:403})
+})
+
+test('V9.1 · historial del servidor por versión, sin aceptar eventos del cliente ni registrar conflictos',async()=>{
+ const call=setup(),get=i=>call(i,'GET',null,'activity')
+ await call(0,'PUT',{rev:0,data:{...data,history91:[{by:'inventado'}]}})
+ await expect(call(0,'PUT',{rev:0,data})).rejects.toMatchObject({status:409})
+ await call(1,'PUT',{rev:1,data:{...data,tools:[{id:'x'}]}})
+ const log=await get(0)
+ expect(log.events.map(x=>[x.rev,x.by,x.modules])).toEqual([[2,'editor',['Almacén']],[1,'admin',['Almacén']]])
+ expect((await call(0)).data.history91).toBeUndefined()
+ for(const i of [1,2])await expect(get(i)).rejects.toMatchObject({status:403})
+})
+test('V9.1 · suspensión y reactivación para usuarios operativos',async()=>{
+ const call=setup(),disabled={...data,disabled91:['editor','consulta']}
+ await expect(call(1,'PUT',{rev:0,data:disabled})).rejects.toMatchObject({status:403})
+ await expect(call(0,'PUT',{rev:0,data:{...data,disabled91:['admin']}})).rejects.toMatchObject({status:422})
+ await call(0,'PUT',{rev:0,data:disabled})
+ for(const i of [1,2])for(const op of ['head','me','state','file','images'])await expect(call(i,'GET',null,op)).rejects.toMatchObject({status:403})
+ await expect(call(1,'PUT',{rev:1,data})).rejects.toMatchObject({status:403})
+ await call(0,'PUT',{rev:1,data})
+ expect((await call(1)).rev).toBe(2)
+ expect((await call(0,'GET',null,'activity')).events[0].changes).toContain('editor · suspendido → editor')
 })

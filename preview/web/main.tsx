@@ -1,12 +1,19 @@
 import {Connection,Team} from './Team'
 import {team} from './session81'
-import {Shelf} from "./WarehouseTools"
+const Shelf=lazy(()=>import('./WarehouseTools').then(m=>({default:m.Shelf})))
 import {createRoot} from 'react-dom/client'
-import {useEffect,useState} from 'react'
+import {useEffect,useState,lazy,Suspense} from 'react'
 import {HashRouter,Routes,Route,Link,useParams,useLocation,useNavigate} from 'react-router-dom'
-import {Materiales} from '../../src/web/pages/Materiales'
-import {Supply,Board,Order,Request,Suppliers,Prices,Finance,PurchasePrint} from './Supply85'
-import {Facturas} from '../../src/web/pages/Facturas'
+const Materiales=lazy(()=>import('../../src/web/pages/Materiales').then(m=>({default:m.Materiales})))
+const Supply=lazy(()=>import('./Supply85').then(m=>({default:m.Supply})))
+const Board=lazy(()=>import('./Supply85').then(m=>({default:m.Board})))
+const Order=lazy(()=>import('./Supply85').then(m=>({default:m.Order})))
+const Request=lazy(()=>import('./Supply85').then(m=>({default:m.Request})))
+const Suppliers=lazy(()=>import('./Supply85').then(m=>({default:m.Suppliers})))
+const Prices=lazy(()=>import('./Supply85').then(m=>({default:m.Prices})))
+const Finance=lazy(()=>import('./Supply85').then(m=>({default:m.Finance})))
+const PurchasePrint=lazy(()=>import('./Supply85').then(m=>({default:m.PurchasePrint})))
+const Facturas=lazy(()=>import('../../src/web/pages/Facturas').then(m=>({default:m.Facturas})))
 import {api,db,totals,key} from './api'
 import {rol} from './sesion'
 import {puede} from '../../src/domain/permisos'
@@ -24,9 +31,9 @@ import './v88.css'
 import './v89.css'
 import './v90.css'
 import {Shell,Overview,Audit} from './Hub90'
-import {Plant} from './Plant89'
-import {Catalog} from './Catalog87'
-import {Factory} from './Factory86'
+const Plant=lazy(()=>import('./Plant89').then(m=>({default:m.Plant})))
+const Catalog=lazy(()=>import('./Catalog87').then(m=>({default:m.Catalog})))
+const Factory=lazy(()=>import('./Factory86').then(m=>({default:m.Factory})))
 import {Navigate} from 'react-router-dom'
 function CSV(){
  const [catalog,mode]=useState(false)
@@ -41,7 +48,7 @@ function CSV(){
  {filas.map((x,i)=><div key={i}>{x.material} · {x.antes??'—'} → {x.cantidad} · {x.mensaje||x.accion.replaceAll('_',' ')}</div>)}
  <button className="bg-blue-600 text-white px-4 py-2 rounded-md" disabled={!n} onClick={async()=>{try{await api(catalog?'/api/materiales/importar':'/api/stock/carga',{method:'POST',body:value});set('');error('Importación guardada. Vuelve a Almacén para revisar el inventario.')}catch(e){error(e.message)}}}>Aplicar {n} cambios</button></div>
 }
-import {Warehouse} from './Stockroom'
+const Warehouse=lazy(()=>import('./Stockroom').then(m=>({default:m.Warehouse})))
 function Module(){
  const {pathname}=useLocation(), [revision,update]=useState(0),nav=useNavigate()
  useEffect(()=>{window.scrollTo(0,0);},[pathname])
@@ -54,7 +61,7 @@ function Module(){
  return <><Shell data={data}/>
  <Connection sample={data.sample}/>
  {msg&&<div className="toast8" role="status">{msg}</div>}
- <Routes key={pathname+remote}><Route path="/inicio" element={<Overview/>}/><Route path="/revision" element={<Audit/>}/><Route path="/equipo" element={<Team/>}/><Route path="/edicion" element={<Materiales local/>}/><Route path="*" element={<Navigate to="/inicio" replace/>}/>
+ <Suspense fallback={<p className="box" role="status">Cargando módulo…</p>}><Routes key={pathname+remote}><Route path="/inicio" element={<Overview/>}/><Route path="/revision" element={<Audit/>}/><Route path="/equipo" element={<Team/>}/><Route path="/edicion" element={puede(rol,"stock.editar")?<Materiales local/>:<Navigate to="/inicio" replace/>}/><Route path="*" element={<Navigate to="/inicio" replace/>}/>
  <Route path="/almacen/*" element={<Shelf><Warehouse/></Shelf>}/><Route path="/almacen/csv" element={puede(rol,'stock.editar')?<CSV/>:<Warehouse/>}/>
  <Route path="/productos/:id?/:mode?" element={<Catalog/>}/>
  <Route path="/planta/:id?" element={<Plant/>}/>
@@ -64,6 +71,6 @@ function Module(){
  <Route path="/pedidos/nuevo/:mid" element={<Request/>}/><Route path="/pedidos/nuevo" element={<Request/>}/><Route path="/pedidos/:id" element={<Order/>}/>
  <Route path="/compras/pendientes" element={<Board/>}/><Route path="/proveedores" element={<Suppliers/>}/><Route path="/compras/precios" element={<Prices/>}/><Route path="/materiales/:id/precios" element={<Prices/>}/><Route path="/facturas" element={<Facturas/>}/><Route path="/resumen" element={<Finance/>}/>
  <Route path="/compras/orden/:id" element={<PurchasePrint/>}/>
- </Route></Routes></>
+ </Route></Routes></Suspense></>
 }
 createRoot(document.getElementById('root')).render(<HashRouter><Module/></HashRouter>)

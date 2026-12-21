@@ -46,7 +46,12 @@ export function Connection({sample}){
  }
  }
  confirmSync(!dirty());set(dirty()?'Cambios pendientes':'Versión '+rev()+' · sincronizada')
- }catch(e){confirmSync(false);conflict=e.status===409;set(e.message+' · '+(dirty()?'cambios sin enviar':'sin actualizar'))}
+  }catch(e){
+ if(!dirty()&&[401,403].includes(e.status)){
+  for(const name of [ticket,'eo:81:work',revKey,dirtyKey])sessionStorage.removeItem(name)
+  location.hash='/equipo';location.reload();return
+ }
+ confirmSync(false);conflict=e.status===409;set(e.message+' · '+(dirty()?'cambios sin enviar':'sin actualizar'))}
  finally{busy=false}
  }
  const onSave=()=>{if(conflict)return;confirmSync(false);set('Guardando en la nube…');void sync()}
@@ -115,7 +120,7 @@ export function Team(){
  try{const r=await request('state');replace(r);location.reload()}catch(e){say(e.message)}
  }
  return <section className="v6"><h1>Equipo y sincronización</h1>
- <p className="desc">V9.0 · Entorno de pruebas independiente. El inventario local y el compartido se mantienen separados.</p>
+ <p className="desc">V9.1 · Entorno de pruebas independiente. El inventario local y el compartido se mantienen separados.</p>
  {team&&<Access/>}
  <details className="box diag82"><summary>Estado de los servicios</summary>
  {info?Object.entries({sql:'Inventario · Turso',files:'Adjuntos · Blob privado',users:'Acceso individual',images:'Imágenes · Serper'}).map(([k,t])=><div key={k} className="v6line"><b>{t}</b><span>{info[k]?(k==='sql'||k==='files'?'Conectado':'Configurado'):'Pendiente'}</span></div>):'Consultando…'}</details>

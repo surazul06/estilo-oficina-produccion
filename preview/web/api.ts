@@ -21,7 +21,6 @@ import {analizarCargaStock} from '../../src/domain/carga-stock'
 import {puede,puedeVerPrecios} from '../../src/domain/permisos'
 import {rol,area} from './sesion'
 import {urlArchivo,subirArchivo} from './subida'
-import xlsx from 'read-excel-file/universal-single-thread'
 export class ErrorApi extends Error{}
 const now=()=>new Date().toISOString(),uid=()=>crypto.randomUUID(),sum=(xs,f)=>redondear2(xs.reduce((t,x)=>t+f(x),0)),eq=(x,y)=>norm(x||'')===norm(y||'')
 const check=(ok,msg='Operación no disponible')=>{if(!ok)throw Error(msg)}
@@ -107,7 +106,7 @@ export async function api(path,opt={}){
  if(before)localStorage.setItem(key+'-sample',before)
  const fresh=seed();mats.splice(0,mats.length,...fresh.mats);for(const k of Object.keys(d))delete d[k]; Object.assign(d,fresh,{mats})
  }
- let sheets;try{sheets=await xlsx(opt.body)}catch{throw Error('No se pudo leer el Excel .xlsx')}
+ let sheets;try{const {default:xlsx}=await import('read-excel-file/universal-single-thread');sheets=await xlsx(opt.body)}catch{throw Error('No se pudo leer el Excel .xlsx')}
  const {items,avisos,hojasOmitidas}=leerExcelAlmacen(sheets),filas=compararConPlataforma(items.map(x=>({...x,nombre:canon(clean(x.nombre)),unidad:unitKey(x.unidad)})),mats)
  check(!avisos.some(x=>x.includes('aparece dos veces')),'Hay filas repetidas. Corrige los duplicados antes de importar. '+avisos.filter(x=>x.includes('aparece dos veces')).map(x=>x.split(': se usó')[0]).join(' · '))
  const gear=readGear(sheets,avisos);if(gear.length)hojasOmitidas.splice(0,hojasOmitidas.length,...hojasOmitidas.filter(x=>norm(x)!=='herramientas'))
