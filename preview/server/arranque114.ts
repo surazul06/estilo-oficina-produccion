@@ -8,6 +8,7 @@ import {crearAppProduccion} from '../../src/produccion'
 import {crearApp} from '../../src/api/app'
 import {almacenBlob} from '../../src/api/archivos'
 import {crearUsuarioInvitado,crearAuth,resolverUsuarioDeAuth} from '../../src/api/auth'
+import {preparar115,montar115} from './nativa115'
 import {revision108} from './control108'
 import {restaurar110} from './restaurar110'
 function exigir(ok){if(!ok)throw Error('Ensayo de arranque detenido')}
@@ -35,6 +36,7 @@ export async function arranque114(copia,volumen){
   c=await restaurada('ensayo')
   const inicio=await validar(c),db=drizzle(c,{schema}) as any
   const app=crearAppProduccion(env,{db}),base=config.baseURL+'/api/'
+  montar115(app,c)
   exigir((await app.request(base+'materiales')).status===401)
   const correo=crypto.randomUUID()+'@example.com',clave=crypto.randomUUID()
   await crearUsuarioInvitado(db,{nombre:'Ensayo',correo,clave,rol:'admin'},config)
@@ -45,6 +47,22 @@ export async function arranque114(copia,volumen){
   exigir((await (await app.request(base+'yo',{headers})).json()).rol==='admin')
   const mats=await app.request(base+'materiales',{headers})
   exigir(mats.ok&&(await mats.json()).length===(await c.execute('SELECT count(*) AS n FROM material')).rows[0].n)
+  // La ficha efímera no modifica los materiales recuperados y debe desaparecer en el retorno.
+  const post=async(ruta,body,method='POST')=>app.request(base+ruta,{method,headers:{cookie,origin:config.baseURL,'content-type':'application/json'},body:JSON.stringify(body)})
+  const ficha={nombre:'Ensayo '+crypto.randomUUID(),tipo:'tablero',espesorMm:18,unidadCompra:'plancha',unidadConsumo:'m2',factorConversion:5.246}
+  const alta=await post('materiales',ficha)
+  exigir(alta.ok)
+  const id=(await alta.json()).id
+  exigir((await post('materiales/'+id+'/stock',{cantidad:2,color:'Blanco'},'PUT')).ok)
+  await preparar115(c,{sample:false,mats:[{...ficha,id,tipo:'melamina',stock:[{color:'Blanco',cantidad:2,actualizadoEn:new Date().toISOString()}]}],orders:[],tools:[],moves:[],pieces:[],imports:[]})
+  exigir((await app.request(base+'equipo/estado')).status===401)
+  const foto=await (await app.request(base+'equipo/estado',{headers})).json()
+  exigir(foto.extensiones===15&&foto.data.mats.some(m=>m.id===id&&m.stock[0].cantidad===2))
+  const ajuste={id,rev:foto.rev,cantidad:4,color:'Blanco'}
+  exigir((await post('equipo/saldo',ajuste,'PUT')).ok)
+  exigir((await post('equipo/saldo',ajuste,'PUT')).status===409)
+  const listado=await (await app.request(base+'materiales',{headers})).json()
+  exigir(listado.find(m=>m.id===id)?.stock[0].cantidad===4)
   const auth=crearAuth(db,config)
   const almacen=almacenBlob(db,{privado:true,token:'ensayo-sin-red',leerPrivado:async k=>new Response(readFileSync(join(dir,'ensayo','archivos',k))).body})
   const local=crearApp({db,almacen,autenticacion:auth,resolverUsuario:resolverUsuarioDeAuth(auth),config:{accesoAbierto:false,diasStockVigente:30,liberacionActiva:false}})
@@ -66,7 +84,8 @@ export async function arranque114(copia,volumen){
   exigir(JSON.stringify(inicio)===JSON.stringify(vuelta))
   const limpia=crearAppProduccion(env,{db:drizzle(c,{schema}) as any})
   exigir((await limpia.request(base+'yo',{headers})).status===401)
-  return {retorno:true,archivos:inicio.archivos,privados,usuarios:inicio.usuarios,sinCuenta:inicio.sinCuenta,duplicados:inicio.duplicados,incompletos:inicio.incompletos,rolesDesconocidos:inicio.desconocidos,sinVinculo:inicio.archivos-inicio.vinculados,produccionAutorizada:false}
+  exigir(!(await c.execute({sql:'SELECT id FROM material WHERE id=?',args:[id]})).rows.length)
+  return {retorno:true,integracion:true,archivos:inicio.archivos,privados,usuarios:inicio.usuarios,sinCuenta:inicio.sinCuenta,duplicados:inicio.duplicados,incompletos:inicio.incompletos,rolesDesconocidos:inicio.desconocidos,sinVinculo:inicio.archivos-inicio.vinculados,produccionAutorizada:false}
  }finally{c?.close();rmSync(dir,{recursive:true,force:true})}
 }
 if(import.meta.main){

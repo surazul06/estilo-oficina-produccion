@@ -21,7 +21,7 @@ test('V11.4 arranca una restauración, verifica descargas privadas y vuelve a la
   copiar108(base,dir,copia)
   const antes=readdirSync(dir)
   await expect(arranque114(copia,copia)).rejects.toThrow()
-  expect(await arranque114(copia,dir)).toMatchObject({retorno:true,archivos:3,privados:3,usuarios:0,produccionAutorizada:false})
+  expect(await arranque114(copia,dir)).toMatchObject({retorno:true,integracion:true,archivos:3,privados:3,usuarios:0,produccionAutorizada:false})
   expect(readdirSync(dir)).toEqual(antes)
   writeFileSync(join(copia,'archivos',readdirSync(join(copia,'archivos'))[0]),'%PDF-B')
   await expect(arranque114(copia,dir)).rejects.toThrow()

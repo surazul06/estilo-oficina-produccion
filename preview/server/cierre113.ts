@@ -33,9 +33,9 @@ export function pendientes113(auditoria,cuentas){
   roles:activas.filter(x=>!x.destino||x.destino==='excluir').length,
   produccionAutorizada:false}
 }
-export async function registrar113(c,b,version:113|114=113){
+export async function registrar113(c,b,version:113|114|115=113){
  if(b.recuperada!==true||!Number.isSafeInteger(b.revision)||!/^piloto96\/\d+-[a-f0-9-]{36}\/$/.test(b.referencia)||!b.referencia.startsWith('piloto96/'+b.revision+'-')||!/^[a-f0-9]{64}$/.test(b.digest))throw Error('Referencia sin verificar')
- const tabla=version===114?'eo114_respaldo_privado':'eo113_respaldo_privado'
+ const tabla=version===115?'eo115_respaldo_privado':version===114?'eo114_respaldo_privado':'eo113_respaldo_privado'
  await c.batch(['CREATE TABLE IF NOT EXISTS '+tabla+' (referencia TEXT PRIMARY KEY, revision INTEGER NOT NULL, digest TEXT NOT NULL, archivos INTEGER NOT NULL, fecha TEXT NOT NULL)',
   {sql:'INSERT INTO '+tabla+' VALUES (?,?,?,?,?)',args:[b.referencia,b.revision,b.digest,b.archivos,new Date().toISOString()]}],'write')
 }
