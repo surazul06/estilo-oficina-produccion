@@ -11,6 +11,7 @@ export const aislar104=c=>adaptar(c,{eo95_:'eo103_',eo96_:'eo104_',rc96_:'rc104_
 export const aislar105=c=>adaptar(c,{eo95_:'eo104_',eo96_:'eo105_',rc96_:'rc105_',ext96_:'ext105_'})
 export const aislar106=c=>adaptar(c,{eo95_:'eo105_',eo96_:'eo106_',rc96_:'rc106_',ext96_:'ext106_'})
 export const aislar107=c=>adaptar(c,{eo95_:'eo106_',eo96_:'eo107_',rc96_:'rc107_',ext96_:'ext107_'})
+export const aislar108=c=>adaptar(c,{eo95_:'eo107_',eo96_:'eo108_',rc96_:'rc108_',ext96_:'ext108_'})
 function adaptar(c,map){
  function adapt(q){
   const sql=(typeof q==='string'?q:q.sql).replace(/\b(eo95_|eo96_|rc96_|ext96_)/g,k=>map[k])
@@ -44,7 +45,7 @@ export async function registrar100(db,user,b){
  exigir(['almacen','compras','producto','planta','movil','accesos','respaldo','finanzas','despacho','estaciones','reversion'].includes(area))
  exigir(['conforme','observado'].includes(estado)&&typeof nota==='string'&&nota.trim().length>=4&&nota.length<=300)
  const {corte,proyectos}=resumen100(prev,rev)
- const at=new Date().toISOString(),entry={version:'10.7',rev:rev+1,corte,by:user.id,at,area,estado,nota:nota.trim()}
+ const at=new Date().toISOString(),entry={version:'10.8',rev:rev+1,corte,by:user.id,at,area,estado,nota:nota.trim()}
  if(area==='finanzas'){
   const p=proyectos.find(x=>x.clave===b.clave)
   exigir(p?.utilidad!=null&&[b.venta,b.costo].every(n=>Number.isFinite(n)&&n>=0&&n<=1e10&&Math.round(n*100)/100===n))
