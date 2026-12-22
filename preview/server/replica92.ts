@@ -12,7 +12,7 @@ const verificar=x=>{if(!x)throw Error('No coincide la réplica')}
 const serie=(...valores)=>JSON.stringify(valores)
 const tablas=['material','stock','modelo','version_modelo','pieza','accesorio_modelo','proyecto','item_proyecto','avance_estacion','despacho','pedido','linea_pedido','proveedor','cotizacion','compra','recepcion','pago','comprobante','comprobante_compra','usuario']
 // Only called with a new, disposable client. No URL, environment or user SQL.
-export async function ensayar(origen,d,exportar?: (consulta:any)=>Promise<void>){
+export async function ensayar(origen,d,exportar?: (consulta:any,api:any)=>Promise<void>){
  let cliente=origen.$client
  const consulta=async(sql,args=[])=>(await cliente.execute({sql,args})).rows
  const insertar=(tabla,fila)=>consulta('INSERT INTO '+tabla+' ('+Object.keys(fila).join(',')+') VALUES ('+Object.keys(fila).map(()=>'?').join(',')+')',Object.values(fila).map(x=>x??null))
@@ -35,7 +35,7 @@ export async function ensayar(origen,d,exportar?: (consulta:any)=>Promise<void>)
   await insertar('material',m)
  }
  const db=drizzle(cliente) as any
- const api=(rol:'almacen'|'visor')=>crearApp({db,almacen:{} as any,config:{liberacionActiva:false,diasStockVigente:30,accesoAbierto:false},resolverUsuario:async()=>({id:actor,rol})})
+ const api=(rol:import('../../src/domain/tipos').RolSesion,id=actor)=>crearApp({db,almacen:{} as any,config:{liberacionActiva:false,diasStockVigente:30,accesoAbierto:false},resolverUsuario:async()=>({id,rol})})
  const almacen=api('almacen')
  for(const s of datos.stock){
   const ruta='/api/materiales/'+encodeURIComponent(s.material_id)+'/stock'
@@ -158,7 +158,7 @@ export async function ensayar(origen,d,exportar?: (consulta:any)=>Promise<void>)
   verificar(salida.resumen.despachadas===eventos.reduce((n,x)=>n+(anulaciones.has(x.id)?0:x.cantidad),0))
  }
  verificar((await app.request('/api/materiales',{method:'POST'})).status===403)
- if(exportar)await exportar(consulta)
+ if(exportar)await exportar(consulta,api)
  informe={rutas,extensiones,conteo:await conteos(),avisos:[...avisos],turnos:tareas.length,extras:{Herramientas:d.tools?.length||0,Reservas:d.reservas?.length||0,Piezas:d.pieces?.length||0,Eventos:d.plant89?.length||0,Costeos:d.costs88?.length||0}}
  }finally{
   await cliente.rollback()
