@@ -17,11 +17,12 @@ export function Ensayo106({rev}){
  return <section className="panel90" style={{overflowWrap:'anywhere'}}>
   <h2>Ensayo de migración</h2>
   {!dato?<p>{mensaje}</p>:<>
-   {dato.corte109&&<>
-    <h3>Aceptación de la V10.9</h3>
-    <p>Pruebas aisladas · {dato.corte109.pruebas.roles} roles · {dato.corte109.pruebas.permitidas} acciones permitidas · {dato.corte109.pruebas.denegadas} denegadas · {dato.corte109.pruebas.anonimas} bloqueadas sin sesión</p>
-    <p>Respaldo del piloto · Revisión {dato.corte109.revision} · {dato.corte109.recuperados} adjuntos recuperados · {new Date(dato.corte109.hora).toLocaleString('es-PE',{timeZone:'America/Lima'})}</p>
-    {rev!==dato.corte109.revision&&<p>Hay cambios posteriores al respaldo de instalación.</p>}
+   {dato.corte110&&<>
+    <h3>Aceptación de la V11.0</h3>
+    <p>Datos persistentes · {dato.corte110.persistencia.conteos.materiales} materiales · {dato.corte110.persistencia.conteos.herramientas} herramientas · {dato.corte110.persistencia.extensiones} tablas adicionales verificadas</p>
+    <p>Pruebas aisladas · {dato.corte110.pruebas.roles} roles · {dato.corte110.pruebas.permitidas} acciones permitidas · {dato.corte110.pruebas.denegadas} denegadas · {dato.corte110.pruebas.anonimas} bloqueadas sin sesión</p>
+    <p>Respaldo del piloto · Revisión {dato.corte110.revision} · {dato.corte110.recuperados} adjuntos recuperados · {new Date(dato.corte110.hora).toLocaleString('es-PE',{timeZone:'America/Lima'})}</p>
+    {rev!==dato.corte110.revision&&<p>Hay cambios posteriores al respaldo de instalación.</p>}
     <p>La validación utiliza cuentas de prueba. Falta la aceptación de cada titular.</p>
     <h3>Último ensayo oficial · V10.8</h3>
    </>}

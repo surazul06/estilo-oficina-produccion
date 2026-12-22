@@ -132,3 +132,34 @@ test("confirmar rechaza un archivo cuyo tipo en el almacén no es el que se rese
   const r = await app.request(`/api/archivos/${s.id}/confirmar`, json("diseno", { url: `https://abc.public.blob.vercel-storage.com/${s.pathname}` }));
   expect(r.status).toBe(400);
 });
+
+test("V11.0 · solo una sesión puede leer el contenido confirmado del almacén privado", async () => {
+  const { deps } = await entorno({ accesoAbierto: true });
+  const leidos: string[] = [];
+  deps.almacen = almacenBlob(deps.db, {
+    token: "prueba", privado: true, verificar: almacenConElArchivo,
+    leerPrivado: async (clave) => {
+      leidos.push(clave);
+      return new Response("%PDF-prueba").body;
+    },
+  });
+  const app = crearApp(deps);
+  const s = await pedirSubida(app);
+  expect(s).toMatchObject({ acceso: "private" });
+  const ruta = "/api/archivos/blob/privado/" + s.pathname;
+  const perfil = { headers: { "x-rol": "planta" } };
+  expect((await app.request(ruta, perfil)).status).toBe(404);
+  const confirmar = (host: string) => app.request("/api/archivos/" + s.id + "/confirmar", json("diseno", { url: "https://abc." + host + ".blob.vercel-storage.com/" + s.pathname }));
+  expect((await confirmar("public")).status).toBe(400);
+  expect((await confirmar("private")).ok).toBe(true);
+  const info = await app.request("/api/archivos/" + s.id + "/url", perfil);
+  expect(await info.json()).toMatchObject({ url: ruta });
+  expect((await app.request(ruta)).status).toBe(401);
+  expect((await app.request(ruta, { method: "HEAD" })).status).toBe(401);
+  expect(leidos).toEqual([]);
+  const res = await app.request(ruta, perfil);
+  expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(res.headers.get("Content-Type")).toBe("application/pdf");
+  expect(await res.text()).toBe("%PDF-prueba");
+  expect(leidos).toEqual([s.pathname]);
+});

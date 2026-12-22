@@ -88,11 +88,7 @@ export async function control96(c){
  }
  if(registradas.size)fallo(422)
  const lineasConciliadas=conciliar102(datos.orders||[],null,cantidades)
- for(const [t] of lista){
-  const parcial=rows.filter(x=>x.tabla===t)
-  if(parcial.length!==data[t].length||parcial.some((x,i)=>x.pos!==i||JSON.parse(x.fila).some((v,j)=>!coincide(v,data[t][i][j]??null))))fallo(422)
-  totales[t]=parcial.length
- }
+ verificarFilas(data,rows,totales,422)
  return {...r,extensiones:totales,lineasConciliadas,auditoria:informe104(datos)}
 }
 export async function instalar96(env,c){
@@ -105,4 +101,17 @@ export async function copia96(c,io){
  const a=await almacen96(c).leer94()
  if(a.revision!==r.revision)fallo(409)
  return respaldar96(io,a.payload,a.revision)
+}
+
+function verificarFilas(data,rows,totales,status){
+ for(const [t] of lista){
+  const parcial=rows.filter(x=>x.tabla===t)
+  if(parcial.length!==data[t].length||parcial.some((x,i)=>x.pos!==i||JSON.parse(x.fila).some((v,j)=>!coincide(v,data[t][i][j]??null))))fallo(status)
+  totales[t]=parcial.length
+ }
+}
+export async function comprobarExtensiones(c,d){
+ const totales:Record<string,number>={}
+ verificarFilas(filas(d),(await c.execute(consulta)).rows,totales,409)
+ return totales
 }

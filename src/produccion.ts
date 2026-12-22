@@ -38,7 +38,9 @@ export function crearAppProduccion(env: Entorno, opciones: { db?: Db } = {}) {
   const auth = crearAuth(db, { secret, baseURL, origenesConfiables: origenes });
   return crearApp({
     db,
-    almacen: env.BLOB_READ_WRITE_TOKEN ? almacenBlob(db, { token: env.BLOB_READ_WRITE_TOKEN }) : almacenSinConfigurar(),
+    almacen: env.BLOB_PRIVATE_READ_WRITE_TOKEN
+      ? almacenBlob(db, { token: env.BLOB_PRIVATE_READ_WRITE_TOKEN, privado: true })
+      : env.BLOB_READ_WRITE_TOKEN ? almacenBlob(db, { token: env.BLOB_READ_WRITE_TOKEN }) : almacenSinConfigurar(),
     fotos: buscadorDeEntorno(env),
     autenticacion: auth,
     resolverUsuario: resolverUsuarioDeAuth(auth),

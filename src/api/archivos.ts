@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { link, lstat, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { del, head, put } from "@vercel/blob";
+import { del, get, head, put } from "@vercel/blob";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -31,7 +31,7 @@ export function contenidoCoincide(clave: string, b: Uint8Array): boolean {
 const CLAVE_VALIDA = /^[0-9a-f-]{36}\.(pdf|jpg|png|webp)$/;
 
 /** Cómo sube el navegador un archivo: a una URL (PUT/POST) o con el cliente de Vercel Blob. */
-export type DestinoSubida = { url: string; metodo: "PUT" | "POST" } | { modo: "blob"; pathname: string };
+export type DestinoSubida = { url: string; metodo: "PUT" | "POST" } | { modo: "blob"; pathname: string; acceso?: "private" };
 
 export interface AlmacenArchivos {
   /** Dónde sube el navegador el archivo directamente (sin pasar por la API). */
@@ -116,6 +116,8 @@ export function almacenLocal(dir: string): AlmacenArchivos {
 }
 
 export interface OpcionesBlob {
+  privado?: boolean;
+  leerPrivado?: (clave: string) => Promise<ReadableStream<Uint8Array> | null>;
   token: string;
   /** Solo para pruebas: reemplaza a `handleUpload` de Vercel Blob. */
   manejador?: typeof handleUpload;
@@ -132,6 +134,33 @@ export function almacenBlob(db: Db, opciones: OpcionesBlob): AlmacenArchivos {
   // `head` con el token de este almacén: una dirección de otro almacén o de algo que nunca se subió no se encuentra.
   const consultar = opciones.verificar ?? (async (url: string) => { try { return await head(url, { token: opciones.token }); } catch { return null; } });
   const rutas = new Hono<{ Variables: VariablesApp }>();
+
+  const privada = (clave: string, url: string) => {
+    try {
+      const u = new URL(url);
+      return CLAVE_VALIDA.test(clave) && u.protocol === "https:" && /^[a-z0-9-]+\.private\.blob\.vercel-storage\.com$/i.test(u.hostname)
+        && !u.username && !u.password && !u.port && !u.search && !u.hash && u.pathname === "/" + clave;
+    } catch { return false; }
+  };
+  if (opciones.privado) {
+    const leer = opciones.leerPrivado ?? (async (clave: string) => {
+      const r = await get(clave, { access: "private", token: opciones.token });
+      return r?.statusCode === 200 ? r.stream : null;
+    });
+    rutas.get("/privado/:clave", requiereSesion, async (c) => {
+      if (c.get("usuario")!.id === "visor") return c.json({ error: "Inicia sesión para consultar adjuntos" }, 401);
+      const clave = c.req.param("clave");
+      if (!CLAVE_VALIDA.test(clave)) return c.notFound();
+      const [fila] = await db.select().from(archivo).where(eq(archivo.clave, clave));
+      if (!fila?.url || !privada(clave, fila.url) || !TIPOS_PERMITIDOS.includes(fila.tipo)) return c.notFound();
+      const stream = await leer(clave);
+      if (!stream) return c.notFound();
+      return new Response(stream, { headers: {
+        "Content-Type": fila.tipo, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": "inline", "Cross-Origin-Resource-Policy": "same-origin",
+      } });
+    });
+  }
 
   rutas.post("/", requiereSesion, async (c) => {
     const cuerpo = (await c.req.json().catch(() => null)) as { type?: unknown } | null;
@@ -153,19 +182,24 @@ export function almacenBlob(db: Db, opciones: OpcionesBlob): AlmacenArchivos {
   });
 
   return {
-    urlSubida: async (clave) => ({ modo: "blob", pathname: clave }),
+    urlSubida: async (clave) => ({ modo: "blob", pathname: clave, ...(opciones.privado ? { acceso: "private" as const } : {}) }),
     urlLectura: async (_clave, urlGuardada) => {
       if (!urlGuardada) throw new ErrorDominio("El archivo todavía no terminó de subirse", "conflicto");
+      if (opciones.privado) {
+        if (!privada(_clave, urlGuardada)) throw new ErrorDominio("Adjunto pendiente de migración privada", "conflicto");
+        return "/api/archivos/blob/privado/" + _clave;
+      }
       return urlGuardada;
     },
     urlValida: (clave, url) => {
+      if (opciones.privado) return privada(clave, url);
       try {
         const u = new URL(url);
         return u.protocol === "https:" && u.hostname.endsWith(".blob.vercel-storage.com") && u.pathname === `/${clave}`;
       } catch { return false; }
     },
     existe: async (url, tipo) => (await consultar(url))?.contentType === tipo,
-    guardar: async (clave, bytes, tipo) => (await put(clave, Buffer.from(bytes), { access: "public", token: opciones.token, contentType: tipo, addRandomSuffix: false, allowOverwrite: false })).url,
+    guardar: async (clave, bytes, tipo) => (await put(clave, Buffer.from(bytes), { access: opciones.privado ? "private" : "public", token: opciones.token, contentType: tipo, addRandomSuffix: false, allowOverwrite: false })).url,
     borrar: async (_clave, url) => { if (url) await del(url, { token: opciones.token }).catch(() => {}); },
     rutasBlob: rutas,
   };

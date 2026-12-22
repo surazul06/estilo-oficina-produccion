@@ -1,4 +1,4 @@
-// huella: b99d7019f905afec
+// huella: 0a061c803b62f36f
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -64540,6 +64540,26 @@ var addPresignedParams = (url, presignedUrlPayload) => {
   urlObj.searchParams.set("vercel-blob-signature", presignedUrlPayload.signature);
   return urlObj.toString();
 };
+function isUrl(urlOrPathname) {
+  return urlOrPathname.startsWith("http://") || urlOrPathname.startsWith("https://");
+}
+function isAllowedBlobUrl(url) {
+  if (url.hostname.endsWith(".blob.vercel-storage.com")) {
+    return true;
+  }
+  const apiUrlOverride = getApiUrlOverride();
+  if (!apiUrlOverride) {
+    return false;
+  }
+  try {
+    return new URL(apiUrlOverride).origin === url.origin;
+  } catch {
+    return false;
+  }
+}
+function constructBlobUrl(storeId, pathname, access) {
+  return `https://${storeId}.${access}.blob.vercel-storage.com/${pathname}`;
+}
 var debugIsActive = false;
 var _a3;
 var _b;
@@ -65609,6 +65629,118 @@ async function head(urlOrPathname, options) {
     ...response.expiresAt && { expiresAt: new Date(response.expiresAt) }
   };
 }
+function extractPathnameFromUrl(url) {
+  try {
+    const parsedUrl = new URL(url);
+    return parsedUrl.pathname.slice(1);
+  } catch {
+    return url;
+  }
+}
+async function get(urlOrPathname, options) {
+  if (!urlOrPathname) {
+    throw new BlobError("url or pathname is required");
+  }
+  if (!options) {
+    throw new BlobError("missing options, see usage");
+  }
+  if (options.access !== "public" && options.access !== "private") {
+    throw new BlobError('access must be "private" or "public", see https://vercel.com/docs/vercel-blob');
+  }
+  const auth = await resolveBlobAuth(options);
+  if (auth.kind === "presigned") {
+    throw new BlobError("Presigned URLs are not supported for the get method");
+  }
+  let blobUrl;
+  let pathname;
+  const access = options.access;
+  if (isUrl(urlOrPathname)) {
+    blobUrl = urlOrPathname;
+    pathname = extractPathnameFromUrl(urlOrPathname);
+    try {
+      if (!isAllowedBlobUrl(new URL(blobUrl))) {
+        throw new BlobError("Invalid URL: the URL does not point to a Vercel Blob store. Use a pathname instead, see https://vercel.com/docs/vercel-blob");
+      }
+    } catch (error) {
+      if (error instanceof BlobError)
+        throw error;
+      throw new BlobError("Invalid URL: unable to parse the provided URL");
+    }
+  } else {
+    if (!auth.storeId) {
+      throw new BlobError("Invalid token: unable to extract store ID");
+    }
+    pathname = urlOrPathname;
+    blobUrl = constructBlobUrl(auth.storeId, pathname, access);
+  }
+  const requestHeaders = {
+    ...options.ifNoneMatch ? { "If-None-Match": options.ifNoneMatch } : {},
+    authorization: `Bearer ${auth.token}`,
+    ...options.headers
+  };
+  let fetchUrl = blobUrl;
+  if (options.useCache === false && access === "private") {
+    const url = new URL(blobUrl);
+    url.searchParams.set("cache", "0");
+    fetchUrl = url.toString();
+  }
+  const response = await $fetch(fetchUrl, {
+    method: "GET",
+    headers: requestHeaders,
+    signal: options.abortSignal
+  });
+  if (response.status === 304) {
+    const downloadUrlObj = new URL(blobUrl);
+    downloadUrlObj.searchParams.set("download", "1");
+    const lastModified2 = response.headers.get("last-modified");
+    return {
+      statusCode: 304,
+      stream: null,
+      headers: response.headers,
+      blob: {
+        url: blobUrl,
+        downloadUrl: downloadUrlObj.toString(),
+        pathname,
+        contentType: null,
+        contentDisposition: response.headers.get("content-disposition") || "",
+        cacheControl: response.headers.get("cache-control") || "",
+        size: null,
+        uploadedAt: lastModified2 ? new Date(lastModified2) : /* @__PURE__ */ new Date,
+        etag: response.headers.get("etag") || ""
+      }
+    };
+  }
+  if (response.status === 404) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new BlobError(`Failed to fetch blob: ${response.status} ${response.statusText}`);
+  }
+  const stream = response.body;
+  if (!stream) {
+    throw new BlobError("Response body is null");
+  }
+  const contentLength = response.headers.get("content-length");
+  const lastModified = response.headers.get("last-modified");
+  const downloadUrl = new URL(blobUrl);
+  downloadUrl.searchParams.set("download", "1");
+  return {
+    statusCode: 200,
+    stream,
+    headers: response.headers,
+    blob: {
+      url: blobUrl,
+      downloadUrl: downloadUrl.toString(),
+      pathname,
+      contentType: response.headers.get("content-type") || "application/octet-stream",
+      contentDisposition: response.headers.get("content-disposition") || "",
+      cacheControl: response.headers.get("cache-control") || "",
+      size: contentLength ? parseInt(contentLength, 10) : 0,
+      uploadedAt: lastModified ? new Date(lastModified) : /* @__PURE__ */ new Date,
+      etag: response.headers.get("etag") || ""
+    }
+  };
+}
 var put = createPutMethod({
   allowedOptions: [
     "cacheControlMaxAge",
@@ -65987,6 +66119,7 @@ var EXTENSION_POR_TIPO = {
 };
 var TIPOS_PERMITIDOS = Object.keys(EXTENSION_POR_TIPO);
 var TAMANO_MAXIMO = 25 * 1024 * 1024;
+var CLAVE_VALIDA = /^[0-9a-f-]{36}\.(pdf|jpg|png|webp)$/;
 function almacenBlob(db, opciones) {
   const manejar = opciones.manejador ?? handleUpload;
   const consultar = opciones.verificar ?? (async (url) => {
@@ -65997,6 +66130,40 @@ function almacenBlob(db, opciones) {
     }
   });
   const rutas = new Hono2;
+  const privada = (clave, url) => {
+    try {
+      const u = new URL(url);
+      return CLAVE_VALIDA.test(clave) && u.protocol === "https:" && /^[a-z0-9-]+\.private\.blob\.vercel-storage\.com$/i.test(u.hostname) && !u.username && !u.password && !u.port && !u.search && !u.hash && u.pathname === "/" + clave;
+    } catch {
+      return false;
+    }
+  };
+  if (opciones.privado) {
+    const leer = opciones.leerPrivado ?? (async (clave) => {
+      const r = await get(clave, { access: "private", token: opciones.token });
+      return r?.statusCode === 200 ? r.stream : null;
+    });
+    rutas.get("/privado/:clave", requiereSesion, async (c) => {
+      if (c.get("usuario").id === "visor")
+        return c.json({ error: "Inicia sesión para consultar adjuntos" }, 401);
+      const clave = c.req.param("clave");
+      if (!CLAVE_VALIDA.test(clave))
+        return c.notFound();
+      const [fila] = await db.select().from(archivo).where(eq(archivo.clave, clave));
+      if (!fila?.url || !privada(clave, fila.url) || !TIPOS_PERMITIDOS.includes(fila.tipo))
+        return c.notFound();
+      const stream = await leer(clave);
+      if (!stream)
+        return c.notFound();
+      return new Response(stream, { headers: {
+        "Content-Type": fila.tipo,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": "inline",
+        "Cross-Origin-Resource-Policy": "same-origin"
+      } });
+    });
+  }
   rutas.post("/", requiereSesion, async (c) => {
     const cuerpo = await c.req.json().catch(() => null);
     if (!cuerpo || typeof cuerpo.type !== "string")
@@ -66019,13 +66186,20 @@ function almacenBlob(db, opciones) {
     return c.json(r);
   });
   return {
-    urlSubida: async (clave) => ({ modo: "blob", pathname: clave }),
+    urlSubida: async (clave) => ({ modo: "blob", pathname: clave, ...opciones.privado ? { acceso: "private" } : {} }),
     urlLectura: async (_clave, urlGuardada) => {
       if (!urlGuardada)
         throw new ErrorDominio("El archivo todavía no terminó de subirse", "conflicto");
+      if (opciones.privado) {
+        if (!privada(_clave, urlGuardada))
+          throw new ErrorDominio("Adjunto pendiente de migración privada", "conflicto");
+        return "/api/archivos/blob/privado/" + _clave;
+      }
       return urlGuardada;
     },
     urlValida: (clave, url) => {
+      if (opciones.privado)
+        return privada(clave, url);
       try {
         const u = new URL(url);
         return u.protocol === "https:" && u.hostname.endsWith(".blob.vercel-storage.com") && u.pathname === `/${clave}`;
@@ -66034,7 +66208,7 @@ function almacenBlob(db, opciones) {
       }
     },
     existe: async (url, tipo) => (await consultar(url))?.contentType === tipo,
-    guardar: async (clave, bytes, tipo) => (await put(clave, Buffer.from(bytes), { access: "public", token: opciones.token, contentType: tipo, addRandomSuffix: false, allowOverwrite: false })).url,
+    guardar: async (clave, bytes, tipo) => (await put(clave, Buffer.from(bytes), { access: opciones.privado ? "private" : "public", token: opciones.token, contentType: tipo, addRandomSuffix: false, allowOverwrite: false })).url,
     borrar: async (_clave, url) => {
       if (url)
         await del(url, { token: opciones.token }).catch(() => {});
@@ -97565,7 +97739,7 @@ function crearAppProduccion(env, opciones = {}) {
   const auth = crearAuth(db, { secret, baseURL, origenesConfiables: origenes });
   return crearApp({
     db,
-    almacen: env.BLOB_READ_WRITE_TOKEN ? almacenBlob(db, { token: env.BLOB_READ_WRITE_TOKEN }) : almacenSinConfigurar(),
+    almacen: env.BLOB_PRIVATE_READ_WRITE_TOKEN ? almacenBlob(db, { token: env.BLOB_PRIVATE_READ_WRITE_TOKEN, privado: true }) : env.BLOB_READ_WRITE_TOKEN ? almacenBlob(db, { token: env.BLOB_READ_WRITE_TOKEN }) : almacenSinConfigurar(),
     fotos: buscadorDeEntorno(env),
     autenticacion: auth,
     resolverUsuario: resolverUsuarioDeAuth(auth),

@@ -1,16 +1,16 @@
 import { api, ErrorApi } from "./api";
 
-export type SubirABlob = (pathname: string, archivo: File, archivoId: string) => Promise<{ url: string }>;
+export type SubirABlob = (pathname: string, archivo: File, archivoId: string, acceso?: "private") => Promise<{ url: string }>;
 
 /** Sube a Vercel Blob con el token acotado que entrega la API. La librería se carga solo cuando hace falta. */
-let subirABlob: SubirABlob = async (pathname, archivo, archivoId) => {
+let subirABlob: SubirABlob = async (pathname, archivo, archivoId, acceso) => {
   const { upload } = await import("@vercel/blob/client");
-  return upload(pathname, archivo, { access: "public", handleUploadUrl: "/api/archivos/blob", clientPayload: JSON.stringify({ archivoId }) });
+  return upload(pathname, archivo, { access: acceso ?? "public", handleUploadUrl: "/api/archivos/blob", clientPayload: JSON.stringify({ archivoId }) });
 };
 /** Solo para pruebas: cambia la subida a Blob por una que no necesita internet. */
 export function usarSubidaABlob(nueva: SubirABlob) { subirABlob = nueva; }
 
-interface Destino { id: string; url?: string; metodo?: "PUT" | "POST"; modo?: "blob"; pathname?: string }
+interface Destino { id: string; url?: string; metodo?: "PUT" | "POST"; modo?: "blob"; pathname?: string; acceso?: "private" }
 
 /** Sube un archivo directo al almacenamiento (no pasa por la API) y devuelve su id. Lanza con un mensaje en español. */
 export async function subirArchivo(archivo: File): Promise<string> {
@@ -21,7 +21,7 @@ export async function subirArchivo(archivo: File): Promise<string> {
   if (destino.modo === "blob") {
     let direccion: string;
     try {
-      direccion = (await subirABlob(destino.pathname!, archivo, destino.id)).url;
+      direccion = (await subirABlob(destino.pathname!, archivo, destino.id, destino.acceso)).url;
     } catch {
       throw new ErrorApi(0, "No se pudo subir el archivo. Revisa tu conexión e inténtalo de nuevo");
     }
