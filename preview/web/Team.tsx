@@ -139,10 +139,10 @@ export function Team(){
  try{const r=await request('state');replace(r);location.reload()}catch(e){say(e.message)}
  }
  return <section className="v6"><h1>Equipo y sincronización</h1>
- {info?.modo==='local'?<section className="box"><h2>Revisión local · V11.2</h2>
+ {info?.modo==='local'?<section className="box"><h2>Revisión local · V11.3</h2>
  <p>Los cambios de esta vista solo se guardan en este navegador. Para consultar el inventario compartido y guardar cambios en el equipo, abre la versión conectada.</p>
- <a className="action" href={info.equipo} target="_blank" rel="noopener noreferrer">Abrir V11.2 conectada ↗</a>
- </section>:<p className="desc">V11.2 · Entorno de pruebas. Al entrar, todos los módulos trabajan con la misma versión del equipo.</p>}
+ <a className="action" href={info.equipo} target="_blank" rel="noopener noreferrer">Abrir V11.3 conectada ↗</a>
+ </section>:<p className="desc">V11.3 · Entorno de pruebas. Al entrar, todos los módulos trabajan con la misma versión del equipo.</p>}
  {team&&session.role==='admin'&&<AbrirReplica/>}
  {team&&!replica&&<Puestos105/>}
  {team&&<Access/>}

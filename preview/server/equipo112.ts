@@ -2,8 +2,8 @@
 import {crearApp} from '../../src/api/app'
 import {requiereSesion} from '../../src/api/auth-middleware'
 import {almacen96} from './pilot96'
-import {aislar112} from './piloto100.mjs'
-import {lector,puente112} from './puente110'
+import {aislar113} from './piloto100.mjs'
+import {lector,puente113} from './puente110'
 import {state} from './service.mjs'
 import {profile} from './access90.mjs'
 
@@ -11,10 +11,10 @@ export const rutas112={state:'equipo/estado',head:'equipo/revision',puente112:'e
 export const roles112={admin:'admin',editor:'almacen',almacen:'almacen',planta:'planta',consulta:'visor'}
 
 export function aplicacion112(cliente,sesion,usuarios){
- const db=almacen96(aislar112(cliente))
+ const db=almacen96(aislar113(cliente))
  const usuario=usuarios.find(u=>u.id===sesion?.id)
  const app=crearApp({
-  db:lector(cliente,'rc112_'),almacen:{} as any,
+  db:lector(cliente,'rc113_'),almacen:{} as any,
   config:{accesoAbierto:false,diasStockVigente:30,liberacionActiva:false},
   resolverUsuario:async()=>usuario&&sesion?{id:sesion.id,rol:sesion.rol}:null
  })
@@ -23,7 +23,7 @@ export function aplicacion112(cliente,sesion,usuarios){
    const actor=c.get('usuario')
    if(!usuario||actor.id!==usuario.id||roles112[sesion.area]!==actor.rol)return c.json({},403)
    const ruta=c.req.path
-   if(ruta==='/api/equipo/verificar')return c.json(await puente112(cliente,actor,app))
+   if(ruta==='/api/equipo/verificar')return c.json(await puente113(cliente,actor,app))
    const guardar=c.req.method==='PUT'
    if(guardar&&actor.rol==='visor')return c.json({},403)
    let body
@@ -37,7 +37,7 @@ export function aplicacion112(cliente,sesion,usuarios){
    const result=await state(db,usuario,c.req.method,body,ruta==='/api/equipo/revision',usuarios)
    if(result.data){
     if(result.area!==sesion.area)return c.json({},403)
-    const verificado=await puente112(cliente,actor,app)
+    const verificado=await puente113(cliente,actor,app)
     if(verificado.revision!==result.rev)return c.json({},409)
    }
    return c.json(result)

@@ -17,21 +17,27 @@ export function Ensayo106({rev}){
  return <section className="panel90" style={{overflowWrap:'anywhere'}}>
   <h2>Ensayo de migración</h2>
   {!dato?<p>{mensaje}</p>:<>
-   {dato.corte112&&<>
-    <h3>Aceptación de la V11.2</h3>
-    <p><strong>Ensayo de operación · Revisión {dato.corte112.revision}</strong></p>
-    <p>{dato.corte112.operacion.peticiones} solicitudes en la aplicación oficial · {dato.corte112.operacion.bloqueos} rechazos esperados · {dato.corte112.operacion.roles} perfiles temporales</p>
+   {dato.corte113&&<>
+    <h3>Validación de la V11.3</h3>
+    {dato.pendientes&&<section className="box">
+     <strong>Producción pendiente · Revisión {dato.revisionActual}</strong>
+     <p>Almacén · {dato.pendientes.excel} observaciones del Excel · {dato.pendientes.sinConteo} materiales sin conteo.</p>
+     <p>Equipo de prueba · {dato.pendientes.titulares} cuentas sin conformidad · {dato.pendientes.roles} sin rol de destino asignado.</p>
+     <p>Falta validar el respaldo oficial con los adjuntos privados y confirmar los permisos con cada titular.</p>
+    </section>}
+    <p><strong>Ensayo de operación · Revisión {dato.corte113.revision}</strong></p>
+    <p>{dato.corte113.operacion.peticiones} solicitudes en la aplicación oficial · {dato.corte113.operacion.bloqueos} rechazos esperados · {dato.corte113.operacion.roles} perfiles temporales</p>
     <details><summary>Ver resultados del ensayo</summary>
      <p>La prueba utilizó una copia aislada del piloto. Los siguientes movimientos son simulados y no modifican el inventario del equipo.</p>
-     <p>Mesa de prueba · Ficha técnica y despiece validados · {dato.corte112.operacion.despachado} unidades despachadas.</p>
-     <p>Tablero de prueba · 3 planchas iniciales + {dato.corte112.operacion.recibido} recibidas = {dato.corte112.operacion.saldo} al reiniciar.</p>
-     <p>Comprobante controlado · S/ {dato.corte112.operacion.pagado} registrados en la prueba. No se realizó ninguna transferencia.</p>
-     <p>{dato.corte112.operacion.reinicio&&dato.corte112.operacion.restaurado&&dato.corte112.operacion.integridad?'Reinicio, restauración y referencias verificados.':'Pendiente de verificar.'}</p>
+     <p>Mesa de prueba · Ficha técnica y despiece validados · {dato.corte113.operacion.despachado} unidades despachadas.</p>
+     <p>Tablero de prueba · 3 planchas iniciales + {dato.corte113.operacion.recibido} recibidas = {dato.corte113.operacion.saldo} al reiniciar.</p>
+     <p>Comprobante controlado · S/ {dato.corte113.operacion.pagado} registrados en la prueba. No se realizó ninguna transferencia.</p>
+     <p>{dato.corte113.operacion.reinicio&&dato.corte113.operacion.restaurado&&dato.corte113.operacion.integridad?'Reinicio, restauración y referencias verificados.':'Pendiente de verificar.'}</p>
     </details>
-    <p>Datos persistentes · {dato.corte112.persistencia.conteos.materiales} materiales · {dato.corte112.persistencia.conteos.herramientas} herramientas · {dato.corte112.persistencia.extensiones} tablas adicionales verificadas</p>
-    <p>Pruebas aisladas · {dato.corte112.pruebas.roles} roles · {dato.corte112.pruebas.permitidas} acciones permitidas · {dato.corte112.pruebas.denegadas} denegadas · {dato.corte112.pruebas.anonimas} bloqueadas sin sesión</p>
-    <p>Respaldo del piloto · Revisión {dato.corte112.revision} · {dato.corte112.recuperados} adjuntos recuperados · {new Date(dato.corte112.hora).toLocaleString('es-PE',{timeZone:'America/Lima'})}</p>
-    {rev!==dato.corte112.revision&&<p>Hay cambios posteriores al respaldo de instalación.</p>}
+    <p>Datos persistentes · {dato.corte113.persistencia.conteos.materiales} materiales · {dato.corte113.persistencia.conteos.herramientas} herramientas · {dato.corte113.persistencia.extensiones} tablas adicionales verificadas</p>
+    <p>Pruebas aisladas · {dato.corte113.pruebas.roles} roles · {dato.corte113.pruebas.permitidas} acciones permitidas · {dato.corte113.pruebas.denegadas} denegadas · {dato.corte113.pruebas.anonimas} bloqueadas sin sesión</p>
+    <p>Respaldo cifrado del piloto · Revisión {dato.corte113.revision} · {dato.corte113.recuperados} adjuntos recuperados · {new Date(dato.corte113.hora).toLocaleString('es-PE',{timeZone:'America/Lima'})}</p>
+    {rev!==dato.corte113.revision&&<p>Hay cambios posteriores al respaldo de instalación.</p>}
     <p>La validación utiliza cuentas de prueba. Falta la aceptación de cada titular.</p>
     <h3>Último ensayo oficial · V10.8</h3>
    </>}

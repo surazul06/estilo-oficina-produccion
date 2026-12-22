@@ -17,7 +17,7 @@ export async function piloto(env,c,key,token,b){
  if(!allowed(env)||!settings(env).sql)fallo(403)
  const action=b?.action
  const porSesion=b?.unificada&&action!=='entrar'
- const identidad=u=>b?.unificada?'rc112-'+createHash('sha256').update(JSON.stringify([u.id,u.hash,u.role])).digest('hex'):'rc93-'+u.id
+ const identidad=u=>b?.unificada?'rc113-'+createHash('sha256').update(JSON.stringify([u.id,u.hash,u.role])).digest('hex'):'rc93-'+u.id
  const usuarios=settings(env).users
  let user
  if(!porSesion){
@@ -27,7 +27,7 @@ export async function piloto(env,c,key,token,b){
   if(!user)fallo(401)
  }
  async function perfil(user){
- const fuente=(await c.execute(b?.unificada?"SELECT json_extract(base,'$.scopes90') AS perfiles,json_extract(base,'$.disabled91') AS bajas FROM eo112_control WHERE id=1":"SELECT json_extract(payload,'$.scopes90') AS perfiles,json_extract(payload,'$.disabled91') AS bajas FROM eo_v81 WHERE id=1")).rows[0]
+ const fuente=(await c.execute(b?.unificada?"SELECT json_extract(base,'$.scopes90') AS perfiles,json_extract(base,'$.disabled91') AS bajas FROM eo113_control WHERE id=1":"SELECT json_extract(payload,'$.scopes90') AS perfiles,json_extract(payload,'$.disabled91') AS bajas FROM eo_v81 WHERE id=1")).rows[0]
  const doc={scopes90:JSON.parse(fuente.perfiles||'[]'),disabled91:JSON.parse(fuente.bajas||'[]')}
  enabled(doc,user)
  const area=profile(user,doc)
