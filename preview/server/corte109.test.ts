@@ -19,7 +19,7 @@ test('V10.9 no requiere conservar la credencial para verificar la sesión. Revoc
  const key='a'.repeat(64),hash=createHash('sha256').update(key).digest('hex')
  const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'codex/almacen-v8-preview',V81_TURSO_URL:'libsql://eo-v81-pruebas-surazul06.aws-sa-east-1.turso.io',V81_TURSO_TOKEN:'simulado',V81_USERS:JSON.stringify([{id:'uno',role:'editor',hash}])}
  try{
-  await c.executeMultiple("CREATE TABLE eo109_control(id INTEGER PRIMARY KEY,base TEXT); INSERT INTO eo109_control VALUES(1,'{}');CREATE TABLE eo93_control(id INTEGER PRIMARY KEY,secret TEXT); INSERT INTO eo93_control VALUES(1,hex(randomblob(32)))")
+  await c.executeMultiple("CREATE TABLE eo110_control(id INTEGER PRIMARY KEY,base TEXT); INSERT INTO eo110_control VALUES(1,'{}');CREATE TABLE eo93_control(id INTEGER PRIMARY KEY,secret TEXT); INSERT INTO eo93_control VALUES(1,hex(randomblob(32)))")
   const entrar=async()=> (await piloto(env,c,key,null,{unificada:true,action:'entrar'})).token
   const verificar=(token,action='verificar')=>piloto(env,c,null,token,{unificada:true,action})
   const token=await entrar()
@@ -27,7 +27,7 @@ test('V10.9 no requiere conservar la credencial para verificar la sesión. Revoc
   await verificar(token,'salir')
   await expect(verificar(token)).rejects.toMatchObject({status:401})
   const otro=await entrar()
-  await c.execute({sql:'UPDATE eo109_control SET base=?',args:[JSON.stringify({scopes90:[{id:'uno',area:'consulta'}]})]})
+  await c.execute({sql:'UPDATE eo110_control SET base=?',args:[JSON.stringify({scopes90:[{id:'uno',area:'consulta'}]})]})
   await expect(verificar(otro)).rejects.toMatchObject({status:401})
  }finally{c.close()}
 })

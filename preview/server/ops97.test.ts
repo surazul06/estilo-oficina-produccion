@@ -319,3 +319,24 @@ test('V10.9 conserva el corte del piloto y no altera V10.8',async()=>{
   expect((await actual.leer94()).revision).toBe(2)
  }finally{c.close()}
 })
+import {aislar110} from './piloto100.mjs'
+import {puente110} from './puente110'
+test('V11.0 consulta tablas persistentes después de reabrir y rechaza diferencias y sesiones inválidas',async()=>{
+ const c=await origen()
+ try{
+  await instalar94(env,c);await instalar95(env,c);await instalar96(env,c)
+  for(const fn of [aislar97,aislar98,aislar99,aislar100,aislar101,aislar102,aislar103,aislar104,aislar105,aislar106,aislar107,aislar108,aislar109,aislar110])await instalar96(env,fn(c))
+  const db=almacen96(aislar110(c)),a=await state(db,user,'GET')
+  a.data.tools.push({id:'t',name:'Llave',count:2})
+  await state(db,user,'PUT',a)
+  const leer=()=>puente110(c,{rol:'almacen',id:user.id})
+  await expect(puente110(c,null)).rejects.toMatchObject({status:403})
+  expect(await leer()).toMatchObject({revision:2,conteos:{materiales:1,herramientas:1},stock:true,compras:false})
+  expect((await almacen96(aislar109(c)).leer94()).revision).toBe(1)
+  await c.execute('UPDATE ext110_herramienta SET cantidad=3')
+  await expect(leer()).rejects.toMatchObject({status:409})
+  await c.execute('UPDATE ext110_herramienta SET cantidad=2')
+  await c.execute("UPDATE rc110_material SET nombre='Otro'")
+  await expect(leer()).rejects.toMatchObject({status:409})
+ }finally{c.close()}
+},15000)
