@@ -53,3 +53,11 @@ test('el enlace temporal solo se usa en servidor y nunca se devuelve en el naveg
  expect(JSON.stringify(r)).not.toContain(secret)
  expect(JSON.stringify(r)).not.toContain('simulado')
 })
+test('una respuesta HTML de protección no se publica como API ni como un error sin contexto',async()=>{
+ const fn=canal112(url,{...env,EO112_PREVIEW_SHARE:'simulado'},async()=>new Response('acceso',{status:200,headers:{'content-type':'text/html'}}),()=>1797948332228)
+ const r=captura()
+ await fn({method:'GET',url:'/api/salud',headers:{}},r)
+ expect(r.statusCode).toBe(503)
+ expect(JSON.parse(r.body).ok).toBe(false)
+ expect(r.body).not.toContain('acceso')
+})

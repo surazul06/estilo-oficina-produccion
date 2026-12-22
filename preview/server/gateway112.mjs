@@ -11,6 +11,12 @@ export function canal112(origen,env,solicitar=fetch,ahora=Date.now){
   res.setHeader('Cache-Control','private, no-store')
   res.setHeader('X-Content-Type-Options','nosniff')
   const terminar=status=>{res.statusCode=status;return res.end('{}')}
+  let etapa='entrada',visitaHTTP=0,emitida=false
+  const fallo=(codigo=0)=>{
+   res.statusCode=503
+   res.setHeader('Content-Type','application/json')
+   return res.end(JSON.stringify({ok:false,etapa,visitaHTTP,emitida,codigo}))
+  }
   try{
    const h=req.headers,method=req.method
    if(env.VERCEL_ENV!=='preview'||!ramas.includes(env.VERCEL_GIT_COMMIT_REF)||!['GET','PUT','POST'].includes(method)||h['sec-fetch-site']==='cross-site')return terminar(403)
@@ -45,18 +51,23 @@ export function canal112(origen,env,solicitar=fetch,ahora=Date.now){
    if(permiso){
     if(ahora()>=1798553132000)return terminar(503)
     // El permiso se procesa una vez por petición, sin sesión de usuario y sin seguir redirecciones.
+    etapa='permiso'
     const visita=await solicitar(origen+'/api/salud?_vercel_share='+encodeURIComponent(permiso),{
      method:'GET',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(8000)
     })
-    const cookies=visita.headers.getSetCookie().map(v=>v.split(';')[0]).filter(v=>v.startsWith('_vercel_'))
+    visitaHTTP=visita.status
+    const cookies=(visita.headers.getSetCookie?.()??[]).map(v=>v.split(';')[0]).filter(v=>/^_{1,2}vercel[_-]/i.test(v))
+    emitida=cookies.length>0
     await visita.body?.cancel()
     if(cookies.length)headers.cookie=[sesion,...cookies].filter(Boolean).join('; ')
     else if(visita.ok)destino+=(destino.includes('?')?'&':'?')+'_vercel_share='+encodeURIComponent(permiso)
-    else return terminar(503)
+    else return fallo()
    }
+   etapa='equipo'
    const r=await solicitar(destino,{method,headers,body,redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(op==='copia96'?110000:50000)})
    const tipo=r.headers.get('content-type')||''
-   if(r.status>=300&&r.status<400||!tipo.startsWith('application/json')&&!(op==='file'&&method==='GET'&&r.ok))return terminar(502)
+   if(r.status>=300&&r.status<400||!tipo.startsWith('application/json')&&!(op==='file'&&method==='GET'&&r.ok))return fallo(r.status)
+   etapa='respuesta'
    const cookie=r.headers.getSetCookie().find(v=>v.startsWith('__Host-eo112='))
    if(op==='sesion94'&&cookie?.startsWith('__Host-eo112=')&&r.ok)res.setHeader('set-cookie',cookie)
    if(r.headers.get('x-eo-api'))res.setHeader('X-EO-API',r.headers.get('x-eo-api'))
@@ -67,6 +78,6 @@ export function canal112(origen,env,solicitar=fetch,ahora=Date.now){
     return Readable.fromWeb(r.body).pipe(res)
    }
    return res.end(await r.text())
-  }catch{return terminar(502)}
+  }catch{return fallo()}
  }
 }
