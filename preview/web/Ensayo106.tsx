@@ -18,7 +18,14 @@ export function Ensayo106({rev}){
   {!dato?<p>{mensaje}</p>:<>
    <p>Copia temporal del {new Date(dato.hora).toLocaleString('es-PE',{timeZone:'America/Lima'})} · Lima · Piloto v{dato.revision}</p>
    {rev!==dato.revision&&<p><strong>Ensayo histórico.</strong> Repetir con la versión actual antes del pase.</p>}
-   <p><strong>{dato.conflictos?'Revisar coincidencias':'Sin conflictos de materiales ni saldos'}</strong> · {dato.reversion?'Reversión verificada':'Reversión pendiente'}</p>
+   {dato.reglas&&<details><summary>Equivalencias aplicadas en la copia · {dato.ajustes.length} ajustes</summary>
+    <p>Vidrios · {dato.reglas.vidrio} · Acrílicos · {dato.reglas.acrilico} · Perfiles · {dato.reglas.perfil} · Correderas por par · {dato.reglas.par}</p>
+    <p>Nombres normalizados · {dato.reglas.alias}. Se conserva el identificador oficial.</p>
+    {dato.ajustes.map((a,i)=><p key={i}><strong>{a.material}</strong> · {a.regla}</p>)}
+   </details>}
+   {dato.circuito&&<p>Prueba con datos simulados verificada · Producto, lista de materiales, proyecto, compra, recepción, pago, comprobante, planta y despacho.</p>}
+   {dato.aislados>0&&<p>Saldo separado · Confirma los largos del tubo corrugado antes de migrar. Se conservó el saldo de origen.</p>}
+   <p><strong>{dato.conflictos||dato.aislados?'Revisión pendiente':'Sin conflictos de materiales ni saldos'}</strong> · {dato.reversion?'Reversión verificada':'Reversión pendiente'}</p>
    <p>Base oficial · {dato.origen.material} materiales · {dato.origen.stock} saldos · {dato.origen.proyecto} proyectos</p>
    <p>Altas simuladas · {dato.altas} materiales · {dato.saldos} saldos · {dato.operaciones} registros vinculados</p>
    {dato.revisar?.length>0&&<details><summary>Revisar diferencias · {dato.revisar.length}</summary>
@@ -27,7 +34,7 @@ export function Ensayo106({rev}){
    </details>}
    <details><summary>Ver conciliación de {dato.tablas} tablas</summary>
     <p>{dato.coincidentes} materiales equivalentes · {dato.iguales} saldos idénticos</p>
-    <p>{dato.materialesEnConflicto} materiales y {dato.saldosEnConflicto} saldos en conflicto · {dato.omitidos} saldos omitidos</p>
+    <p>{dato.materialesEnConflicto} materiales y {dato.saldosEnConflicto} saldos en conflicto · {dato.omitidos} saldos omitidos · {dato.aislados||0} separados</p>
     {dato.conflictos>0&&<p>Los documentos dependientes quedan pendientes hasta resolver los conflictos.</p>}
     <p>La simulación excluye accesos y archivos físicos. No autoriza el pase a producción.</p>
    </details>

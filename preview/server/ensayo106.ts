@@ -1,4 +1,5 @@
 // Exclusivo del proceso de compilación. El origen solo admite un lote de SELECT.
+import {alias107,evidencia107,circuito107} from './integral107'
 import {createClient} from '@libsql/client'
 import {createHash} from 'node:crypto'
 import {migraciones} from './runtime92'
@@ -78,19 +79,37 @@ export async function ensayar106(fuente,piloto,revision){
    revisar.push({material,campos})
    for(const k of campos)motivos[k]=(motivos[k]||0)+1
   }
-  const cifras={revisar,motivos,altas:0,saldos:0,coincidentes:0,iguales:0,conflictos:0,materialesEnConflicto:0,saldosEnConflicto:0,omitidos:0,operaciones:0}
+  const reglas={vidrio:0,acrilico:0,perfil:0,par:0,alias:0}
+  const ajustes:{material:string,regla:string}[]=[]
+  const cifras={reglas,ajustes,circuito:false,aislados:0,revisar,motivos,altas:0,saldos:0,coincidentes:0,iguales:0,conflictos:0,materialesEnConflicto:0,saldosEnConflicto:0,omitidos:0,operaciones:0}
   try{
    const filas=async t=>(await tx.execute('SELECT * FROM '+t)).rows
    const catalogo=await filas('material'),stock=await filas('stock'),mapa=new Map()
-   const nuevas=[]
-   for(const m of await filas('rc96_material')){
-    const candidatos=catalogo.filter(x=>x.id===m.id||clave(x.nombre)===clave(m.nombre))
+   const nuevas=[],saldos=await filas('rc96_stock'),usados=new Set()
+   const pilotoMats=await filas('rc96_material')
+   const repetido=m=>pilotoMats.filter(p=>alias107(p.nombre)===alias107(m.nombre)).length>1
+   for(const m of pilotoMats){
+    if(repetido(m)){observar(m.nombre,['ambiguo']);cifras.materialesEnConflicto++;continue}
+    const candidatos=catalogo.filter(x=>x.id===m.id||alias107(x.nombre)===alias107(m.nombre))
     if(!candidatos.length){nuevas.push(m);mapa.set(m.id,m.id);continue}
     const x=candidatos[0]
     const diferencias=candidatos.length!==1?['ambiguo']:['nombre',...campos].filter(k=>k==='nombre'?clave(m.nombre)!==clave(x.nombre):m[k]!==x[k])
-    if(diferencias.length){
+    if(usados.has(x.id)){observar(m.nombre,['ambiguo']);cifras.materialesEnConflicto++;continue}
+    const alias=diferencias.includes('nombre')&&alias107(x.nombre)===alias107(m.nombre)
+    const resto=diferencias.filter(k=>!(alias&&k==='nombre'))
+    const regla=evidencia107(piloto,m,x,stock,saldos)
+    const valida=regla&&(regla==='par'?resto.join()==='unidad_compra,unidad_consumo':resto.join()==='tipo')
+    if(resto.length&&!valida){
      observar(m.nombre,diferencias)
      cifras.materialesEnConflicto++;continue
+    }
+    usados.add(x.id)
+    if(alias||valida){
+     const cambio=await tx.execute({sql:'UPDATE material SET nombre=?,tipo=?,unidad_compra=?,unidad_consumo=? WHERE id=?',args:[m.nombre,m.tipo,m.unidad_compra,m.unidad_consumo,x.id]})
+     validar(cambio.rowsAffected===1,'equivalencia')
+     if(alias)reglas.alias++
+     if(valida)reglas[regla]++
+     ajustes.push({material:m.nombre,regla:[alias?'nombre':null,valida?regla:null].filter(Boolean).join(' · ')})
     }
     mapa.set(m.id,x.id);cifras.coincidentes++
    }
@@ -98,12 +117,19 @@ export async function ensayar106(fuente,piloto,revision){
    cifras.altas=nuevas.length
    const altas=[]
    const nombres=new Map((await filas('rc96_material')).map(m=>[m.id,m.nombre]))
-   for(const s of await filas('rc96_stock')){
+   for(const s of saldos){
     if(!mapa.has(s.material_id)){cifras.omitidos++;continue}
     const fila={...s,material_id:mapa.get(s.material_id)}
     const misma=stock.filter(x=>variante(x)===variante(fila))
     if(!misma.length)altas.push(fila)
     else if(misma.length===1&&misma[0].cantidad===fila.cantidad)cifras.iguales++
+    else if(misma.length===1&&clave(nombres.get(s.material_id))==='tubo aluminio colgador corrugado'&&
+      piloto.pendingLengths?.some(p=>p.mid===s.material_id)&&
+      Math.abs(misma[0].cantidad-fila.cantidad-piloto.pendingLengths.filter(p=>p.mid===s.material_id).reduce((n,p)=>n+p.l*p.n/1000,0))<1e-6){
+     // Registrar la discrepancia sin sobreescribir la existencia oficial ni sumar los largos.
+     cifras.aislados++
+     ajustes.push({material:nombres.get(s.material_id),regla:'saldo separado hasta medir'})
+    }
     else {
      observar(nombres.get(s.material_id)+(s.color?' · '+s.color:''),[misma.length>1?'variante':'cantidad'])
      cifras.saldosEnConflicto++
@@ -125,6 +151,10 @@ export async function ensayar106(fuente,piloto,revision){
    }
    validar((await filas('material')).length===origen.material+cifras.altas,'materiales')
    validar((await filas('stock')).length===origen.stock+cifras.saldos,'saldos')
+   validar(cifras.altas+cifras.coincidentes+cifras.materialesEnConflicto===pilotoMats.length,'catálogo')
+   validar(cifras.iguales+cifras.aislados+cifras.omitidos+cifras.saldos+cifras.saldosEnConflicto===saldos.length,'variantes')
+   for(const t of proyectadas.slice(2))validar((await filas(t)).length===origen[t]+(cifras.conflictos?0:(await filas('rc96_'+t)).length),'documentos')
+   cifras.circuito=await circuito107(tx)
    await verificar(tx)
   }finally{await tx.rollback()}
   validar(await huella(db)===antes,'reversión')

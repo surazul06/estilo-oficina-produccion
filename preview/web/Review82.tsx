@@ -9,6 +9,10 @@ import {review} from './reviewQueue'
 export {review}
 export function Review82({d,save,edit,select}){
  const {tools,lengths,balances,omitted,total}=review(d)
+ const documental=(d.tools||[]).filter(t=>t.evidencia107)
+ const casos=!!documental.length&&<details className="clear82"><summary>Conciliadas con el Excel · {documental.length}</summary>
+ <p>Planta 2 · Se usa L como conteo documental y H solo como referencia. Sin comprobación física.</p>
+ {documental.map(t=><p key={t.id}><Link to={'/almacen/herramientas/'+t.id}>{t.name} →</Link> {t.evidencia107}</p>)}</details>
  const sinConteo=d.mats.filter(m=>!m.stock.length)
  const pendientes=sinConteo.length>0&&<details className="clear82"><summary>Materiales sin conteo · {sinConteo.length}</summary>
  <p>Verifica si la ficha corresponde a un producto físico. No se supone saldo cero.</p>
@@ -17,11 +21,12 @@ export function Review82({d,save,edit,select}){
  const groups=[['Todo',total],['Herramientas',tools.length],['Medidas',lengths.length],['Sin conteo',omitted.length],['Saldos',balances.length]]
  const current=groups.some(([k,n])=>k===filter&&n)?filter:'Todo'
  const show=k=>current==='Todo'||k===current
- if(!total)return <>{pendientes}<p className="clear82">Sin revisiones abiertas de herramientas, medidas, filas sin conteo o saldos.</p></>
+ if(!total)return <>{casos}{pendientes}<p className="clear82">Sin revisiones abiertas de herramientas, medidas, filas sin conteo o saldos.</p></>
  return <section className="review82" aria-label="Revisiones del inventario">
  <header><h2>Revisiones abiertas <span>{total}</span></h2><small>Inventario actual · Todas las cargas</small></header>
  <p className="muted82">Confirma las cantidades físicas y las unidades. Las medidas observadas quedan fuera del saldo hasta que se revisen.</p>
- {pendientes}
+ {casos}{pendientes}
+ {tools.some(t=>t.source==='D51')&&tools.some(t=>t.source==='D58')&&<p className="muted82">Winchas de 5 m · Las dos filas de Planta 1 podrían referirse al mismo equipo. No se suman. Si son el mismo lote, registra el total en una sola ficha y verifica la otra antes de confirmarla.</p>}
  <div className="filters82">{groups.filter(([,n])=>n).map(([k,n])=><button key={k} aria-pressed={current===k} onClick={()=>set(k)}>{k} · {n}</button>)}</div>
  {show('Sin conteo')&&omitted.map(({name,msg,b})=><details className="case82" key={name}><summary><span><b>{name}</b><small>{msg.split(':')[0]} · Sin saldo registrado</small></span><strong>Revisar</strong></summary>
  <p>{b.name} · Verifica el conteo físico antes de registrarlo. El dato queda como movimiento manual independiente.</p>

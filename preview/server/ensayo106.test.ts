@@ -17,7 +17,7 @@ test('V10.6 · lectura única, exclusión de credenciales y reversión sobre cop
    return c.batch(q,m)
   }}
   const r=await ensayar106(fuente,piloto,3)
-  expect(llamadas).toBe(1)
+  expect(llamadas).toBe(1);expect(r.circuito).toBe(true)
   expect(r.origen).toMatchObject({material:1,usuario:1})
   expect(r).toMatchObject({altas:1,saldos:1,revision:3,conflictos:0,reversion:true})
   expect(JSON.stringify(r)).not.toContain('privado')
@@ -41,4 +41,26 @@ test('Solo administración puede consultar los totales del ensayo',async()=>{
  for(const role of ['editor','consulta'])await expect(llamada(role,'GET')).rejects.toMatchObject({status:403})
  await expect(llamada('admin','PUT')).rejects.toMatchObject({status:403})
  expect(await llamada('admin','GET')).toEqual({ensayo:{revision:1}})
+})
+
+import {diciembre107,documentar107} from '../web/diciembre107'
+import {alias107,evidencia107} from './integral107'
+test('V10.7 conserva conteos previos y exige el libro verificado',()=>{
+ const tools=[['L23','Moladora',2,3],['L35','Martillo',2,1],['L39','Alicate prensa',null,2],['L30','Comba',1,3]].map(([source,name,alt,count])=>({source,name,alt,count,id:source,dept:'Planta 2',review:true}))
+ expect(documentar107(tools,'otro')).toBe(0)
+ expect(documentar107(tools,diciembre107,{confirmed:{L23:0,L30:1}})).toBe(2)
+ expect(tools.map(t=>t.review)).toEqual([true,false,false,true])
+ expect(documentar107(tools,diciembre107,{confirmed:{L30:1}})).toBe(1)
+ expect(documentar107(tools,diciembre107,{confirmed:{L30:1}})).toBe(0)
+})
+test('V10.7 corrige dos nombres y no supone pares ante un saldo distinto',()=>{
+ expect(alias107('TUBO ALUMNIO COLGADOR CORRUGADO')).toBe(alias107('Tubo aluminio colgador corrugado'))
+ expect(alias107('ANGULOS L ALUMNIO')).toBe(alias107('Ángulos L aluminio'))
+ const nombre="PAR CORREDERA TELESCÒPICA 10'"
+ const m={id:'p',tipo:'accesorio',nombre,unidad_compra:'par',unidad_consumo:'par',factor_conversion:1}
+ const x={...m,id:'o',unidad_compra:'unidad',unidad_consumo:'unidad'}
+ const d={imports:[{fingerprint:diciembre107,filas:[{materialId:'p',material:nombre,unidad:'par',tipo:'accesorio',hoja:'ACCESORIOS',fila:44,cantidad:8}]}]}
+ const revisar=cantidad=>evidencia107(d,m,x,[{material_id:'o',cantidad}],[{material_id:'p',cantidad:8}])
+ expect(revisar(8)).toBe('par')
+ expect(revisar(16)).toBeUndefined()
 })
