@@ -355,3 +355,33 @@ test('V11.1 guarda y relee la nueva revisión sin cambiar V11.0',async()=>{
   expect(await anterior.leer94()).toEqual(previo)
  }finally{c.close()}
 },20000)
+
+import {aislar112} from './piloto100.mjs'
+import {aplicacion112} from './equipo112'
+test('V11.2 comparte sesión, saldos y operaciones avanzadas sin tocar V11.1',async()=>{
+ const c=await origen()
+ try{
+  await instalar94(env,c);await instalar95(env,c);await instalar96(env,c)
+  for(const fn of [aislar97,aislar98,aislar99,aislar100,aislar101,aislar102,aislar103,aislar104,aislar105,aislar106,aislar107,aislar108,aislar109,aislar110,aislar111,aislar112])await instalar96(env,fn(c))
+  const previo=almacen96(aislar111(c)),antes=await previo.leer94()
+  const ident={id:user.id,rol:'admin',area:'admin'}
+  const users=[user,{id:'lector',role:'consulta'}]
+  const abrir=(sesion=ident)=>aplicacion112(c,sesion,users)
+  const url='/api/equipo/estado'
+  const put=(app,d)=>app.request(url,{method:'PUT',body:JSON.stringify(d),headers:{'content-type':'application/json'}})
+  expect((await abrir(null).request(url)).status).toBe(401)
+  const app=abrir(),d=await (await app.request(url)).json()
+  expect(d.rev).toBe(1)
+  d.data.tools.push({id:'e',name:'Escuadra',count:1})
+  d.data.mats[0].stock[0].cantidad=11
+  expect((await put(abrir({id:'lector',rol:'visor',area:'consulta'}),d)).status).toBe(403)
+  expect((await put(abrir({...ident,rol:'planta'}),d)).status).toBe(403)
+  expect((await put(app,d)).status).toBe(200)
+  expect((await put(app,d)).status).toBe(409)
+  const nuevo=abrir()
+  expect((await (await nuevo.request('/api/materiales')).json())[0].stock[0].cantidad).toBe(11)
+  expect((await (await nuevo.request(url)).json()).data.tools[0].name).toBe('Escuadra')
+  expect(await (await nuevo.request('/api/equipo/verificar')).json()).toMatchObject({revision:2,extensiones:15})
+  expect(await previo.leer94()).toEqual(antes)
+ }finally{c.close()}
+},25000)
