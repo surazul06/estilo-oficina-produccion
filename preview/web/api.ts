@@ -216,6 +216,11 @@ export async function api(path,opt={}){
   result=createOP(d,{...input,product:title(product,v,input.units),lines})
   result.bom87={productId:id,rev:v.rev,units:input.units}
  }else result=updateProduct(d,id,act,input,actor(),rol==='admin')
+ }else if(type==='produccion'&&act==='lote'){
+ const o=d.production86?.find(x=>x.id===id)
+ check(rol==='admin'&&o&&!o.lote104&&!o.bom87,'Solo Administración puede confirmar un lote pendiente.')
+ check(Number.isInteger(input.cantidad)&&input.cantidad>0&&input.cantidad<=1000000,'Revisa las unidades del lote.')
+ o.lote104={cantidad:input.cantidad,at:now(),by:actor()}
  }else if(type==='produccion'&&act==='despachar'){
  allow('despacho.registrar')
  const e={...input,id:uid(),by:actor(),at:now(),op:id}

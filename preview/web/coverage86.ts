@@ -28,6 +28,11 @@ export function createOP(d,input){
   return {offcut:board?{l:l.length,w:l.width}:null,mid:m.id,color:l.color||null,qty:l.qty,unit:m.unidadCompra,length:linear(m)?l.length:null,kerf:linear(m)?l.kerf:null}
  })
  const o={id:crypto.randomUUID(),code,project,product,lines,by:actor(),at:new Date().toISOString(),due:input.due||''}
+ if(input.lote104!=null){
+  const cantidad=Number(input.lote104)
+  check(Number.isInteger(cantidad)&&cantidad>0&&cantidad<=1000000,'Indica las unidades del lote.')
+  Object.assign(o,{lote104:{cantidad,by:o.by,at:o.at}})
+ }
  if(input.projectId94){
   check(d.projects94?.some(x=>x.id===input.projectId94&&x.nombre===project),'El proyecto cambió. Vuelve a seleccionarlo.')
   Object.assign(o,{projectId94:input.projectId94})

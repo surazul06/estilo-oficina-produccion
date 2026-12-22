@@ -14,14 +14,14 @@ export function Readiness({d,excel,issues}){
  const result=stage(d),proposal=result
  const pending=result.issues.length+excel.total+issues.length
  const [limit,L]=useState(5)
- const report={version:'10.3',revision:team?sessionStorage.getItem(revKey):null,local:!!replica||!team||!!sessionStorage.getItem(dirtyKey),
+ const report={version:'10.4',revision:team?sessionStorage.getItem(revKey):null,local:!!replica||!team||!!sessionStorage.getItem(dirtyKey),
   fecha:new Date().toISOString(),alcance:'Ensayo parcial de materiales y stock. No autoriza despliegue.',materiales:d.mats.length,
   propuesta:{tipos:['perfil','vidrio','acrilico'],materiales:proposal.materials.length,saldos:proposal.stock.length,observaciones:proposal.issues},proyectados:result.materials.length,saldos:result.stock.length,observaciones:result.issues,cruces:issues,
   excel:excel.total,pendiente:['Validación operativa por área','Recuperación fuera del entorno de prueba']}
  function download(){
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
-  a.download='informe-ensayo-v103.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+  a.download='informe-ensayo-v104.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
  }
  return <>{team&&!replica&&<Control95 pendientes={issues.length+excel.total}/>}{(d.review94||[]).map((x,i)=>!d.resolved94?.[i]&&<section key={i} className="panel90">
  <h2>Verificar {x.nombre} · {x.color||'sin color'}</h2>
@@ -69,11 +69,12 @@ function Control95({pendientes}){
  <p>La última copia se restaura en memoria y se contrasta con la base relacional de pruebas. Se conservan hasta cinco versiones con referencias a los adjuntos.</p>
  <div role="status">{pendiente?'Espera a que se guarden los cambios.':error||(!result?'Verificación pendiente':!vigente?'La versión cambió. Sincroniza y vuelve a verificar.':'Copia verificada · Versión '+result.revision+' · '+result.copias+' de 5 copias guardadas')}</div>
  {vigente&&<><div className="metricas95">{[[result.conteo.material,'Materiales'],[result.conteo.stock,'Saldos'],[result.extras.Herramientas,'Herramientas'],[result.conteo.pedido,'Pedidos'],[result.conteo.modelo,'Productos'],[result.conteo.item_proyecto,'Órdenes']].map(([n,t])=><div key={t}><b>{n}</b>{t}</div>)}</div>
+ {result.auditoria&&<p>{result.auditoria.sinConteo} sin conteo · {result.auditoria.excel.total} revisiones del Excel · {result.lineasConciliadas} líneas de pedido conciliadas · {result.conteo.despacho} registros de despacho</p>}
  <p>{result.movimientos} movimientos · {result.diferencias} diferencias de saldo</p><p>{result.migraciones} migraciones · {result.rutas} rutas verificadas · {result.reversion?'Ensayo revertido':'Revisar reversión'}</p>
  <p>{Object.keys(result.extensiones).length} tablas adicionales verificadas · {result.extensiones.ficha} fichas · {result.extensiones.bom} líneas de materiales · {result.extensiones.planta} eventos de planta</p>
  <div className="respaldo96"><div><strong>Respaldo privado con adjuntos</strong><p>Guarda el inventario y sus archivos en el almacén de pruebas. Comprueba la recuperación sin reemplazar los datos actuales.</p></div>
  <button className="light90" disabled={busy} onClick={guardar}>{busy?'Procesando…':'Crear respaldo'}</button></div>
- {copia&&<p role="status">{copia.revision===result.revision?'Recuperación verificada':'El equipo cambió de versión'} · V{copia.revision} · {copia.archivos} archivos · <small>{copia.referencia}</small></p>}
+ {copia&&<p role="status">{copia.revision===result.revision&&copia.recuperada?'Recuperación verificada':'El equipo cambió de versión'} · V{copia.revision} · {copia.archivos} archivos · <small>{copia.referencia}</small></p>}
  {result.avisos.map(x=><p key={x}>{x}</p>)}</>}
  <p><strong>{pendientes} revisiones de datos abiertas</strong> · La salida oficial requiere validar usuarios, archivos y recuperación externa.</p>
  </section>
