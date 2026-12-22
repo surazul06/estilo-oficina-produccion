@@ -38,18 +38,53 @@ test('el enlace temporal solo se usa en servidor y nunca se devuelve en el naveg
  const fn=canal112(url,{...env,EO112_PREVIEW_SHARE:secret},async(dest,op)=>{
   n++
   if(n===1){
-   expect(dest).toBe(url+'/api/salud?_vercel_share='+secret)
+   expect(dest).toBe(url+'/?_vercel_share='+secret)
    expect(op.headers?.cookie).toBeUndefined()
    expect(op.redirect).toBe('manual')
-   return new Response(null,{status:307,headers:{'set-cookie':'_vercel_jwt=simulado; Path=/; HttpOnly; Secure',location:url+'/api/salud'}})
+   return new Response(null,{status:307,headers:{'set-cookie':'_vercel_jwt=simulado; Path=/; HttpOnly; Secure',location:url+'/'}})
   }
+  if(n===2){expect(dest).toBe(url+'/');return Response.json({ok:true})}
   expect(dest).toBe(url+'/api?op=state')
   expect(op.headers.cookie).toBe('__Host-eo112=sesion; _vercel_jwt=simulado')
   return Response.json({rev:5},{headers:{'set-cookie':'_vercel_jwt=simulado'}})
  },()=>1797948332228)
  await fn({method:'GET',url:'/api/equipo/estado',headers:{cookie:'__Host-eo112=sesion'}},r)
- expect(n).toBe(2)
+ expect(n).toBe(3)
  expect(r.statusCode).toBe(200)
  expect(JSON.stringify(r)).not.toContain(secret)
  expect(JSON.stringify(r)).not.toContain('simulado')
+})
+test('una respuesta HTML de protección no se publica como API ni como un error sin contexto',async()=>{
+ const fn=canal112(url,{...env,EO112_PREVIEW_SHARE:'simulado'},async()=>new Response('acceso',{status:200,headers:{'content-type':'text/html'}}),()=>1797948332228)
+ const r=captura()
+ await fn({method:'GET',url:'/api/salud',headers:{}},r)
+ expect(r.statusCode).toBe(503)
+ expect(JSON.parse(r.body).ok).toBe(false)
+ expect(r.body).not.toContain('acceso')
+})
+test('se completa la visita de solo lectura en el mismo despliegue antes de usar el permiso',async()=>{
+ let n=0
+ const fn=canal112(url,{...env,EO112_PREVIEW_SHARE:'simulado'},async(dest,op)=>{
+  n++
+  expect(dest.startsWith(url+'/')).toBe(true)
+  if(n===1)return new Response(null,{status:302,headers:{'set-cookie':'_vercel_auth=simulado; Path=/; Secure',location:'/'}})
+  if(n===2)return new Response(null,{status:302,headers:{'set-cookie':'_vercel_app=equipo; Path=/; Secure',location:'/'}})
+  expect(op.headers.cookie).toContain('_vercel_app=equipo')
+  return Response.json({ok:true})
+ },()=>1797948332228)
+ const r=captura()
+ await fn({url:'/api/salud',method:'GET',headers:{}},r)
+ expect(r.statusCode).toBe(200)
+ expect(n).toBe(4)
+})
+test('un cambio de dominio detiene el intercambio antes de transmitir datos',async()=>{
+ let n=0
+ const fn=canal112(url,{...env,EO112_PREVIEW_SHARE:'simulado'},async()=>{
+  n++
+  return new Response(null,{status:302,headers:{location:'https://example.org/'}})
+ },()=>1797948332228)
+ const r=captura()
+ await fn({url:'/api/equipo/estado',method:'GET',headers:{cookie:'__Host-eo112=prueba'}},r)
+ expect(r.statusCode).toBe(503)
+ expect(n).toBe(1)
 })

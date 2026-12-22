@@ -8,7 +8,9 @@ const local=vista112(origen,process.env)
 const servicio=canal112(origen,process.env)
 export default async function equipo(req,res){
  if(!process.env.EO112_PREVIEW_SHARE||Date.now()>=1798553132000)return local(req,res)
- if(new URL(req.url,'https://localhost').searchParams.get('op')!=='status')return servicio(req,res)
+ const u=new URL(req.url,'https://localhost')
+ if(req.method==='GET'&&(u.pathname==='/api/equipo/estado'||u.searchParams.get('op')==='state')&&!req.headers.cookie?.split(/; */).some(s=>s.startsWith('__Host-eo112=')))return local(req,res)
+ if(u.pathname!=='/api/salud'&&u.searchParams.get('op')!=='status')return servicio(req,res)
  const temporal={statusCode:200,setHeader(){},end(data){this.data=data}}
  await servicio(req,temporal)
  if(temporal.statusCode>=500)return local(req,res)
@@ -23,3 +25,4 @@ export default async function equipo(req,res){
  const html=readFileSync('dist/index.html','utf8')
  if(!html.includes('V11.2 de prueba')||!html.includes('type="module"')||html.includes('location.replace'))throw Error('Revisar interfaz')
 }else throw Error('Paso desconocido')
+

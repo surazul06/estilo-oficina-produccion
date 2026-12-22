@@ -11,6 +11,12 @@ export function canal112(origen,env,solicitar=fetch,ahora=Date.now){
   res.setHeader('Cache-Control','private, no-store')
   res.setHeader('X-Content-Type-Options','nosniff')
   const terminar=status=>{res.statusCode=status;return res.end('{}')}
+  let etapa='entrada',visitaHTTP=0,emitida=false
+  const fallo=(codigo=0)=>{
+   res.statusCode=503
+   res.setHeader('Content-Type','application/json')
+   return res.end(JSON.stringify({ok:false,etapa,visitaHTTP,emitida,codigo}))
+  }
   try{
    const h=req.headers,method=req.method
    if(env.VERCEL_ENV!=='preview'||!ramas.includes(env.VERCEL_GIT_COMMIT_REF)||!['GET','PUT','POST'].includes(method)||h['sec-fetch-site']==='cross-site')return terminar(403)
@@ -44,19 +50,46 @@ export function canal112(origen,env,solicitar=fetch,ahora=Date.now){
    const permiso=env.EO112_PREVIEW_SHARE
    if(permiso){
     if(ahora()>=1798553132000)return terminar(503)
-    // El permiso se procesa una vez por petición, sin sesión de usuario y sin seguir redirecciones.
-    const visita=await solicitar(origen+'/api/salud?_vercel_share='+encodeURIComponent(permiso),{
+    // El permiso se procesa una vez por petición, sin sesión de usuario y solo en la raíz del mismo despliegue.
+    etapa='permiso'
+    const visita=await solicitar(origen+'/?_vercel_share='+encodeURIComponent(permiso),{
      method:'GET',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(8000)
     })
-    const cookies=visita.headers.getSetCookie().map(v=>v.split(';')[0]).filter(v=>v.startsWith('_vercel_'))
-    await visita.body?.cancel()
-    if(cookies.length)headers.cookie=[sesion,...cookies].filter(Boolean).join('; ')
+    visitaHTTP=visita.status
+    const jar=new Map()
+    const recibir=res=>{
+     for(const linea of res.headers.getSetCookie()){
+      const par=linea.split(';')[0],corte=par.indexOf('=')
+      if(corte<=0)continue
+      const nombre=par.slice(0,corte),valor=par.slice(corte+1)
+      if(nombre==='__Host-eo112'||!/^[_a-z0-9-]+$/i.test(nombre))continue
+      if(!valor||/;\s*Max-Age=0(\s*;|$)/i.test(linea))jar.delete(nombre)
+      else jar.set(nombre,par)
+     }
+     emitida=jar.size>0
+    }
+    let paso=visita
+    for(let i=0;i<3;i++){
+     recibir(paso)
+     await paso.body?.cancel()
+     if(paso.ok)break
+     const loc=paso.headers.get('location')
+     if(!loc||![301,302,303,307,308].includes(paso.status))return fallo(paso.status)
+     const siguiente=new URL(loc,origen+'/')
+     if(siguiente.origin!==origen||siguiente.pathname!=='/'||siguiente.username||siguiente.password)return fallo(paso.status)
+     etapa='confirmacion'
+     paso=await solicitar(siguiente.href,{method:'GET',headers:{cookie:[...jar.values()].join('; ')},redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(8000)})
+    }
+    if(!paso.ok)return fallo(paso.status)
+    if(jar.size)headers.cookie=[sesion,...jar.values()].filter(Boolean).join('; ')
     else if(visita.ok)destino+=(destino.includes('?')?'&':'?')+'_vercel_share='+encodeURIComponent(permiso)
-    else return terminar(503)
+    else return fallo()
    }
+   etapa='equipo'
    const r=await solicitar(destino,{method,headers,body,redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(op==='copia96'?110000:50000)})
    const tipo=r.headers.get('content-type')||''
-   if(r.status>=300&&r.status<400||!tipo.startsWith('application/json')&&!(op==='file'&&method==='GET'&&r.ok))return terminar(502)
+   if(r.status>=300&&r.status<400||!tipo.startsWith('application/json')&&!(op==='file'&&method==='GET'&&r.ok))return fallo(r.status)
+   etapa='respuesta'
    const cookie=r.headers.getSetCookie().find(v=>v.startsWith('__Host-eo112='))
    if(op==='sesion94'&&cookie?.startsWith('__Host-eo112=')&&r.ok)res.setHeader('set-cookie',cookie)
    if(r.headers.get('x-eo-api'))res.setHeader('X-EO-API',r.headers.get('x-eo-api'))
@@ -67,6 +100,6 @@ export function canal112(origen,env,solicitar=fetch,ahora=Date.now){
     return Readable.fromWeb(r.body).pipe(res)
    }
    return res.end(await r.text())
-  }catch{return terminar(502)}
+  }catch{return fallo()}
  }
 }
