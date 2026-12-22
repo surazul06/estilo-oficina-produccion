@@ -39,7 +39,7 @@ export default function Control(){
  const faltan=plan?.rev===rev?plan.cuentas.filter(u=>u.activo&&(!u.destino||(u.destino!=='excluir'&&u.estado!=='conforme'))).length:null
  const hist=(d.piloto100||[]).slice().reverse()
  const filas=checks.flatMap(([id,t,desc,url])=>(id==='finanzas'&&proyectos.length?proyectos:[null]).map(p=>{
-  const last=hist.find(x=>x.version==='11.1'&&x.corte===corte&&x.area===id&&x.clave===p?.clave)
+  const last=hist.find(x=>x.version==='11.2'&&x.corte===corte&&x.area===id&&x.clave===p?.clave)
   return {id,t,desc,url:url+(p?'?proyecto='+encodeURIComponent(p.clave):''),p,last,k:id+(p?.clave||'')}
  }))
  const ok=filas.filter(x=>x.last?.estado==='conforme').length,obs=filas.filter(x=>x.last?.estado==='observado').length
@@ -62,10 +62,10 @@ export default function Control(){
   const [verificacion,cuentas]=await Promise.all([request('control95'),request('validacion105')])
   if(cuentas.rev!==rev||verificacion.revision!==rev||sessionStorage.getItem(dirtyKey)||Number(sessionStorage.getItem(revKey))!==rev)
    throw Error('El equipo cambió de versión. Actualiza el piloto antes de descargar el acta.')
-  const informe={version:'11.1',entorno:'Pruebas',rev,corte,fecha:new Date().toISOString(),produccionAutorizada:false,ensayo:(await request('ensayo106')).ensayo,planDeCuentas:cuentas.cuentas,verificacion,auditoria,incidencias:issues,excel:excel.total,cruces:issues.length,controles:filas.map(x=>({control:x.t,proyecto:x.p,estado:x.last?.estado||'pendiente'})),historial:hist}
+  const informe={version:'11.2',entorno:'Pruebas',rev,corte,fecha:new Date().toISOString(),produccionAutorizada:false,ensayo:(await request('ensayo106')).ensayo,planDeCuentas:cuentas.cuentas,verificacion,auditoria,incidencias:issues,excel:excel.total,cruces:issues.length,controles:filas.map(x=>({control:x.t,proyecto:x.p,estado:x.last?.estado||'pendiente'})),historial:hist}
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([JSON.stringify(informe,null,2)],{type:'application/json'}))
-  a.download='piloto-v111-r'+rev+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+  a.download='piloto-v112-r'+rev+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
   }catch(e){avisar('No se pudo verificar el acta. '+e.message)}
   finally{B(false)}
  }

@@ -1,9 +1,10 @@
+import {aplicacion112} from './equipo112'
 import {operacion111} from './operacion111'
-import {puente111} from './puente110'
+import {puente112} from './puente110'
 import {cuentas108} from './control108'
 import {createHash} from 'node:crypto'
 import {diciembre107,documentar107} from '../web/diciembre107'
-import {aislar111} from './piloto100.mjs'
+import {aislar112} from './piloto100.mjs'
 import {restaurar96} from './restore96'
 import {createClient} from '@libsql/client/web'
 import {get,put} from '@vercel/blob'
@@ -15,7 +16,7 @@ const env=process.env
 if(!aislamiento109(env)||!allowed(env)||!settings(env).sql||!settings(env).files)throw Error('Solo se admite el entorno aislado')
 const c=createClient({url:env.V81_TURSO_URL!,authToken:env.V81_TURSO_TOKEN})
 try{
- const cli=aislar111(c),db=almacen96(cli)
+ const cli=aislar112(c),db=almacen96(cli)
  let r=await instalar96(env,cli)
  const fila=await db.leer94(),prev=JSON.parse(fila.payload),d=structuredClone(prev)
  const libro=d.imports.find(x=>!x.undone&&x.id===d.gearVersion&&x.fingerprint===diciembre107)
@@ -27,34 +28,40 @@ try{
    await db.guardar94(d,prev,Number(fila.revision),'conciliacion107',new Date().toISOString())
    r=await instalar96(env,cli)
   }
-  console.log('V11.1 · Excel verificado',n)
+  console.log('V11.2 · Excel verificado',n)
  }
- console.log('V11.1 · réplica',r.revision,r.conteo.material,r.conteo.stock,r.extras.Herramientas,r.movimientos,r.diferencias,Object.keys(r.extensiones).length,r.lineasConciliadas)
- console.log('V11.1 · auditoría',r.auditoria.sinConteo,r.auditoria.excel.total,r.auditoria.excel.herramientas,r.auditoria.excel.largos,r.auditoria.excel.saldos,r.auditoria.excel.omitidos,r.auditoria.sinLote.length,r.auditoria.sinFinal.length,r.auditoria.excesos.length)
- const b=await copia96(aislar111(c),privado96(env.V81_BLOB_TOKEN,{get,put}))
+ console.log('V11.2 · réplica',r.revision,r.conteo.material,r.conteo.stock,r.extras.Herramientas,r.movimientos,r.diferencias,Object.keys(r.extensiones).length,r.lineasConciliadas)
+ console.log('V11.2 · auditoría',r.auditoria.sinConteo,r.auditoria.excel.total,r.auditoria.excel.herramientas,r.auditoria.excel.largos,r.auditoria.excel.saldos,r.auditoria.excel.omitidos,r.auditoria.sinLote.length,r.auditoria.sinFinal.length,r.auditoria.excesos.length)
+ const b=await copia96(aislar112(c),privado96(env.V81_BLOB_TOKEN,{get,put}))
  const restaurada=await restaurar96(privado96(env.V81_BLOB_TOKEN,{get,put}),b)
  if(restaurada.revision!==r.revision)throw Error('Versión remota modificada durante el ensayo')
- console.log('V11.1 · recuperación',b.revision,b.archivos,b.recuperada)
- const persistencia=await puente111(c,{id:'verificacion-interna',rol:'almacen'})
+ console.log('V11.2 · recuperación',b.revision,b.archivos,b.recuperada)
+ const persistencia=await puente112(c,{id:'verificacion-interna',rol:'almacen'})
  if(persistencia.revision!==r.revision)throw Error('Diferencia de revisión')
- console.log('V11.1 · persistencia',persistencia.revision,persistencia.conteos.materiales,persistencia.conteos.herramientas,persistencia.extensiones)
+ console.log('V11.2 · persistencia',persistencia.revision,persistencia.conteos.materiales,persistencia.conteos.herramientas,persistencia.extensiones)
+ const usuario=settings(env).users.find(u=>u.role==='admin'&&!d.disabled91?.includes(u.id))
+ if(!usuario)throw Error('Sin administrador de prueba')
+ const app=aplicacion112(c,{id:usuario.id,rol:'admin',area:'admin'},settings(env).users)
+ const estado=await app.request('/api/equipo/estado')
+ if(!estado.ok||(await estado.json()).rev!==r.revision)throw Error('La aplicación no recupera el corte')
+ console.log('V11.2 · aplicación de equipo',estado.status,r.revision)
  const pruebas=await verificarRoles109()
  const actual=await db.leer94()
  if(actual.revision!==r.revision)throw Error('Cambio de corte')
  const operacion=await operacion111(JSON.parse(actual.payload))
  if(operacion.materiales!==r.conteo.material||operacion.saldos!==r.conteo.stock)throw Error('No coincide el inventario de ensayo')
- console.log('V11.1 · operación',operacion.roles,operacion.peticiones,operacion.bloqueos,operacion.recibido,operacion.saldo,operacion.pagado,operacion.despachado,operacion.reinicio,operacion.restaurado,operacion.integridad)
+ console.log('V11.2 · operación',operacion.roles,operacion.peticiones,operacion.bloqueos,operacion.recibido,operacion.saldo,operacion.pagado,operacion.despachado,operacion.reinicio,operacion.restaurado,operacion.integridad)
  const piloto=cuentas108(settings(env).users,JSON.parse(actual.payload))
  const anterior=await c.execute("SELECT resumen FROM eo108_informe_migracion WHERE id=1")
  if(!anterior.rows.length)throw Error('No hay referencia del ensayo anterior')
  const historico=JSON.parse(anterior.rows[0].resumen)
  const corte={operacion,persistencia,hora:new Date().toISOString(),revision:b.revision,recuperados:b.archivos,pruebas,piloto,aislado:true,produccionAutorizada:false}
- const resumen=JSON.stringify({...historico,historico:true,corte111:corte})
- await c.batch(['CREATE TABLE IF NOT EXISTS eo111_informe_migracion (id INTEGER PRIMARY KEY CHECK(id=1), resumen TEXT NOT NULL)',
- {sql:'INSERT OR REPLACE INTO eo111_informe_migracion(id,resumen) SELECT 1,? FROM eo111_control WHERE id=1 AND revision=?',args:[resumen,r.revision]}],'write')
+ const resumen=JSON.stringify({...historico,historico:true,corte112:corte})
+ await c.batch(['CREATE TABLE IF NOT EXISTS eo112_informe_migracion (id INTEGER PRIMARY KEY CHECK(id=1), resumen TEXT NOT NULL)',
+ {sql:'INSERT OR REPLACE INTO eo112_informe_migracion(id,resumen) SELECT 1,? FROM eo112_control WHERE id=1 AND revision=?',args:[resumen,r.revision]}],'write')
  if((await db.leer94(true)).revision!==r.revision)throw Error('Cambio de revisión')
- console.log('V11.1 · aceptación',pruebas.roles,pruebas.permitidas,pruebas.denegadas,pruebas.anonimas,piloto.activas,corte.hora)
+ console.log('V11.2 · aceptación',pruebas.roles,pruebas.permitidas,pruebas.denegadas,pruebas.anonimas,piloto.activas,corte.hora)
 }catch(e){
- console.error('Inicialización V11.1 detenida',e.status||e.code||e.name,e.statementIndex)
+ console.error('Inicialización V11.2 detenida',e.status||e.code||e.name,e.statementIndex)
  process.exitCode=1
 }finally{c.close()}

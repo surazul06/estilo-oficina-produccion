@@ -1,13 +1,11 @@
-// Esta rama no recibe secretos ni inicia una segunda API de inventario.
+// La interfaz permanece en el origen de esta rama. Solo la API de ensayo tiene secretos.
 import {readFileSync,writeFileSync} from 'node:fs'
 if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='codex/v10-2-integracion')throw Error('Solo para integración en Preview')
 if(process.argv[2]==='preparar'){
-  writeFileSync('api/index.mjs','export default function disabled(req,res){res.writeHead(403).end()}\n')
+ const canal=readFileSync('preview/server/gateway112.mjs','utf8')
+ writeFileSync('api/index.mjs',canal+"\nexport default canal112('https://estilo-oficina-produccion-1guyr6p4i-jimenezcardenas27-5861.vercel.app',process.env)\n")
 }else if(process.argv[2]==='enlazar'){
-  const destino='https://estilo-oficina-produccion-dn7grst69-jimenezcardenas27-5861.vercel.app/#/'
-  const html=readFileSync('dist/index.html','utf8')
-  if(!html.includes('V11.1 de prueba'))throw Error('Verificar base visual')
-  // Conservar el origen del piloto, sus sesiones y su almacenamiento. No copiar parámetros.
-  const rutas={'/':'equipo','/proyectos':'proyectos','/almacen':'almacen','/modelos':'productos','/pedidos':'compras','/inicio':'inicio'}
-  writeFileSync('dist/index.html',`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Estilo Oficina · Acceso V11.1</title><script>const rutas=new Map(Object.entries(${JSON.stringify(rutas)}));location.replace('${destino}'+(rutas.get(location.pathname)||'equipo'))</script></head><body><a href="${destino}equipo">Abrir Estilo Oficina V11.1</a></body></html>`)
+ const html=readFileSync('dist/index.html','utf8')
+ if(!html.includes('V11.2 de prueba')||!html.includes('type="module"')||html.includes('location.replace'))throw Error('Falta la aplicación de equipo')
+ if(!readFileSync('api/index.mjs','utf8').includes('export default canal112('))throw Error('Falta la conexión de equipo')
 }else throw Error('Paso no reconocido')

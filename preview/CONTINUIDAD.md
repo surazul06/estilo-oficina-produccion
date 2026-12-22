@@ -1,3 +1,1 @@
-## Piloto V11.1
-
-[Entrar al piloto](https://estilo-oficina-produccion-dn7grst69-jimenezcardenas27-5861.vercel.app/#/equipo). Se despliega desde la rama de pruebas, commit 527689fbd0aaf50f5096e17270e60f20b8f73275. La rama de integración dirige al mismo origen para mantener una única sesión y una sola copia de trabajo. Excluir esta configuración de producción. Consultar V11.1.md antes de integrar cambios.
+## V11.2 · Equipo\n\nEsta rama conserva la interfaz y conecta su función de API al servidor V11.2 de pruebas en el commit ea3b3b977a3df3496dbadb50c17d9bec63ac334d. No se copian las variables de servicio. Consultar V11.2.md antes de integrar.\n
