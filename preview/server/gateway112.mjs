@@ -5,7 +5,7 @@ const rutas=new Map(Object.entries({
 }))
 const permitidas=new Set('state head puente112 yo materiales modelos pedidos proyectos status sesion94 file images copia96 ensayo106 validacion105 piloto100 control95 rc92 activity members me salud'.split(' '))
 const ramas=['codex/v10-8-candidata','codex/v10-2-integracion']
-export function canal112(origen,env,solicitar=fetch){
+export function canal112(origen,env,solicitar=fetch,ahora=Date.now){
  if(!/^https:\/\/estilo-oficina-produccion-[a-z0-9]{9}-jimenezcardenas27-5861\.vercel\.app$/.test(origen))throw Error('Revisar despliegue de ensayo')
  return async(req,res)=>{
   res.setHeader('Cache-Control','private, no-store')
@@ -41,10 +41,23 @@ export function canal112(origen,env,solicitar=fetch){
     else if(!Buffer.isBuffer(body)&&typeof body!=='string')body=JSON.stringify(body)
     if(Buffer.byteLength(body)>4000000)return terminar(413)
    }
+   const permiso=env.EO112_PREVIEW_SHARE
+   if(permiso){
+    if(ahora()>=1798553132000)return terminar(503)
+    // El permiso se procesa una vez por petición, sin sesión de usuario y sin seguir redirecciones.
+    const visita=await solicitar(origen+'/api/salud?_vercel_share='+encodeURIComponent(permiso),{
+     method:'GET',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(8000)
+    })
+    const cookies=visita.headers.getSetCookie().map(v=>v.split(';')[0]).filter(v=>v.startsWith('_vercel_'))
+    await visita.body?.cancel()
+    if(cookies.length)headers.cookie=[sesion,...cookies].filter(Boolean).join('; ')
+    else if(visita.ok)destino+=(destino.includes('?')?'&':'?')+'_vercel_share='+encodeURIComponent(permiso)
+    else return terminar(503)
+   }
    const r=await solicitar(destino,{method,headers,body,redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(op==='copia96'?110000:50000)})
    const tipo=r.headers.get('content-type')||''
    if(r.status>=300&&r.status<400||!tipo.startsWith('application/json')&&!(op==='file'&&method==='GET'&&r.ok))return terminar(502)
-   const cookie=r.headers.get('set-cookie')
+   const cookie=r.headers.getSetCookie().find(v=>v.startsWith('__Host-eo112='))
    if(op==='sesion94'&&cookie?.startsWith('__Host-eo112=')&&r.ok)res.setHeader('set-cookie',cookie)
    if(r.headers.get('x-eo-api'))res.setHeader('X-EO-API',r.headers.get('x-eo-api'))
    res.setHeader('Content-Type',tipo)

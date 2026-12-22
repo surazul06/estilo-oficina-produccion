@@ -32,3 +32,24 @@ test('V11.2 no reenvía peticiones externas, rutas desconocidas ni solicitudes d
  expect(llamadas).toBe(0)
  expect(()=>canal112('https://example.org',env,f)).toThrow()
 })
+test('el enlace temporal solo se usa en servidor y nunca se devuelve en el navegador',async()=>{
+ const r=captura(),secret='1234'.repeat(8)
+ let n=0
+ const fn=canal112(url,{...env,EO112_PREVIEW_SHARE:secret},async(dest,op)=>{
+  n++
+  if(n===1){
+   expect(dest).toBe(url+'/api/salud?_vercel_share='+secret)
+   expect(op.headers?.cookie).toBeUndefined()
+   expect(op.redirect).toBe('manual')
+   return new Response(null,{status:307,headers:{'set-cookie':'_vercel_jwt=simulado; Path=/; HttpOnly; Secure',location:url+'/api/salud'}})
+  }
+  expect(dest).toBe(url+'/api?op=state')
+  expect(op.headers.cookie).toBe('__Host-eo112=sesion; _vercel_jwt=simulado')
+  return Response.json({rev:5},{headers:{'set-cookie':'_vercel_jwt=simulado'}})
+ },()=>1797948332228)
+ await fn({method:'GET',url:'/api/equipo/estado',headers:{cookie:'__Host-eo112=sesion'}},r)
+ expect(n).toBe(2)
+ expect(r.statusCode).toBe(200)
+ expect(JSON.stringify(r)).not.toContain(secret)
+ expect(JSON.stringify(r)).not.toContain('simulado')
+})

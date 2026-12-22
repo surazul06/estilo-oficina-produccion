@@ -1,1 +1,1 @@
-## V11.2 · Equipo\n\nEsta rama conserva la interfaz y conecta su función de API al servidor V11.2 de pruebas en el commit ea3b3b977a3df3496dbadb50c17d9bec63ac334d. No se copian las variables de servicio. Consultar V11.2.md antes de integrar.\n
+## Revisión V11.2\n\nConexión de servidor con acceso temporal al despliegue de ensayo del commit ea3b3b977a3df3496dbadb50c17d9bec63ac334d. Al vencer el permiso, usar Equipo para abrir la versión principal de pruebas. No promover estos despliegues.\n
