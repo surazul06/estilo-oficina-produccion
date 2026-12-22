@@ -1,3 +1,4 @@
+import {cantidades102,conciliar102} from './conciliar102'
 import {drizzle} from 'drizzle-orm/libsql/web'
 import {crearApp} from '../../src/api/app'
 import {normalizarTexto as norm} from '../../src/domain/texto'
@@ -135,6 +136,7 @@ export async function ensayar(origen,d,exportar?: (consulta:any)=>Promise<void>)
    verificar(fila.unidadCompra===m.unidadCompra&&fila.stock.length===m.stock.length)
    for(const s of m.stock)verificar(fila.stock.some(x=>(x.color||'')===(s.color||'')&&x.cantidad===s.cantidad))
   }
+  if(ruta==='pedidos')conciliar102(pedidos,filas,await consulta(cantidades102))
   rutas.push(filas.length)
  }
  verificar((await app.request('/api/materiales',{method:'POST'})).status===403)

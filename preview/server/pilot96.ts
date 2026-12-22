@@ -1,3 +1,4 @@
+import {conciliar102,persistidas102} from './conciliar102'
 import {almacen95,instalar95,comprobar95} from './release95'
 import {allowed,settings} from './service.mjs'
 import {respaldar96} from './backup96'
@@ -69,15 +70,17 @@ const consulta=lista.map(([t,cols])=>"SELECT '"+t+"' tabla,pos,json_array("+Obje
 export async function control96(c){
  const r=await comprobar95(aislada(c))
  const a=await almacen96(c).leer94()
- const data=filas(JSON.parse(a.payload)),totales={}
+ const datos=JSON.parse(a.payload),data=filas(datos),totales={}
+ const cantidades=(await c.execute(persistidas102)).rows
  const rows=(await c.execute(consulta)).rows
  if(a.revision!==r.revision||(await almacen96(c).leer94(true)).revision!==r.revision)fallo(409)
+ const lineasConciliadas=conciliar102(datos.orders||[],null,cantidades)
  for(const [t] of lista){
   const parcial=rows.filter(x=>x.tabla===t)
   if(parcial.length!==data[t].length||parcial.some((x,i)=>x.pos!==i||JSON.parse(x.fila).some((v,j)=>!coincide(v,data[t][i][j]??null))))fallo(422)
   totales[t]=parcial.length
  }
- return {...r,extensiones:totales}
+ return {...r,extensiones:totales,lineasConciliadas}
 }
 export async function instalar96(env,c){
  if(!allowed(env)||!settings(env).sql)fallo(403)

@@ -67,3 +67,19 @@ test('V9.6 · copia privada y restauración independiente con archivos, falla si
  await expect(restaurar96(io,r)).rejects.toThrow()
  await expect(respaldar96(io,JSON.stringify(d),2)).rejects.toThrow()
 })
+
+test('V10.2 · detecta una recepción alterada aun con el mismo número de registros',async()=>{
+ const c=await origen()
+ try{
+  await instalar94(env,c);await instalar95(env,c);await instalar96(env,c)
+  const db=almacen96(c),a=await db.leer94(),d=JSON.parse(a.payload)
+  const fecha='2026-12-21T15:00:00Z'
+  const compra={id:'k',proveedor:'Piloto',cantidad:10,precioUnitario:20,incluyeIgv:true,fecha,
+   recepciones:[{id:'r',cantidad:4,fecha},{id:'r2',cantidad:2,fecha,anulada:true}],pagos:[]}
+  d.orders=[{id:'oc',creadoEn:fecha,lineas:[{id:'l',materialId:'m',cantidad:10,compras:[compra]}]}]
+  await db.guardar94(d,JSON.parse(a.payload),1,'prueba',fecha)
+  expect((await control96(c)).revision).toBe(2)
+  await c.execute("UPDATE rc96_recepcion SET cantidad=3 WHERE id='r'")
+  await expect(control96(c)).rejects.toMatchObject({status:422})
+ }finally{c.close()}
+})

@@ -73,3 +73,17 @@ test('RC · producción, estación, pago y comprobante conservan sus vínculos',
  expect(r.reversion).toBe(true)
  }finally{db.$client.close()}
 })
+
+import {conciliar102} from './conciliar102'
+test('V10.2 · concilia cantidades por línea, anulaciones y estado de la API oficial',()=>{
+ const compras=[{cantidad:10,recepciones:[{cantidad:4},{cantidad:6,anulada:true}]},{cantidad:9,anulada:true,recepciones:[{cantidad:9}]}]
+ const pedidos=[{id:'p',lineas:[{id:'l',materialId:'m',cantidad:10,compras}]}]
+ const api=[{id:'p',estado:'recibido_parcial'}]
+ const fila={pedido:'p',linea:'l',material:'m',cantidad:10,comprado:10,recibido:4}
+ expect(conciliar102(pedidos,api,[fila])).toBe(1)
+ for(const cambio of [{cantidad:11},{comprado:9},{recibido:3},{material:'otro'}])
+  expect(()=>conciliar102(pedidos,api,[{...fila,...cambio}])).toThrow()
+ expect(()=>conciliar102(pedidos,api,[])).toThrow()
+ expect(()=>conciliar102(pedidos,[{id:'p',estado:'recibido'}],[fila])).toThrow()
+ expect(conciliar102([{...pedidos[0],cancelado:true}],[{id:'p',estado:'anulado'}],[fila])).toBe(1)
+})
