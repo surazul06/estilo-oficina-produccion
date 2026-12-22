@@ -5,7 +5,7 @@ import {crearApp} from '../../src/api/app'
 import {puede,puedeVerPrecios} from '../../src/domain/permisos'
 import {ROLES} from '../../src/domain/tipos'
 import {almacen96,comprobarExtensiones} from './pilot96'
-import {aislar110,aislar111,aislar112} from './piloto100.mjs'
+import {aislar110,aislar111,aislar112,aislar113} from './piloto100.mjs'
 
 const tablas=new Set(Object.values(schema).filter(t=>is(t,Table)).map(t=>getTableName(t as Table)))
 function negar(status:number):never{throw Object.assign(Error('Verifica sesión y revisión del piloto'),{status})}
@@ -29,6 +29,7 @@ const recursos={materiales:'mats',modelos:'products87',proyectos:'production86',
 export const puente110=(c,identidad)=>verificar(c,identidad,aislar110,'rc110_')
 export const puente111=(c,identidad)=>verificar(c,identidad,aislar111,'rc111_')
 export const puente112=(c,identidad,app?)=>verificar(c,identidad,aislar112,'rc112_',app)
+export const puente113=(c,identidad,app?)=>verificar(c,identidad,aislar113,'rc113_',app)
 async function verificar(c,identidad,aislar,prefijo,instancia?){
  if(!identidad?.id||![...ROLES,'visor'].includes(identidad.rol))negar(403)
  const cli=aislar(c),db=almacen96(cli),fila=await db.leer94()
