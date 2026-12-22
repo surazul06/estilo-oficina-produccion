@@ -4,5 +4,6 @@ docs/
 .superpowers/
 .env
 .env.*
-api/entrada.ts
-api/funcion.test.ts
+/api/
+/public/
+/dist/

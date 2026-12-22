@@ -1,16 +1,6 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "node preview/prepare.mjs && bun install --frozen-lockfile",
-  "buildCommand": "bunx vite build --config preview/vite.config.ts",
-  "outputDirectory": "dist",
-  "rewrites": [
-    {
-      "source": "/api/(.*)",
-      "destination": "/api"
-    },
-    {
-      "source": "/((?!api/).*)",
-      "destination": "/index.html"
-    }
-  ]
+  "framework": null,
+  "installCommand": "bun install --frozen-lockfile --ignore-scripts",
+  "buildCommand": "bun preview/server/corte116.ts && mkdir -p salida116 && echo \"Ensayo privado\" > salida116/index.html",
+  "outputDirectory": "salida116"
 }

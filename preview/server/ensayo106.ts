@@ -16,22 +16,42 @@ export async function memoria106(){
  return c
 }
 async function leerOficial(fuente,c){
- const consultas:string[]=[]
- for(const t of tablas){
-  const columnas=(await c.execute('PRAGMA table_info('+t+')')).rows.map(f=>String(f.name))
-  validar(columnas.length&&columnas.every(k=>/^[a-z_0-9]+$/.test(k)),'esquema')
-  const campos=columnas.map(k=>{
-   if(t==='usuario'&&k==='nombre')return "'Usuario de ensayo' AS nombre"
-   if(t==='usuario'&&k==='correo')return "'usuario-' || row_number() OVER (ORDER BY id) || '@example.invalid' AS correo"
-   if((t==='usuario'&&k==='image')||(t==='archivo'&&k==='url')||(t==='proveedor'&&['telefono','contacto','enlace'].includes(k)))return 'NULL AS '+k
-   if(t==='archivo'&&k==='clave')return "'copia/' || id AS clave"
-   return k
-  })
-  consultas.push('SELECT '+campos.join(',')+' FROM '+t)
- }
+ // Lista cerrada. Nunca seleccionar datos de acceso, archivos físicos o contactos.
+ const consultas=[
+  "SELECT id,rol FROM usuario",
+  "SELECT id FROM archivo",
+  "SELECT id,nombre,tipo,espesor_mm,unidad_compra,unidad_consumo,factor_conversion,merma,plancha_largo_mm,plancha_ancho_mm,imagen_archivo_id,'prueba-' || id AS ubicacion FROM material",
+  "SELECT id,material_id,color,cantidad,actualizado_en FROM stock",
+  "SELECT id,codigo,nombre,nivel,categoria,imagen_archivo_id FROM modelo",
+  "SELECT id,modelo_id,numero,estado,'prueba-' || id AS fuente,norma_ref,plano_archivo_id,validada_por,validada_en,'prueba-' || id AS notas FROM version_modelo",
+  "SELECT id,version_modelo_id,nombre,area,material_id,cantidad_por_unidad,consumo_por_unidad,clave_color,largo_mm,ancho_mm,espesor_mm,respetar_veta,canto_l1,canto_l2,canto_a1,canto_a2,ranuras,'prueba-' || id AS notas FROM pieza",
+  "SELECT id,version_modelo_id,material_id,cantidad_por_unidad,area,clave_color FROM accesorio_modelo",
+  "SELECT id,'prueba-' || id AS nombre,'prueba-' || id AS cliente,'prueba-' || id AS codigo_op,fecha_inicio,fecha_despacho,norma_aplicable,estado,creado_en FROM proyecto",
+  "SELECT id,proyecto_id,'prueba-' || id AS descripcion,cantidad,version_modelo_id,version_congelada_id,estado,revision,colores,archivo_fuente_id,pagina_fuente,imagen_archivo_id,ficha_archivo_id,codigo,material,tubo,medida FROM item_proyecto",
+  "SELECT id,item_id,desde,hacia,usuario_id,'prueba-' || id AS motivo,creado_en FROM cambio_estado_item",
+  "SELECT id,norma,version,vigente FROM checklist_norma",
+  "SELECT id,checklist_id,clave,texto,orden FROM punto_checklist",
+  "SELECT id,item_id,numero_revision,usuario_id,resultado,'prueba-' || id AS observaciones,puntos_marcados,creado_en,checklist_version FROM revision",
+  "SELECT id,proyecto_id,material_id,color,cantidad,archivo_id,registrado_por,registrado_en FROM optimizado",
+  "SELECT id,item_id,area,estado,horas_estimadas,actualizado_por,actualizado_en,terminadas FROM avance_item",
+  "SELECT id,item_id,area,estacion,terminadas,actualizado_por,actualizado_en FROM avance_estacion",
+  "SELECT id,item_id,cantidad,'prueba-' || id AS documento,'prueba-' || id AS nota,fecha,registrado_por,anulado_en,anulado_por,creado_en FROM despacho",
+  "SELECT id,'prueba-' || id AS nombre,'prueba-' || id AS nombre_normalizado,NULL AS contacto,NULL AS telefono,NULL AS enlace,'prueba-' || id AS nota,creado_en FROM proveedor",
+  "SELECT id,solicitado_por,rol_solicitante,proyecto_id,item_id,'prueba-' || id AS nota,creado_en,anulado_en,anulado_por FROM pedido",
+  "SELECT id,pedido_id,material_id,color,cantidad,'prueba-' || id AS nota,anulado_en,anulado_por FROM linea_pedido",
+  "SELECT id,linea_id,proveedor_id,precio_unitario,incluye_igv,cantidad_disponible,plazo_dias,'prueba-' || id AS referencia,fecha,registrado_por,anulada_en,anulada_por,creado_en FROM cotizacion",
+  "SELECT id,linea_id,proveedor_id,cantidad,precio_unitario,incluye_igv,fecha,registrado_por,creado_en,anulada_en,anulada_por FROM compra",
+  "SELECT id,compra_id,cantidad,fecha,registrado_por,anulada_en,anulada_por,creado_en FROM recepcion",
+  "SELECT id,compra_id,monto,fecha,medio,'prueba-' || id AS nota,registrado_por,anulado_en,anulado_por,creado_en FROM pago",
+  "SELECT id,tipo,'prueba-' || id AS numero,'prueba-' || id AS numero_normalizado,proveedor_id,monto,fecha,archivo_id,estado,subido_por,controlado_por,controlado_en,anulado_en,anulado_por,creado_en FROM comprobante",
+  "SELECT comprobante_id,compra_id FROM comprobante_compra"
+ ]
  const hora=new Date().toISOString()
  const copia=await fuente.batch(consultas,'read')
  validar(copia.length===tablas.length,'lectura incompleta')
+ // Generar localmente las columnas obligatorias excluidas en el origen.
+ copia[0]={rows:copia[0].rows.map(({id,rol},i)=>({id,rol,nombre:'Prueba',correo:'prueba-'+i+'@example.invalid',correo_verificado:0,creado_en:1,actualizado_en:1}))}
+ copia[1]={rows:copia[1].rows.map(({id},i)=>({id,tipo:'image/png',clave:'copia/'+i,nombre_original:'adjunto',tamano_bytes:1,creado_en:1}))}
  return {hora,copia}
 }
 async function insertar(db,t,filas){
