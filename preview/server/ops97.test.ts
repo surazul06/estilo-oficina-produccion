@@ -125,3 +125,19 @@ test('V10.1 · conserva el acta previa sin escribir sobre V10.0',async()=>{
  expect((await state(actual,user,'GET')).data.piloto100.length).toBe(2)
  }finally{c.close()}
 })
+
+import {aislar102} from './piloto100.mjs'
+test('V10.2 · conserva el corte de V10.1 y no lo sobrescribe al reinstalar',async()=>{
+ const c=await origen()
+ try{
+  await instalar94(env,c);await instalar95(env,c);await instalar96(env,c)
+  for(const fn of [aislar97,aislar98,aislar99,aislar100,aislar101])await instalar96(env,fn(c))
+  const anterior=almacen96(aislar101(c)),actual=almacen96(aislar102(c))
+  await registrar100(anterior,user,{rev:1,area:'movil',estado:'observado',nota:'Primera revisión'})
+  await instalar96(env,aislar102(c))
+  expect((await actual.leer94()).payload).toEqual((await anterior.leer94()).payload)
+  await registrar100(actual,user,{rev:2,area:'movil',estado:'observado',nota:'Segunda revisión'})
+  expect((await instalar96(env,aislar102(c))).revision).toBe(3)
+  expect((await anterior.leer94()).revision).toBe(2)
+ }finally{c.close()}
+})

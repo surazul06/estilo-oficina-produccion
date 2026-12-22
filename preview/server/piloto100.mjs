@@ -5,6 +5,7 @@ import {enabled,record} from './activity91.mjs'
 // Adapt only the V96 storage templates. The previous snapshot is read once.
 export const aislar100=c=>adaptar(c,{eo95_:'eo99_',eo96_:'eo100_',rc96_:'rc100_',ext96_:'ext100_'})
 export const aislar101=c=>adaptar(c,{eo95_:'eo100_',eo96_:'eo101_',rc96_:'rc101_',ext96_:'ext101_'})
+export const aislar102=c=>adaptar(c,{eo95_:'eo101_',eo96_:'eo102_',rc96_:'rc102_',ext96_:'ext102_'})
 function adaptar(c,map){
  function adapt(q){
   const sql=(typeof q==='string'?q:q.sql).replace(/\b(eo95_|eo96_|rc96_|ext96_)/g,k=>map[k])

@@ -1,4 +1,4 @@
-import {aislar101} from './piloto100.mjs'
+import {aislar102} from './piloto100.mjs'
 import {privado96} from './backup96.ts'
 import {almacen96} from './pilot96.ts'
 import {piloto,estado93} from './pilot93.ts'
@@ -27,9 +27,9 @@ export default async function handler(req,res){
  if(op!=='file'&&(typeof body==='string'||Buffer.isBuffer(body)))body=JSON.parse(body.toString())
  }
  const clave=req.headers['x-eo-key']
- const cookie='__Host-eo101'
+ const cookie='__Host-eo102'
  const token=req.headers.cookie?.split(/; */).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)
- const acceso=()=>almacen96(aislar101(database()))
+ const acceso=()=>almacen96(aislar102(database()))
  if(op!=='status'){
   if(!allowed(e)||!settings(e).sql||!clave)return res.writeHead(403).end('{}')
   if(op==='sesion94'&&req.method==='PUT'&&['entrar','salir'].includes(body?.action)){
@@ -52,7 +52,7 @@ export default async function handler(req,res){
  if(op==='status'){
   const prueba=await diagnostico()
   result.rc92=prueba
-  result.rc101=result.sql&&await database().execute("SELECT 1 FROM eo101_control c JOIN eo101_backup b ON c.revision=b.revision WHERE c.id=1").then(r=>r.rows.length===1).catch(()=>false)
+  result.rc102=result.sql&&await database().execute("SELECT 1 FROM eo102_control c JOIN eo102_backup b ON c.revision=b.revision WHERE c.id=1").then(r=>r.rows.length===1).catch(()=>false)
   result.rc94=result.sql&&await database().execute("SELECT revision FROM eo94_control WHERE id=1").then(r=>r.rows.length===1).catch(()=>false)
   result.rc93=result.sql&&await estado93(database()).then(()=>true).catch(()=>false)
  }
