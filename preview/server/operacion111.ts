@@ -1,4 +1,5 @@
 // Exclusivo de pruebas y compilación. El origen es un documento, nunca una conexión.
+import {preparar115,montar115} from './nativa115'
 import {mkdtempSync,rmSync,copyFileSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -27,7 +28,7 @@ export async function operacion111(origen){
  }
  let c,app,peticiones=0,bloqueos=0
  const sesiones=new Map()
- const montar=()=>{app=crearAppProduccion(entorno,{db:drizzle(c,{schema}) as any})}
+ const montar=()=>{app=crearAppProduccion(entorno,{db:drizzle(c,{schema}) as any});montar115(app,c)}
  async function api(rol,ruta,body?,method=body===undefined?'GET':'POST',rechazo=0){
   const headers={'content-type':'application/json',origin:config.baseURL,cookie:sesiones.get(rol)||''}
   const solicitar=()=>app.request(config.baseURL+'/api/'+ruta,{method,headers,body:JSON.stringify(body)})
@@ -65,6 +66,7 @@ export async function operacion111(origen){
   })
   exigir(informe.reversion,'copia')
   await integridad()
+  await preparar115(c,origen)
   const inicial=await contar()
   c.close()
   copyFileSync(base,respaldo)
@@ -87,6 +89,17 @@ export async function operacion111(origen){
   await api('ventas','materiales',ficha,'POST',403)
   const mat=(await api('almacen','materiales',ficha)).id
   await api('almacen','materiales/'+mat+'/stock',{color:'Haya',cantidad:3},'PUT')
+  await api(null,'equipo/estado',undefined,'GET',401)
+  await api('ventas','equipo/estado',undefined,'GET',403)
+  const previo=await api('almacen','equipo/inventario')
+  const cuenta={rev:previo.rev,id:mat,color:'haya',cantidad:5}
+  await api('planta','equipo/saldo',cuenta,'PUT',403)
+  await api('almacen','equipo/saldo',{...cuenta,cantidad:1.5},'PUT',422)
+  const ajuste=await api('almacen','equipo/saldo',cuenta,'PUT')
+  await api('almacen','equipo/saldo',cuenta,'PUT',409)
+  exigir((await api('almacen','materiales')).find(m=>m.id===mat).stock[0].cantidad===5,'lectura oficial')
+  await api('almacen','materiales/'+mat+'/stock',{color:'Haya',cantidad:3},'PUT')
+  await api('almacen','equipo/saldo',{...cuenta,rev:ajuste.rev},'PUT',409)
   const modelo=(await api('diseno','modelos',{codigo:'EO-'+sufijo,nombre:'Mesa piloto',categoria:'mesa'})).id
   const version=(await api('diseno','modelos/'+modelo+'/versiones',{})).id
   await api('diseno','versiones/'+version+'/despiece',{piezas:[{nombre:'Tablero',area:'melamina',materialId:mat,largoMm:600,anchoMm:600,cantidadPorUnidad:1,claveColor:'melamina'}],accesorios:[]},'PUT')
@@ -118,6 +131,9 @@ export async function operacion111(origen){
   const detalle=await api('almacen','pedidos/'+pedido)
   const recibido=detalle.lineas[0].recibido
   const saldo=(await api('almacen','materiales')).find(m=>m.id===mat).stock[0].cantidad
+  const equipo=await api('admin','equipo/estado')
+  const integrado=equipo.data.mats.find(m=>m.id===mat).stock[0].cantidad
+  exigir(integrado===saldo&&equipo.extensiones===15&&equipo.data.tools.length===origen.tools.length,'lectura integrada tras reinicio')
   const despachado=(await api('coordinacion',item+'/despachos')).resumen.despachadas
   const total=(await api('gerencia','resumen-compras')).porProyecto.find(x=>x.proyectoId===proyectoId)
   const facturaOk=await c.execute({sql:"SELECT id FROM comprobante WHERE id=? AND estado='controlado'",args:[factura.id]})
@@ -132,6 +148,6 @@ export async function operacion111(origen){
   await integridad()
   exigir(JSON.stringify(await contar())===JSON.stringify(inicial),'reversión')
   await api('almacen','yo',undefined,'GET',401)
-  return {roles:ROLES.length,peticiones,bloqueos,materiales:lista.length,saldos:informe.conteo.stock,recibido,saldo,despachado,pagado:total.pagado,reinicio:true,restaurado:true,integridad:true}
+  return {integracion:{extensiones:equipo.extensiones,saldo:integrado,reinicio:true},roles:ROLES.length,peticiones,bloqueos,materiales:lista.length,saldos:informe.conteo.stock,recibido,saldo,despachado,pagado:total.pagado,reinicio:true,restaurado:true,integridad:true}
  }finally{if(c&&!c.closed)c.close();rmSync(dir,{recursive:true,force:true})}
 }

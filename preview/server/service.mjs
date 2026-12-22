@@ -128,7 +128,7 @@ export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92,identidadSesi
    const result=await blob.list({prefix:'v81/health/',limit:1,token:e.V81_BLOB_TOKEN,abortSignal:AbortSignal.timeout(6000)})
    files=Array.isArray(result.blobs)
   }catch{ /* No devolver rutas ni errores del proveedor. */ }
-  return {version:'11.4',users:!!c.users.length,sql,files,images:c.images}
+  return {version:'11.5',users:!!c.users.length,sql,files,images:c.images}
  }
  if(!identidadSesion&&!/^[a-f0-9]{64}$/.test(key||''))fail(401)
  const user=identidadSesion?c.users.find(u=>u.id===identidadSesion):c.users.find(u=>u.hash===hash(key))
@@ -144,8 +144,8 @@ export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92,identidadSesi
   enabled(d,user)
   const {corte}=resumen100(d,Number(row.revision))
   const pendientes=pendientes113(informe104(d),plan105(d,c.users,corte))
-  if(!(await base.execute("SELECT name FROM sqlite_master WHERE name='eo114_informe_migracion'")).rows.length)return {ensayo:null}
-  const f=(await base.execute('SELECT resumen FROM eo114_informe_migracion WHERE id=1')).rows[0]
+  if(!(await base.execute("SELECT name FROM sqlite_master WHERE name='eo115_informe_migracion'")).rows.length)return {ensayo:null}
+  const f=(await base.execute('SELECT resumen FROM eo115_informe_migracion WHERE id=1')).rows[0]
   return {ensayo:f?{...JSON.parse(f.resumen),pendientes,revisionActual:Number(row.revision)}:null}
  }
  if(op==='validacion105'){

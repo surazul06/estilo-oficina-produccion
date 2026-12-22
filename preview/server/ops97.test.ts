@@ -356,14 +356,14 @@ test('V11.1 guarda y relee la nueva revisión sin cambiar V11.0',async()=>{
  }finally{c.close()}
 },20000)
 
-import {aislar112,aislar113,aislar114} from './piloto100.mjs'
+import {aislar112,aislar113,aislar114,aislar115} from './piloto100.mjs'
 import {aplicacion112} from './equipo112'
-test('V11.4 comparte sesión, saldos y operaciones avanzadas sin tocar V11.3',async()=>{
+test('V11.5 comparte sesión, saldos y operaciones avanzadas sin tocar V11.4',async()=>{
  const c=await origen()
  try{
   await instalar94(env,c);await instalar95(env,c);await instalar96(env,c)
-  for(const fn of [aislar97,aislar98,aislar99,aislar100,aislar101,aislar102,aislar103,aislar104,aislar105,aislar106,aislar107,aislar108,aislar109,aislar110,aislar111,aislar112,aislar113,aislar114])await instalar96(env,fn(c))
-  const previo=almacen96(aislar113(c)),antes=await previo.leer94()
+  for(const fn of [aislar97,aislar98,aislar99,aislar100,aislar101,aislar102,aislar103,aislar104,aislar105,aislar106,aislar107,aislar108,aislar109,aislar110,aislar111,aislar112,aislar113,aislar114,aislar115])await instalar96(env,fn(c))
+  const previo=almacen96(aislar114(c)),antes=await previo.leer94()
   const ident={id:user.id,rol:'admin',area:'admin'}
   const users=[user,{id:'lector',role:'consulta'}]
   const abrir=(sesion=ident)=>aplicacion112(c,sesion,users)
@@ -382,6 +382,12 @@ test('V11.4 comparte sesión, saldos y operaciones avanzadas sin tocar V11.3',as
   expect((await (await nuevo.request('/api/materiales')).json())[0].stock[0].cantidad).toBe(11)
   expect((await (await nuevo.request(url)).json()).data.tools[0].name).toBe('Escuadra')
   expect(await (await nuevo.request('/api/equipo/verificar')).json()).toMatchObject({revision:2,extensiones:15})
+  const cambiar=(rev,cantidad)=>nuevo.request('/api/equipo/saldo',{method:'PUT',body:JSON.stringify({rev,id:'m',cantidad}),headers:{'content-type':'application/json'}})
+  expect((await cambiar(2,1.5)).status).toBe(422)
+  expect((await cambiar(2,6)).status).toBe(200)
+  expect((await cambiar(2,9)).status).toBe(409)
+  expect((await (await abrir().request('/api/materiales')).json())[0].stock[0].cantidad).toBe(6)
+  expect((await (await abrir().request(url)).json()).data.moves[0].by).toBe(user.id)
   expect(await previo.leer94()).toEqual(antes)
  }finally{c.close()}
 },25000)

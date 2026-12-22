@@ -10,12 +10,12 @@ test('V11.4 exige una copia recuperable del corte exacto y rechaza índices inco
  const io=cifrar113({read:async p=>m.get(p),write:async(p,b)=>m.set(p,b)},createHash('sha256').update(crypto.randomUUID()).digest('hex'))
  try{
   const b=await respaldar96(io,payload,2)
-  await registrar113(c,b)
+  await registrar113(c,b,114)
   const row={revision:2,payload}
   expect(await retorno114(c,io,row)).toEqual({revision:2,adjuntos:0,restaurado:true})
   await expect(retorno114(c,io,{...row,revision:3})).rejects.toThrow()
   await expect(retorno114(c,io,{...row,payload:payload+' '})).rejects.toThrow()
-  await c.execute('UPDATE eo113_respaldo_privado SET archivos=1')
+  await c.execute('UPDATE eo114_respaldo_privado SET archivos=1')
   await expect(retorno114(c,io,row)).rejects.toThrow()
  }finally{c.close()}
 })
