@@ -1,0 +1,45 @@
+import {Control108} from './Control108'
+import {useEffect,useState} from 'react'
+import {request} from './session81'
+
+const campos={nombre:'nombre',tipo:'tipo',unidad_compra:'unidad de compra',unidad_consumo:'unidad de consumo',factor_conversion:'factor de conversión',espesor_mm:'espesor',plancha_largo_mm:'largo de plancha',plancha_ancho_mm:'ancho de plancha',merma:'merma',ambiguo:'más de una coincidencia',variante:'color duplicado',cantidad:'cantidad disponible'}
+
+export function Ensayo106({rev}){
+ const [dato,set]=useState<any>(null)
+ const [mensaje,estado]=useState('Consultando el ensayo…')
+ useEffect(()=>{
+  let activo=true
+  request('ensayo106').then(({ensayo})=>{
+   if(activo){set(ensayo);estado('Sin ensayo registrado en esta copia.')}
+  }).catch(()=>{if(activo)estado('No se pudo consultar el ensayo. Vuelve a abrir el panel.')})
+  return ()=>{activo=false}
+ },[])
+ return <section className="panel90" style={{overflowWrap:'anywhere'}}>
+  <h2>Ensayo de migración</h2>
+  {!dato?<p>{mensaje}</p>:<>
+   <p>Copia temporal del {new Date(dato.hora).toLocaleString('es-PE',{timeZone:'America/Lima'})} · Lima · Piloto v{dato.revision}</p>
+   {rev!==dato.revision&&<p><strong>Ensayo histórico.</strong> Repetir con la versión actual antes del pase.</p>}
+   <Control108 informe={dato.control108}/>
+   {dato.reglas&&<details><summary>Equivalencias aplicadas en la copia · {dato.ajustes.length} ajustes</summary>
+    <p>Vidrios · {dato.reglas.vidrio} · Acrílicos · {dato.reglas.acrilico} · Perfiles · {dato.reglas.perfil} · Correderas por par · {dato.reglas.par}</p>
+    <p>Nombres normalizados · {dato.reglas.alias}. Se conserva el identificador oficial.</p>
+    {dato.ajustes.map((a,i)=><p key={i}><strong>{a.material}</strong> · {a.regla}</p>)}
+   </details>}
+   {dato.circuito&&<p>Prueba con datos simulados verificada · Producto, lista de materiales, proyecto, compra, recepción, pago, comprobante, planta y despacho.</p>}
+   {dato.aislados>0&&<p>Saldo separado · Confirma los largos del tubo corrugado antes de migrar. Se conservó el saldo de origen.</p>}
+   <p><strong>{dato.conflictos||dato.aislados?'Revisión pendiente':'Sin conflictos de materiales ni saldos'}</strong> · {dato.reversion?'Reversión verificada':'Reversión pendiente'}</p>
+   <p>Base oficial · {dato.origen.material} materiales · {dato.origen.stock} saldos · {dato.origen.proyecto} proyectos</p>
+   <p>Altas simuladas · {dato.altas} materiales · {dato.saldos} saldos · {dato.operaciones} registros vinculados</p>
+   {dato.revisar?.length>0&&<details><summary>Revisar diferencias · {dato.revisar.length}</summary>
+    <p>Compara cada ficha del piloto con el registro oficial antes de proponer una equivalencia.</p>
+    {dato.revisar.map((x,i)=><p key={i}><strong>{x.material}</strong><br/>{x.campos.map(k=>campos[k]).join(' · ')}</p>)}
+   </details>}
+   <details><summary>Ver conciliación de {dato.tablas} tablas</summary>
+    <p>{dato.coincidentes} materiales equivalentes · {dato.iguales} saldos idénticos</p>
+    <p>{dato.materialesEnConflicto} materiales y {dato.saldosEnConflicto} saldos en conflicto · {dato.omitidos} saldos omitidos · {dato.aislados||0} separados</p>
+    {dato.conflictos>0&&<p>Los documentos dependientes quedan pendientes hasta resolver los conflictos.</p>}
+    <p>La reversión cubre las tablas operativas. Los archivos oficiales se comprueban por separado. No autoriza el pase a producción.</p>
+   </details>
+  </>}
+ </section>
+}

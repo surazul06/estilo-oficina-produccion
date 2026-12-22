@@ -21,7 +21,7 @@ export const usuario = sqliteTable("usuario", {
 export const material = sqliteTable("material", {
   id: id(),
   nombre: text("nombre").notNull(),
-  tipo: text("tipo", { enum: ["tablero", "tubo", "accesorio", "pintura", "herramienta", "insumo", "embalaje", "electrico", "otro"] }).notNull(),
+  tipo: text("tipo", { enum: ["tablero", "tubo", "perfil", "vidrio", "acrilico", "accesorio", "pintura", "herramienta", "insumo", "embalaje", "electrico", "otro"] }).notNull(),
   /** Dónde está guardado en el almacén (opcional). */
   ubicacion: text("ubicacion"),
   espesorMm: integer("espesor_mm"),
