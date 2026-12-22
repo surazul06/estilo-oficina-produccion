@@ -1,3 +1,4 @@
+import {Control108} from './Control108'
 import {useEffect,useState} from 'react'
 import {request} from './session81'
 
@@ -18,6 +19,7 @@ export function Ensayo106({rev}){
   {!dato?<p>{mensaje}</p>:<>
    <p>Copia temporal del {new Date(dato.hora).toLocaleString('es-PE',{timeZone:'America/Lima'})} · Lima · Piloto v{dato.revision}</p>
    {rev!==dato.revision&&<p><strong>Ensayo histórico.</strong> Repetir con la versión actual antes del pase.</p>}
+   <Control108 informe={dato.control108}/>
    {dato.reglas&&<details><summary>Equivalencias aplicadas en la copia · {dato.ajustes.length} ajustes</summary>
     <p>Vidrios · {dato.reglas.vidrio} · Acrílicos · {dato.reglas.acrilico} · Perfiles · {dato.reglas.perfil} · Correderas por par · {dato.reglas.par}</p>
     <p>Nombres normalizados · {dato.reglas.alias}. Se conserva el identificador oficial.</p>
@@ -36,7 +38,7 @@ export function Ensayo106({rev}){
     <p>{dato.coincidentes} materiales equivalentes · {dato.iguales} saldos idénticos</p>
     <p>{dato.materialesEnConflicto} materiales y {dato.saldosEnConflicto} saldos en conflicto · {dato.omitidos} saldos omitidos · {dato.aislados||0} separados</p>
     {dato.conflictos>0&&<p>Los documentos dependientes quedan pendientes hasta resolver los conflictos.</p>}
-    <p>La simulación excluye accesos y archivos físicos. No autoriza el pase a producción.</p>
+    <p>La reversión cubre las tablas operativas. Los archivos oficiales se comprueban por separado. No autoriza el pase a producción.</p>
    </details>
   </>}
  </section>
