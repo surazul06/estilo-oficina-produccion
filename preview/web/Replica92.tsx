@@ -22,7 +22,7 @@ export function AbrirReplica(){
    location.hash='/equipo';location.reload()
   }catch(e){M(e.message);B(false)}
  }
- return <section className="box"><h2>Réplica local · V11.3</h2><p>Ensaya los módulos con una copia independiente del equipo. Los cambios se quedan en esta pestaña y puedes descartarlos al terminar.</p>
+ return <section className="box"><h2>Réplica local · V11.4</h2><p>Ensaya los módulos con una copia independiente del equipo. Los cambios se quedan en esta pestaña y puedes descartarlos al terminar.</p>
  <button className="go90" style={{color:'white',textAlign:'center'}} disabled={busy} onClick={iniciar}>{busy?'Copiando…':'Abrir réplica aislada'}</button><p role="alert">{msg}</p></section>
 }
 export function Banda(){
@@ -70,7 +70,7 @@ export function Control(){
   a.href=URL.createObjectURL(new Blob([JSON.stringify({version:'9.2',base,...r,excel:excel.total,cruces:issues.length,autorizado:false},null,2)],{type:'application/json'}))
   a.download='ensayo-RC92.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
  }
- return <main className="hub90"><div className="head90"><div><div className="eyebrow90">V11.3 · Copia de la versión {base}</div><h1>Control de la réplica</h1></div>
+ return <main className="hub90"><div className="head90"><div><div className="eyebrow90">V11.4 · Copia de la versión {base}</div><h1>Control de la réplica</h1></div>
  <button className="light90" onClick={salir}>Descartar y volver al equipo</button></div>
  <section className="panel90"><div className="spread90"><h2>{r?'Ensayo completado':'Validación pendiente'}</h2><button className="light90" onClick={()=>window.dispatchEvent(new Event('validar92'))}>Repetir ensayo</button></div>
  <p>Los cambios se validan en memoria y se revierten en el servidor. La copia de trabajo sigue en esta pestaña. No se publican cambios ni se envían pedidos.</p>

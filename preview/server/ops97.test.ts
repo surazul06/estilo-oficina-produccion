@@ -356,14 +356,14 @@ test('V11.1 guarda y relee la nueva revisión sin cambiar V11.0',async()=>{
  }finally{c.close()}
 },20000)
 
-import {aislar112,aislar113} from './piloto100.mjs'
+import {aislar112,aislar113,aislar114} from './piloto100.mjs'
 import {aplicacion112} from './equipo112'
-test('V11.3 comparte sesión, saldos y operaciones avanzadas sin tocar V11.2',async()=>{
+test('V11.4 comparte sesión, saldos y operaciones avanzadas sin tocar V11.3',async()=>{
  const c=await origen()
  try{
   await instalar94(env,c);await instalar95(env,c);await instalar96(env,c)
-  for(const fn of [aislar97,aislar98,aislar99,aislar100,aislar101,aislar102,aislar103,aislar104,aislar105,aislar106,aislar107,aislar108,aislar109,aislar110,aislar111,aislar112,aislar113])await instalar96(env,fn(c))
-  const previo=almacen96(aislar112(c)),antes=await previo.leer94()
+  for(const fn of [aislar97,aislar98,aislar99,aislar100,aislar101,aislar102,aislar103,aislar104,aislar105,aislar106,aislar107,aislar108,aislar109,aislar110,aislar111,aislar112,aislar113,aislar114])await instalar96(env,fn(c))
+  const previo=almacen96(aislar113(c)),antes=await previo.leer94()
   const ident={id:user.id,rol:'admin',area:'admin'}
   const users=[user,{id:'lector',role:'consulta'}]
   const abrir=(sesion=ident)=>aplicacion112(c,sesion,users)

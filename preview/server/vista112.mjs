@@ -9,6 +9,7 @@ export function vista112(origen,env){
   res.setHeader('Cache-Control','private, no-store')
   res.setHeader('Content-Type','application/json')
   res.statusCode=estado?200:lectura?401:403
-  res.end(JSON.stringify(estado?{ok:true,version:'11.3',modo:'local',equipo:origen+'/#/equipo',users:false,files:false,sql:false,images:false}:{error:'Vista de revisión local'}))
+  res.end(JSON.stringify(estado?{ok:true,version:'11.4',modo:'local',equipo:origen+'/#/equipo',users:false,files:false,sql:false,images:false}:{error:'Vista de revisión local'}))
  }
 }
+
