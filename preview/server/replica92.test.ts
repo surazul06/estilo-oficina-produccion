@@ -87,3 +87,13 @@ test('V10.2 · concilia cantidades por línea, anulaciones y estado de la API of
  expect(()=>conciliar102(pedidos,[{id:'p',estado:'recibido'}],[fila])).toThrow()
  expect(conciliar102([{...pedidos[0],cancelado:true}],[{id:'p',estado:'anulado'}],[fila])).toBe(1)
 })
+
+test('V10.3 · la API oficial devuelve despachos vigentes y anulados de la OP',async()=>{
+ const db=await crearDbMemoria()
+ try{
+  const e={op:'op',at:'2026-12-21T16:00:00Z',by:'almacen',cantidad:1,documento:'G-1'}
+  const d={...base,production86:[{id:'op',code:'OP1',project:'Piloto',product:'Mesa',lines:[{mid:'m',qty:1}]}],
+   despachos103:[{...e,id:'a'},{id:'b',op:'op',anula:'a',motivo:'Corrección',by:'admin',at:e.at},{...e,id:'c'}]}
+  expect((await ensayar(db,d)).conteo.despacho).toBe(2)
+ }finally{db.$client.close()}
+})

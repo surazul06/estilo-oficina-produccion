@@ -1,3 +1,4 @@
+import {validar103} from '../server/despacho103'
 import {validatePlant} from '../server/plant89.mjs'
 import {estimate,requirements} from './estimate88'
 import {current,expand,title,updateProduct} from '../server/bom87.mjs'
@@ -215,6 +216,13 @@ export async function api(path,opt={}){
   result=createOP(d,{...input,product:title(product,v,input.units),lines})
   result.bom87={productId:id,rev:v.rev,units:input.units}
  }else result=updateProduct(d,id,act,input,actor(),rol==='admin')
+ }else if(type==='produccion'&&act==='despachar'){
+ allow('despacho.registrar')
+ const e={...input,id:uid(),by:actor(),at:now(),op:id}
+ const next={...d,despachos103:[...(d.despachos103||[]),e]}
+ validar103(next,d,area,actor())
+ d.despachos103=next.despachos103
+ result=e
  }else if(type==='produccion'&&act!=='purchase'){
  allow('stock.editar')
  if(!id)result=createOP(d,input)

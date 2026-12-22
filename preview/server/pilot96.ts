@@ -72,8 +72,18 @@ export async function control96(c){
  const a=await almacen96(c).leer94()
  const datos=JSON.parse(a.payload),data=filas(datos),totales={}
  const cantidades=(await c.execute(persistidas102)).rows
+ const salidas=(await c.execute('SELECT id,item_id,cantidad,documento,fecha,anulado_en FROM rc96_despacho')).rows
  const rows=(await c.execute(consulta)).rows
  if(a.revision!==r.revision||(await almacen96(c).leer94(true)).revision!==r.revision)fallo(409)
+ const eventos=datos.despachos103||[]
+ const registradas=new Map(salidas.map(x=>[x.id,x] as const))
+ for(const e of eventos.filter(x=>!x.anula)){
+  const fila=registradas.get(e.id) as any
+  const baja=eventos.find(x=>x.anula===e.id)
+  if(!fila||fila.item_id!==e.op||fila.cantidad!==e.cantidad||fila.documento!==(e.documento||null)||fila.fecha!==Date.parse(e.at)||fila.anulado_en!==(baja?Date.parse(baja.at):null))fallo(422)
+  registradas.delete(e.id)
+ }
+ if(registradas.size)fallo(422)
  const lineasConciliadas=conciliar102(datos.orders||[],null,cantidades)
  for(const [t] of lista){
   const parcial=rows.filter(x=>x.tabla===t)

@@ -3,12 +3,14 @@ import {drizzle} from 'drizzle-orm/libsql/web'
 import {crearApp} from '../../src/api/app'
 import {normalizarTexto as norm} from '../../src/domain/texto'
 import {stage} from '../web/stage91'
+import {area103} from './despacho103'
+import {ESTACIONES} from '../../src/domain/estaciones'
 import {replay} from './plant89.mjs'
 
 const fecha=x=>x?Date.parse(x):0
 const verificar=x=>{if(!x)throw Error('No coincide la réplica')}
 const serie=(...valores)=>JSON.stringify(valores)
-const tablas=['material','stock','modelo','version_modelo','pieza','accesorio_modelo','proyecto','item_proyecto','avance_estacion','pedido','linea_pedido','proveedor','cotizacion','compra','recepcion','pago','comprobante','comprobante_compra','usuario']
+const tablas=['material','stock','modelo','version_modelo','pieza','accesorio_modelo','proyecto','item_proyecto','avance_estacion','despacho','pedido','linea_pedido','proveedor','cotizacion','compra','recepcion','pago','comprobante','comprobante_compra','usuario']
 // Only called with a new, disposable client. No URL, environment or user SQL.
 export async function ensayar(origen,d,exportar?: (consulta:any)=>Promise<void>){
  let cliente=origen.$client
@@ -18,7 +20,7 @@ export async function ensayar(origen,d,exportar?: (consulta:any)=>Promise<void>)
  verificar(!datos.issues.length&&d.mats.length&&d.sample===false)
  const tareas=replay(d).tasks,actor='operador-rc',avisos=new Set<string>()
  const materiales=new Map(d.mats.map(m=>[m.id,m] as const))
- const area=m=>['melamina','tablero'].includes(m.tipo)?'melamina':['tubo','perfil'].includes(m.tipo)?'metal':'tercero'
+ const area=area103
  const conteos=async()=>{
   const [fila]=await consulta('SELECT '+tablas.map(t=>'(SELECT count(*) FROM '+t+') AS '+t).join(','))
   return Object.fromEntries(tablas.map(t=>[t,Number(fila[t])]))
@@ -82,9 +84,10 @@ export async function ensayar(origen,d,exportar?: (consulta:any)=>Promise<void>)
  const avances=new Map()
  for(const t of tareas.filter(t=>t.state!=='Anulada')){
   const o=ops.find(x=>x.id===t.op)
-  const areas=new Set(o.lines.map(l=>area(materiales.get(l.mid))))
-  const estacion=norm(t.station)
-  const candidatas=[...areas].filter(a=>({melamina:['corte','canteado','taladrado','armado'],metal:['corte','soldadura','pintura','armado'],tercero:['recibido']})[a].includes(estacion))
+  const areas=new Set<keyof typeof ESTACIONES>(o.lines.map(l=>area(materiales.get(l.mid))))
+  const nombre=norm(t.station)
+  const estacion=nombre.split(' ')[0]
+  const candidatas=[...areas].filter(a=>(nombre===estacion||nombre===estacion+' '+a)&&ESTACIONES[a].some(e=>e===estacion))
   if(candidatas.length!==1){avisos.add('Hay estaciones sin área inequívoca. Se mantienen en la programación de la candidata.');continue}
   const id=serie(o.id,candidatas[0],estacion)
   const a=avances.get(id)||{id,item_id:o.id,area:candidatas[0],estacion,terminadas:0,actualizado_en:fecha(o.at)}
@@ -92,6 +95,12 @@ export async function ensayar(origen,d,exportar?: (consulta:any)=>Promise<void>)
   avances.set(id,a)
  }
  for(const a of avances.values())await insertar('avance_estacion',a)
+ const despachos=d.despachos103||[]
+ const anulaciones=new Map<string,any>(despachos.filter(x=>x.anula).map(x=>[x.anula,x]))
+ for(const x of despachos.filter(x=>!x.anula)){
+  const anula=anulaciones.get(x.id)
+  await insertar('despacho',{id:x.id,item_id:x.op,cantidad:x.cantidad,documento:x.documento||null,nota:'Piloto · '+x.by,fecha:fecha(x.at),creado_en:fecha(x.at),registrado_por:actor,anulado_en:anula?fecha(anula.at):null,anulado_por:anula?actor:null})
+ }
  const proveedores=new Set()
  async function proveedor(nombre,info={} as any){
   const id=norm(nombre)
@@ -138,6 +147,14 @@ export async function ensayar(origen,d,exportar?: (consulta:any)=>Promise<void>)
   }
   if(ruta==='pedidos')conciliar102(pedidos,filas,await consulta(cantidades102))
   rutas.push(filas.length)
+ }
+ for(const id of new Set(despachos.map(x=>x.op))){
+  const respuesta=await app.request('/api/items/'+encodeURIComponent(String(id))+'/despachos')
+  verificar(respuesta.ok)
+  const salida=await respuesta.json()
+  const eventos=despachos.filter(x=>x.op===id&&!x.anula)
+  verificar(salida.despachos.length===eventos.length&&eventos.every(x=>salida.despachos.some(y=>y.id===x.id&&y.cantidad===x.cantidad&&y.anulado===anulaciones.has(x.id))))
+  verificar(salida.resumen.despachadas===eventos.reduce((n,x)=>n+(anulaciones.has(x.id)?0:x.cantidad),0))
  }
  verificar((await app.request('/api/materiales',{method:'POST'})).status===403)
  if(exportar)await exportar(consulta)
