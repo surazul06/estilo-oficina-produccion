@@ -4,7 +4,7 @@ import {allowed,settings} from './service.mjs'
 import {leer94,lote94,esquema94} from './unified94'
 import {ejecutar92} from './runtime92'
 
-const tablas=['usuario','material','stock','modelo','version_modelo','pieza','accesorio_modelo','proyecto','item_proyecto','avance_estacion','proveedor','pedido','linea_pedido','cotizacion','compra','recepcion','pago','comprobante','comprobante_compra']
+const tablas=['usuario','material','stock','modelo','version_modelo','pieza','accesorio_modelo','proyecto','item_proyecto','avance_estacion','despacho','proveedor','pedido','linea_pedido','cotizacion','compra','recepcion','pago','comprobante','comprobante_compra']
 const fallo=status=>{throw Object.assign(Error('Revisión de candidata requerida'),{status})}
 const huella=s=>createHash('sha256').update(s).digest('hex')
 // Only translate SQL templates, never values or bound parameters.
@@ -31,7 +31,7 @@ async function proyectar(query,inicio,lote){
 }
 async function escribir(c,d,prev,rev,actor,at){
  const inicio=!prev,rel=[]
- const cambia=inicio||['mats','orders','products87','production86','docs','plant89','suppliers85','projects94'].some(k=>JSON.stringify(prev[k])!==JSON.stringify(d[k]))
+ const cambia=inicio||['mats','orders','products87','production86','docs','plant89','suppliers85','projects94','despachos103'].some(k=>JSON.stringify(prev[k])!==JSON.stringify(d[k]))
  const lote=(await lote94(d,prev,rev,actor,at,rev,0,cambia?q=>proyectar(q,inicio,rel):undefined)).map(adaptar)
  if(inicio)lote.unshift(...esquema94.map(sql95),'CREATE TABLE eo95_backup(revision INTEGER PRIMARY KEY,fecha TEXT NOT NULL,payload TEXT NOT NULL CHECK(json_valid(payload)),digest TEXT NOT NULL)')
  const payload=JSON.stringify(d)

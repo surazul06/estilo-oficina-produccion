@@ -6,8 +6,8 @@ import {db} from './api'
 import {area} from './sesion'
 export const profiles={
  admin:['Administración','Programación, aprobaciones, costos y permisos.'],
- editor:['Edición operativa','Inventario, pedidos, borradores, OP y partes de planta.'],
- almacen:['Almacén y preparación','Inventario, pedidos, recepciones, borradores y OP.'],
+ editor:['Edición operativa','Inventario, pedidos, borradores, OP, partes de planta y despachos.'],
+ almacen:['Almacén y preparación','Inventario, pedidos, recepciones, borradores, OP y despachos.'],
  planta:['Planta','Registro de avances y bloqueos. Los demás módulos se consultan.'],
  consulta:['Consulta','Lectura del documento operativo.']
 }

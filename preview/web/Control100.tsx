@@ -45,10 +45,10 @@ export default function Control(){
   finally{B(false)}
  }
  function descargar(){
-  const informe={version:'10.2',entorno:'Pruebas',rev,corte,fecha:new Date().toISOString(),produccionAutorizada:false,excel:excel.total,cruces:issues.length,controles:filas.map(x=>({control:x.t,proyecto:x.p,estado:x.last?.estado||'pendiente'})),historial:hist}
+  const informe={version:'10.3',entorno:'Pruebas',rev,corte,fecha:new Date().toISOString(),produccionAutorizada:false,excel:excel.total,cruces:issues.length,controles:filas.map(x=>({control:x.t,proyecto:x.p,estado:x.last?.estado||'pendiente'})),historial:hist}
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([JSON.stringify(informe,null,2)],{type:'application/json'}))
-  a.download='piloto-v102-r'+rev+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+  a.download='piloto-v103-r'+rev+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
  }
  return <main className="hub90 g98 piloto100"><header><div><small>ADMINISTRACIÓN · CORTE {corte} · LIMA</small><h1>Control del piloto</h1></div><button className="light90" onClick={descargar} disabled={dirty||busy}>Descargar acta privada ↓</button></header>
  <section className="estado100"><div><small>CONTROLES CONFORMES</small><h2>{ok} de {filas.length}</h2><progress value={ok} max={filas.length}/></div>

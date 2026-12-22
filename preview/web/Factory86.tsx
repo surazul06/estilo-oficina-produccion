@@ -1,3 +1,4 @@
+import {Despacho103} from './Despacho103'
 import {CampoProyecto} from './Gestion94'
 import {useState} from 'react'
 import {Link,useNavigate,useParams,useSearchParams} from 'react-router-dom'
@@ -95,6 +96,7 @@ function Detail({d,o,run}){
  <div className="grid85"><section>
  {o.bom87&&<Link className="soft85" to={'/productos/'+o.bom87.productId+'/'+o.bom87.rev}>Ficha técnica · Rev. {o.bom87.rev} · {o.bom87.units} unidades →</Link>}
  <Link className="soft85" to={'/planta/'+o.id}>Planificar y registrar avances en Planta →</Link>
+ <Despacho103 key={o.id} {...{d,o,run}}/>
  <div className="tabs86">{['Materiales','Entregas','Compras'].map((x,i)=><button key={x} aria-pressed={x===tab} onClick={()=>T(x)}>{x} · {[rows.length,reservations.length,orders.length][i]}</button>)}</div>
  {tab==='Entregas'?<Reservations d={{...d,reservas:reservations}} save={save} edit={edit&&!o.closed}/>:tab==='Compras'?<div className="box85">{!orders.length&&'Sin solicitudes vinculadas.'}{orders.map(p=><Link className="need85" key={p.id} to={'/pedidos/'+p.id}>{ref(p)} · {stages(p).join(' / ')} →</Link>)}</div>:rows.map(r=>{
  const {m,l}=r,bars=linear(m),u=m.unidadCompra
@@ -113,7 +115,7 @@ function Detail({d,o,run}){
  </article>})}</section>
  <aside className="box85"><h2>{percent} % de cobertura</h2><p>Promedio por línea · {rows.filter(r=>!r.need).length}/{rows.length} completas</p>
  <progress aria-label="Cobertura" value={percent} max={100}/>
- {edit&&o.closed&&<button className="soft85" onClick={()=>act('reopen','¿Reabrir la preparación?')}>Reabrir preparación</button>}
+ {edit&&o.closed&&!d.despachos103?.some(x=>x.op===o.id&&!x.anula&&!d.despachos103.some(a=>a.anula===x.id))&&<button className="soft85" onClick={()=>act('reopen','¿Reabrir la preparación?')}>Reabrir preparación</button>}
  {edit&&!o.closed&&<>
  {ready.length>0&&<button className="primary85" onClick={()=>act('reserve','¿Reservar el saldo propuesto para '+o.code+'? Los tubos y perfiles se apartan por pieza completa.')}>Reservar disponibles · {ready.length}</button>}
  {buy.length>0&&<button className="soft85" onClick={()=>act('purchase','¿Enviar a Compras estos faltantes de '+o.code+'?\n'+buy.map(r=>r.m.nombre+' '+(r.l.color||'')+' · '+qty(r.request,r.m.unidadCompra)).join('\n'))}>Solicitar faltantes · {buy.length}</button>}

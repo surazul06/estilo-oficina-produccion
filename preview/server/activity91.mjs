@@ -1,4 +1,5 @@
 const groups={
+ 'Despacho':['despachos103'],
  'Piloto':['piloto100'],
  'Rentabilidad':['finanzas99'],
  'Almacén':['mats','imports','tools','moves','pieces','pendingLengths','cutLog','reservas','resolved94'],

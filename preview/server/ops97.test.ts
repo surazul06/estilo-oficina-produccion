@@ -141,3 +141,38 @@ test('V10.2 · conserva el corte de V10.1 y no lo sobrescribe al reinstalar',asy
   expect((await anterior.leer94()).revision).toBe(2)
  }finally{c.close()}
 })
+
+import {aislar103} from './piloto100.mjs'
+test('V10.3 · el corte nuevo conserva las operaciones anteriores sin compartir escrituras',async()=>{
+ const c=await origen()
+ try{
+  await instalar94(env,c);await instalar95(env,c);await instalar96(env,c)
+  for(const fn of [aislar97,aislar98,aislar99,aislar100,aislar101,aislar102,aislar103])await instalar96(env,fn(c))
+  const anterior=almacen96(aislar102(c)),actual=almacen96(aislar103(c))
+  expect((await actual.leer94()).payload).toEqual((await anterior.leer94()).payload)
+  await registrar100(actual,user,{rev:1,area:'movil',estado:'observado',nota:'Corte de prueba'})
+  expect((await instalar96(env,aislar103(c))).revision).toBe(2)
+  expect((await anterior.leer94()).revision).toBe(1)
+ }finally{c.close()}
+})
+
+test('V10.3 · las restricciones de puesto se comprueban al guardar en el servidor',async()=>{
+ const c=await origen()
+ try{
+  await instalar94(env,c);await instalar95(env,c);await instalar96(env,c)
+  const db=almacen96(c)
+  const usuarios=['planta','almacen','consulta','suspendido'].map(id=>({id,role:'editor'}))
+  const a=await state(db,user,'GET')
+  a.data.scopes90=usuarios.slice(0,3).map(u=>({id:u.id,area:u.id}))
+  a.data.disabled91=['suspendido']
+  await state(db,user,'PUT',a,false,usuarios)
+  await expect(state(db,usuarios[3],'GET')).rejects.toMatchObject({status:403})
+  for(const u of usuarios.slice(0,3)){
+   const doc=await state(db,u,'GET')
+   expect(doc.area).toBe(u.id)
+   doc.data.tools.push({id:'llave',name:'Llave',count:2})
+   if(u.id==='almacen')expect((await state(db,u,'PUT',doc,false,usuarios)).rev).toBe(3)
+   else await expect(state(db,u,'PUT',doc,false,usuarios)).rejects.toMatchObject({status:403})
+  }
+ }finally{c.close()}
+})

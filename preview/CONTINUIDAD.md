@@ -1,5 +1,5 @@
-# Acceso al piloto V10.2
+# Acceso al piloto V10.3
 
-La aplicación completa se despliega desde la rama de pruebas con las credenciales aisladas, commit 520995527ed146bc013326c89c01f7015f17f196. [Entrar al piloto](https://estilo-oficina-produccion-97eosrja3-jimenezcardenas27-5861.vercel.app/#/equipo).
+La aplicación se despliega desde la rama de pruebas con credenciales aisladas, commit 73a7c3132b193d6d5e366d346d4d3f14cfdb8dff. [Entrar al piloto](https://estilo-oficina-produccion-r6w36pmjt-jimenezcardenas27-5861.vercel.app/#/equipo).
 
-Esta rama conserva el código del piloto y dirige al mismo origen para mantener una única sesión y una sola copia de trabajo. La configuración de acceso se excluye de producción. Consultar V10.2.md antes de integrar cambios.
+La rama de integración dirige al mismo origen para mantener una sola sesión y una sola copia de trabajo. Excluir esta configuración de producción. Consultar V10.3.md antes de integrar cambios.

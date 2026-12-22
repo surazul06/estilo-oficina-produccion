@@ -2,6 +2,7 @@ import {useState} from 'react'
 import {Link} from 'react-router-dom'
 import {db} from './api'
 import {session,write} from './session81'
+import {despacho103} from '../server/despacho103'
 import {rentabilidad,ventana} from '../server/rc99.mjs'
 import {clock,end} from '../server/plant89.mjs'
 import {clave98} from './gestion98'
@@ -36,6 +37,10 @@ export function Margen({d,jobs,grupos,clave}){
  <div className="numeros99">{[['Venta',soles(x.r?.venta)],['Presupuesto',soles(x.r?.presupuesto)],[x.completo?'Costo real':'Costo parcial',soles(x.costo)],['Utilidad',soles(x.utilidad)],['Margen',pct(x.margen)]].map(([t,v],i)=><div key={t} className={i>=3&&x.utilidad!=null?(x.utilidad<0?'perdida99':'ganancia99'):''}>{t}<b>{v}</b></div>)}</div>
  <p>{!x.r?'Registra la venta y el presupuesto para calcular el margen.':!x.completo?'Pendiente de completar las órdenes y sus costos.':x.desvio===0?'Costo dentro del presupuesto.':soles(Math.abs(x.desvio))+(x.desvio>0?' por encima del presupuesto.':' por debajo del presupuesto.')} {x.r&&'Adicionales incluidos en el costo registrado · '+soles(x.r.otros)}</p>
  {clave&&<>{x.js.map(j=><Link key={j.o.id} className="line90" to={'/planta/'+j.o.id}><b>{j.o.code}</b><span>{j.o.product}</span><strong>{soles(j.cost?.total)}</strong> →</Link>)}
+ {x.js.filter(j=>j.o.bom87).map(({o})=>{
+  const r=despacho103(d,o)
+  return <Link key={'salida'+o.id} className="line90" to={'/produccion/'+o.id}><b>{o.code}</b><span>Despacho al cliente</span><strong>{r.despachadas} de {r.cantidad}</strong> →</Link>
+ })}
  {!!x.hist.length&&<details><summary>Historial de presupuestos · {x.hist.length}</summary>{x.hist.slice().reverse().map((v,i)=><p key={i}>{new Date(v.at).toLocaleString('es-PE',{timeZone:'America/Lima'})} · {v.by} · Venta {soles(v.venta)} · Presupuesto {soles(v.presupuesto)} · Adicionales {soles(v.otros)}</p>)}</details>}</>}
  </section>)}</>
 }
