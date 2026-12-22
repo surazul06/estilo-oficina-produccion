@@ -1,3 +1,4 @@
+import {Puestos105} from './Puestos105'
 import {useState} from 'react'
 import {Link,Navigate} from 'react-router-dom'
 import {area} from './sesion'
@@ -20,10 +21,11 @@ const checks=[
  ['accesos','Accesos simultáneos','Revisar permisos y cambios concurrentes con las cuentas del equipo.','/equipo'],
  ['respaldo','Recuperación','Comprobar la recuperación independiente del inventario y adjuntos.','/revision']
 ]
-const nombres=Object.fromEntries(checks.map(([id,t])=>[id,t]))
+const nombres={...Object.fromEntries(checks.map(([id,t])=>[id,t])),prueba105:'Prueba de puesto',destino105:'Destino propuesto'}
 const soles=n=>n==null?'Pendiente':n.toLocaleString('es-PE',{style:'currency',currency:'PEN'})
 const fecha=iso=>new Date(iso).toLocaleString('es-PE',{timeZone:'America/Lima'})
 export default function Control(){
+ const [plan,P]=useState(null)
  const [open,O]=useState(''),[busy,B]=useState(false),[err,E]=useState('')
  if(area!=='admin')return <Navigate to="/inicio" replace/>
  if(!team||replica)return <main className="hub90"><h1>Control del piloto</h1><p>Las revisiones requieren una sesión de Administración en el equipo de pruebas.</p><Link className="mas98" to="/equipo">Ir a mi sesión →</Link></main>
@@ -33,9 +35,10 @@ export default function Control(){
  const {issues,excel}=inspect(d),pendientes=issues.length+excel.total
  const auditoria=informe104(d)
  const lotes=auditoria.sinLote.length+auditoria.sinFinal.length+auditoria.excesos.length
+ const faltan=plan?.rev===rev?plan.cuentas.filter(u=>u.activo&&(!u.destino||(u.destino!=='excluir'&&u.estado!=='conforme'))).length:null
  const hist=(d.piloto100||[]).slice().reverse()
  const filas=checks.flatMap(([id,t,desc,url])=>(id==='finanzas'&&proyectos.length?proyectos:[null]).map(p=>{
-  const last=hist.find(x=>x.version==='10.4'&&x.corte===corte&&x.area===id&&x.clave===p?.clave)
+  const last=hist.find(x=>x.version==='10.5'&&x.corte===corte&&x.area===id&&x.clave===p?.clave)
   return {id,t,desc,url:url+(p?'?proyecto='+encodeURIComponent(p.clave):''),p,last,k:id+(p?.clave||'')}
  }))
  const ok=filas.filter(x=>x.last?.estado==='conforme').length,obs=filas.filter(x=>x.last?.estado==='observado').length
@@ -55,20 +58,20 @@ export default function Control(){
   if(busy||dirty)return
   B(true);avisar('')
   try{
-  const verificacion=await request('control95')
-  if(verificacion.revision!==rev||sessionStorage.getItem(dirtyKey)||Number(sessionStorage.getItem(revKey))!==rev)
+  const [verificacion,cuentas]=await Promise.all([request('control95'),request('validacion105')])
+  if(cuentas.rev!==rev||verificacion.revision!==rev||sessionStorage.getItem(dirtyKey)||Number(sessionStorage.getItem(revKey))!==rev)
    throw Error('El equipo cambió de versión. Actualiza el piloto antes de descargar el acta.')
-  const informe={version:'10.4',entorno:'Pruebas',rev,corte,fecha:new Date().toISOString(),produccionAutorizada:false,verificacion,auditoria,incidencias:issues,excel:excel.total,cruces:issues.length,controles:filas.map(x=>({control:x.t,proyecto:x.p,estado:x.last?.estado||'pendiente'})),historial:hist}
+  const informe={version:'10.5',entorno:'Pruebas',rev,corte,fecha:new Date().toISOString(),produccionAutorizada:false,planDeCuentas:cuentas.cuentas,verificacion,auditoria,incidencias:issues,excel:excel.total,cruces:issues.length,controles:filas.map(x=>({control:x.t,proyecto:x.p,estado:x.last?.estado||'pendiente'})),historial:hist}
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([JSON.stringify(informe,null,2)],{type:'application/json'}))
-  a.download='piloto-v104-r'+rev+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+  a.download='piloto-v105-r'+rev+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
   }catch(e){avisar('No se pudo verificar el acta. '+e.message)}
   finally{B(false)}
  }
  return <main className="hub90 g98 piloto100"><header><div><small>ADMINISTRACIÓN · CORTE {corte} · LIMA</small><h1>Control del piloto</h1></div><button className="light90" onClick={descargar} disabled={dirty||busy}>Descargar acta privada ↓</button></header>
  {falloActa&&<p role="alert">{falloActa}</p>}
  <section className="estado100"><div><small>CONTROLES CONFORMES</small><h2>{ok} de {filas.length}</h2><progress value={ok} max={filas.length}/></div>
- <div><strong>{dirty?'Cambios sin sincronizar':ok===filas.length&&!pendientes&&!lotes?'Listo para revisión del equipo':'Validación en curso'}</strong>
+ <div><strong>{dirty?'Cambios sin sincronizar':ok===filas.length&&!pendientes&&!lotes&&faltan===0?'Listo para revisión del equipo':'Validación en curso'}</strong>
  <p>{obs} observados · {filas.length-ok-obs} pendientes · <Link to="/revision">{pendientes} incidencias de datos →</Link></p>
  <small>Cada cambio operativo inicia un nuevo corte. Las revisiones anteriores se conservan. El despliegue oficial requiere autorización.</small></div></section>
  <section className="panel90" style={{overflowWrap:'anywhere'}}>
@@ -79,6 +82,8 @@ export default function Control(){
  {[[auditoria.sinLote,'Lotes sin cantidad'],[auditoria.sinFinal,'Estaciones finales sin programar'],[auditoria.excesos,'Avances superiores al lote']].map(([xs,t])=>
   <details key={t}><summary>{t} · {xs.length}</summary>{xs.map(x=><p key={x}>{x}</p>)}</details>)}
  </section>
+ <p>{faltan===null?'Comprobando cuentas…':'Cuentas con prueba o destino pendiente · '+faltan}</p>
+ <Puestos105 plan alCargar={P}/>
  <h2>Revisión por área</h2>
  {filas.map(row=>{
  const {id,k,t,p,desc,url,last}=row,blocked=id==='finanzas'&&p?.utilidad==null
@@ -93,5 +98,5 @@ export default function Control(){
  <label>Evidencia o incidencia<input name="nota" required minLength={4} maxLength={300} placeholder="Documento o detalle verificado"/></label>
  <button className="go90" disabled={busy||dirty}>Guardar revisión</button>{err&&<p role="alert">{err}</p>}</form>}</section>
  })}
- <details className="panel90"><summary>Historial de revisiones · {hist.length}</summary>{hist.map(x=><p key={x.rev}>Corte {x.corte} · {fecha(x.at)} · {x.by} · {nombres[x.area]} {x.nombre} · {x.estado} · {x.nota}</p>)}</details></main>
+ <details className="panel90"><summary>Historial de revisiones · {hist.length}</summary>{hist.map(x=><p key={x.rev}>Corte {x.corte} · {fecha(x.at)} · {x.by} · {nombres[x.area]} {x.nombre} {x.perfil} {x.dispositivo} {x.usuario} {x.destino} · {x.estado} · {x.nota}</p>)}</details></main>
 }

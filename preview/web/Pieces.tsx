@@ -58,7 +58,9 @@ function Bench({d,m,edit,save}){
  {!board&&left>0&&<label><input style={{width:'auto',display:'inline'}} type="checkbox" name="assign" defaultChecked/> Asignar del saldo sin desglosar ({left} m)</label>}
  <button className="action">Guardar piezas</button></form></details>}</div>
  {message&&<div role="status" className="notice4">{message}</div>}
- {!!pending.length&&<div className="warn"><b>Medidas pendientes · Fuera del cálculo</b><p>El encabezado indica metros. Confirma cada valor con Almacén antes de incluirlo.</p>{pending.map(p=><div className="spread mt-2" key={p.id}><b>{p.cell} · {p.n} × {fmt(p.l/1000)} m</b>{edit&&['cm','m'].map(u=><button key={u} className="sub" onClick={()=>{const a=p.l/(u==='cm'?100:1);if(confirm('¿Incluir '+p.n+' × '+a+' mm?'))change((z,put)=>{z.pendingLengths=z.pendingLengths.filter(x=>x.id!==p.id);put(a,0,p.n,'Diciembre · '+p.cell);return a*p.n},p.cell+' · '+p.n+' × '+a+' mm')}}>Confirmar {u}</button>)}</div>)}</div>}
+ {!!pending.length&&<div className="warn"><b>Medidas pendientes · Fuera del cálculo</b>
+ <p>El Excel dice metros. Mide cada grupo antes de añadirlo. Elige la unidad original o escribe el largo real de una pieza.</p>
+ {pending.map(p=><Medida105 key={p.id} p={p} edit={edit} change={change}/>)}</div>}
  {!board&&left!==0&&<div className="warn">{left>0?fmt(left)+' m pendientes de desglose. Asigna los largos antes de usarlos.':'El saldo es menor que el detalle. Revisa los movimientos antes de cortar.'}</div>}
  {!!n&&<><div className="box"><h2>Comprobar un corte</h2><p>{board?'Una pieza por retazo, sin rotación. Se respeta el sentido de la veta.':'La capacidad se calcula por largo, incluyendo el ancho de corte entre piezas.'}</p>
  <div className="cutFields">{[['Largo',l,L],...(board?[['Ancho',w,W]]:[]),['Corte de sierra',k,K],['Cantidad',qty,Q]].map(([name,val,fn])=><label key={name}>{name}{name==='Cantidad'?'':' (mm)'}<input className="pick" type="number" min={name==='Corte de sierra'?0:1} value={val??''} onChange={e=>fn(e.target.value===''?null:+e.target.value)}/></label>)}</div>
@@ -68,4 +70,32 @@ function Bench({d,m,edit,save}){
  {best&&<><p><b>Resultado por corte</b> · {rem.length?'Se conservan '+rem.map(([l,w])=>size({l,w})).join(' y '):'Pieza consumida'}</p>
  {edit&&<div className="spread mt-3"><input className="pick grow" aria-label="Orden de producción" placeholder="OP o destino (opcional)" value={note} onChange={e=>N(e.target.value)}/><button className="action" disabled={!board&&left<0||!Number.isInteger(qty)||qty<1} onClick={usePiece}>Registrar 1 corte</button></div>}</>}</div></>}
  <div className="box"><h2>Historial de piezas</h2>{d.cutLog.filter(x=>x.mid===m.id).map((x,i)=><p className="py-2" key={i}>{new Date(x.at).toLocaleString('es-PE')} · {x.by} · {x.reason}</p>)}{!d.cutLog.some(x=>x.mid===m.id)&&<p>Los registros y cortes aparecerán aquí.</p>}</div></>
+}
+
+function Medida105({p,edit,change}){
+ const [unidad,U]=useState(''),[valor,V]=useState('')
+ const mm=unidad==='cm'?p.l/100:unidad==='m'?p.l:unidad==='mm'?Number(valor):0
+ const valido=Number.isSafeInteger(mm)&&mm>0&&Number.isSafeInteger(mm*p.n)
+ const total=mm*p.n/1000
+ return <details style={{marginBlock:10}}>
+ <summary style={{cursor:'pointer'}}>{p.cell} · {p.n} × {fmt(p.l/1000)} m</summary>
+ {edit&&<form className="flow" style={{display:'grid',gap:8}} onSubmit={e=>{
+  e.preventDefault()
+  if(!valido||!confirm('¿Añadir '+p.n+' × '+mm+' mm al saldo? Total '+fmt(total)+' m.'))return
+  change((z,put)=>{
+   const pendiente=z.pendingLengths.find(x=>x.id===p.id)
+   if(!pendiente||pendiente.mid!==p.mid||pendiente.l!==p.l||pendiente.n!==p.n)throw Error('La medida cambió. Actualiza la ficha.')
+   z.pendingLengths=z.pendingLengths.filter(x=>x.id!==p.id)
+   put(mm,0,p.n,'Excel · '+p.cell)
+   return mm*p.n
+  },p.cell+' · '+p.n+' × '+mm+' mm · '+(unidad==='mm'?'medición física':unidad))
+ }}>
+  <label>Unidad verificada<select value={unidad} onChange={e=>U(e.target.value)} required>
+   <option value="">Seleccionar</option><option value="cm">Centímetros</option><option value="m">Metros</option><option value="mm">Ingresar medida en mm</option>
+  </select></label>
+  {unidad==='mm'&&<label>Largo por pieza en mm<input type="number" min="1" required value={valor} onChange={e=>V(e.target.value)} inputMode="numeric"/></label>}
+  {valido&&<p role="status">{p.n} × {mm} mm · Se añadirán {fmt(total)} m{mm>6000?' · Atención, supera 6 m por pieza.':''}</p>}
+  <button disabled={!valido} className="sub">Confirmar medida física</button>
+ </form>}
+ </details>
 }

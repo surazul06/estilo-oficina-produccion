@@ -213,3 +213,49 @@ test('V10.4 · orden anterior, conteo confirmado, concurrencia y retorno aislado
   await expect(actual.control95()).rejects.toMatchObject({status:422})
  }finally{c.close()}
 })
+
+import {aislar105} from './piloto100.mjs'
+import {plan105,registro105} from './validacion105'
+test('V10.5 · conteo confirmado, réplica sin saldo supuesto, devolución al corte anterior',async()=>{
+ const c=await origen()
+ try{
+  await instalar94(env,c);await instalar95(env,c);await instalar96(env,c)
+  for(const fn of [aislar97,aislar98,aislar99,aislar100,aislar101,aislar102,aislar103,aislar104])await instalar96(env,fn(c))
+  const anterior=almacen96(aislar104(c)),a=await state(anterior,user,'GET')
+  a.data.tools.push({id:'t',name:'Llave',review:true,count:5})
+  await state(anterior,user,'PUT',a)
+  const cli=aislar105(c)
+  await instalar96(env,cli)
+  const db=almacen96(cli),b=await state(db,user,'GET')
+  const unidades=async()=> (await c.execute('SELECT cantidad FROM ext105_herramienta')).rows[0].cantidad
+  expect(await unidades()).toBeNull()
+  b.data.confirmed={t:0}
+  await state(db,user,'PUT',b)
+  expect(await unidades()).toBe(0)
+  expect((await db.control95()).auditoria.excel.herramientas).toBe(0)
+  expect((await state(anterior,user,'GET')).data.confirmed).toBeUndefined()
+  const ev={id:'operario',role:'editor'},users=[user,ev]
+  await registro105(db,ev,{rev:3,estado:'conforme',nota:'Validé la recepción',dispositivo:'celular'},users)
+  await expect(registro105(db,ev,{rev:3,nota:'Duplicado'},users)).rejects.toMatchObject({status:409})
+  await expect(registro105(db,ev,{rev:4,usuario:ev.id,destino:'admin',nota:'Cambio de perfil'},users)).rejects.toMatchObject({status:403})
+  await registro105(db,user,{rev:4,usuario:ev.id,destino:'almacen',nota:'Verificado por administración'},users)
+  const doc=await state(db,user,'GET')
+  const plan=plan105(doc.data,users,resumen100(doc.data,doc.rev).corte)
+  expect(plan.find(x=>x.id===ev.id)).toMatchObject({destino:'almacen',estado:'conforme',perfil:'editor'})
+  expect((await state(db,ev,'GET')).data.piloto100).toBeUndefined()
+  expect((await state(db,ev,'GET')).area).toBe('editor')
+  expect(plan105(doc.data,users,9).find(x=>x.id===ev.id)?.estado).toBe('pendiente')
+ }finally{c.close()}
+})
+
+test('V10.5 · el plan no incluye secretos ni reactiva suspendidos',()=>{
+ const usuarios=[{id:'ana',role:'editor',hash:'privado'},{id:'luis',role:'consulta',hash:'privado'}]
+ const d={scopes90:[{id:'ana',area:'planta'}],disabled91:['luis'],piloto100:[
+  {version:'10.5',by:'ana',perfil:'almacen',corte:6,estado:'conforme',area:'prueba105'},
+  {version:'10.5',by:'admin',perfil:'consulta',corte:6,area:'destino105',usuario:'luis',destino:'compras'}
+ ]}
+ const resultado=plan105(d,usuarios,6)
+ expect(resultado[0]).toMatchObject({perfil:'planta',destino:null,estado:'pendiente'})
+ expect(resultado[1]).toMatchObject({activo:false,destino:'excluir',estado:'suspendido'})
+ expect(JSON.stringify(resultado)).not.toContain('privado')
+})

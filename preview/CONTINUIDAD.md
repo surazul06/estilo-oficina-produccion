@@ -1,5 +1,3 @@
-# Acceso al piloto V10.4
+## Piloto V10.5
 
-La aplicación se despliega desde la rama de pruebas con credenciales aisladas, commit 7ab282b17b4b3b1b51ac3d67800180eecb3f937a. [Entrar al piloto](https://estilo-oficina-produccion-3lhrxwn71-jimenezcardenas27-5861.vercel.app/#/equipo).
-
-La rama de integración dirige al mismo origen para mantener una sola sesión y una sola copia de trabajo. Excluir esta configuración de producción. Consultar V10.4.md antes de integrar cambios.
+[Entrar al piloto](https://estilo-oficina-produccion-jv4d5s3if-jimenezcardenas27-5861.vercel.app/#/equipo). Se despliega desde la rama de pruebas, commit 8b73e0c9c04df8718fe8db34fc82c97a10690ab5. La rama de integración dirige al mismo origen para mantener una única sesión y una sola copia de trabajo. Excluir esta configuración de producción. Consultar V10.5.md antes de integrar cambios.

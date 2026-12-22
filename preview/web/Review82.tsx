@@ -9,14 +9,19 @@ import {review} from './reviewQueue'
 export {review}
 export function Review82({d,save,edit,select}){
  const {tools,lengths,balances,omitted,total}=review(d)
+ const sinConteo=d.mats.filter(m=>!m.stock.length)
+ const pendientes=sinConteo.length>0&&<details className="clear82"><summary>Materiales sin conteo · {sinConteo.length}</summary>
+ <p>Verifica si la ficha corresponde a un producto físico. No se supone saldo cero.</p>
+ {sinConteo.map(m=><p key={m.id}><Link to={'/almacen/'+m.id}>{m.nombre} →</Link></p>)}</details>
  const [filter,set]=useState('Todo')
  const groups=[['Todo',total],['Herramientas',tools.length],['Medidas',lengths.length],['Sin conteo',omitted.length],['Saldos',balances.length]]
  const current=groups.some(([k,n])=>k===filter&&n)?filter:'Todo'
  const show=k=>current==='Todo'||k===current
- if(!total)return <p className="clear82">Sin revisiones abiertas de herramientas, medidas, filas sin conteo o saldos.</p>
+ if(!total)return <>{pendientes}<p className="clear82">Sin revisiones abiertas de herramientas, medidas, filas sin conteo o saldos.</p></>
  return <section className="review82" aria-label="Revisiones del inventario">
  <header><h2>Revisiones abiertas <span>{total}</span></h2><small>Inventario actual · Todas las cargas</small></header>
  <p className="muted82">Confirma las cantidades físicas y las unidades. Las medidas observadas quedan fuera del saldo hasta que se revisen.</p>
+ {pendientes}
  <div className="filters82">{groups.filter(([,n])=>n).map(([k,n])=><button key={k} aria-pressed={current===k} onClick={()=>set(k)}>{k} · {n}</button>)}</div>
  {show('Sin conteo')&&omitted.map(({name,msg,b})=><details className="case82" key={name}><summary><span><b>{name}</b><small>{msg.split(':')[0]} · Sin saldo registrado</small></span><strong>Revisar</strong></summary>
  <p>{b.name} · Verifica el conteo físico antes de registrarlo. El dato queda como movimiento manual independiente.</p>
