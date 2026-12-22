@@ -7,7 +7,7 @@ function exigir(ok,status=422){
  if(!ok)throw Object.assign(Error('Revisa la prueba de puesto y la versión del equipo'),{status})
 }
 export function plan105(d,usuarios,corte){
- const registros=(d.piloto100||[]).filter(e=>e.version==='10.5'&&e.corte===corte)
+ const registros=(d.piloto100||[]).filter(e=>e.version==='10.6'&&e.corte===corte)
  return usuarios.map(u=>{
   const perfil=profile(u,d),activo=!d.disabled91?.includes(u.id)
   const prueba=registros.findLast(e=>e.area==='prueba105'&&e.by===u.id&&e.perfil===perfil)
@@ -22,7 +22,7 @@ export async function registro105(db,user,b,usuarios){
  exigir(b?.rev===rev,409)
  const {corte}=resumen100(prev,rev)
  const at=new Date().toISOString()
- const datos={version:'10.5',by:user.id,at,rev:rev+1,corte,nota:typeof b.nota==='string'?b.nota.trim():''}
+ const datos={version:'10.6',by:user.id,at,rev:rev+1,corte,nota:typeof b.nota==='string'?b.nota.trim():''}
  let entry
  if(Object.hasOwn(b,'usuario')){
   exigir(user.role==='admin',403)

@@ -1,0 +1,30 @@
+import {useEffect,useState} from 'react'
+import {request} from './session81'
+
+export function Ensayo106({rev}){
+ const [dato,set]=useState<any>(null)
+ const [mensaje,estado]=useState('Consultando el ensayo…')
+ useEffect(()=>{
+  let activo=true
+  request('ensayo106').then(({ensayo})=>{
+   if(activo){set(ensayo);estado('Sin ensayo registrado en esta copia.')}
+  }).catch(()=>{if(activo)estado('No se pudo consultar el ensayo. Vuelve a abrir el panel.')})
+  return ()=>{activo=false}
+ },[])
+ return <section className="panel90" style={{overflowWrap:'anywhere'}}>
+  <h2>Ensayo de migración</h2>
+  {!dato?<p>{mensaje}</p>:<>
+   <p>Copia temporal del {new Date(dato.hora).toLocaleString('es-PE',{timeZone:'America/Lima'})} · Lima · Piloto v{dato.revision}</p>
+   {rev!==dato.revision&&<p><strong>Ensayo histórico.</strong> Repetir con la versión actual antes del pase.</p>}
+   <p><strong>{dato.conflictos?'Revisar coincidencias':'Sin conflictos de materiales ni saldos'}</strong> · {dato.reversion?'Reversión verificada':'Reversión pendiente'}</p>
+   <p>Base oficial · {dato.origen.material} materiales · {dato.origen.stock} saldos · {dato.origen.proyecto} proyectos</p>
+   <p>Altas simuladas · {dato.altas} materiales · {dato.saldos} saldos · {dato.operaciones} registros vinculados</p>
+   <details><summary>Ver conciliación de {dato.tablas} tablas</summary>
+    <p>{dato.coincidentes} materiales equivalentes · {dato.iguales} saldos idénticos</p>
+    <p>{dato.materialesEnConflicto} materiales y {dato.saldosEnConflicto} saldos en conflicto · {dato.omitidos} saldos omitidos</p>
+    {dato.conflictos>0&&<p>Los documentos dependientes quedan pendientes hasta resolver los conflictos.</p>}
+    <p>La simulación excluye accesos y archivos físicos. No autoriza el pase a producción.</p>
+   </details>
+  </>}
+ </section>
+}

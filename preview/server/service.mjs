@@ -126,7 +126,7 @@ export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92){
    const result=await blob.list({prefix:'v81/health/',limit:1,token:e.V81_BLOB_TOKEN,abortSignal:AbortSignal.timeout(6000)})
    files=Array.isArray(result.blobs)
   }catch{ /* No devolver rutas ni errores del proveedor. */ }
-  return {version:'10.5',users:!!c.users.length,sql,files,images:c.images}
+  return {version:'10.6',users:!!c.users.length,sql,files,images:c.images}
  }
  if(!/^[a-f0-9]{64}$/.test(key||''))fail(401)
  const user=c.users.find(u=>u.hash===hash(key))
@@ -134,6 +134,14 @@ export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92){
  if(op==='copia96'){
   if(user.role!=='admin'||method!=='PUT'||!c.sql||!c.files)fail(403)
   return (await db()).copia96(blob.privado)
+ }
+ if(op==='ensayo106'){
+  if(user.role!=='admin'||method!=='GET'||!c.sql)fail(403)
+  const base=await db()
+  enabled(JSON.parse((await base.leer94()).payload),user)
+  if(!(await base.execute("SELECT name FROM sqlite_master WHERE name='eo106_ensayo'")).rows.length)return {ensayo:null}
+  const f=(await base.execute('SELECT resumen FROM eo106_ensayo WHERE id=1')).rows[0]
+  return {ensayo:f?JSON.parse(f.resumen):null}
  }
  if(op==='validacion105'){
   if(!c.sql)fail(403)
