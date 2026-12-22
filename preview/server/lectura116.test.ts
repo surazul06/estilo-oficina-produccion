@@ -19,3 +19,10 @@ test('V11.6 · origen limitado a una lectura, sin filtrar datos ni aceptar un Ex
   expect(JSON.stringify(r)).not.toMatch(/privado|confidencial/)
  }finally{db.close()}
 })
+
+import {unidad116} from './lectura116'
+test('V11.6 · conserva la grafía de galón sin alterar conversiones ni confundir pares',()=>{
+ expect(unidad116('galón','galon')).toBe('galón')
+ expect(unidad116('unidad','par')).toBe('par')
+ expect(unidad116('m','mm')).toBe('mm')
+})
