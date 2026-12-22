@@ -36,11 +36,11 @@ import {serve,branch} from './service.mjs'
 import {createHash} from 'node:crypto'
 test('Solo administración puede consultar los totales del ensayo',async()=>{
  const key='a'.repeat(64),hash=createHash('sha256').update(key).digest('hex')
- const db=async()=>({leer94:async()=>({payload:'{}'}),execute:async()=>({rows:[{resumen:'{"revision":1}'}]})})
+ const db=async()=>({leer94:async()=>({revision:3,payload:JSON.stringify({mats:[],imports:[],tools:[],orders:[],pieces:[]})}),execute:async()=>({rows:[{resumen:'{"revision":1}'}]})})
  const llamada=(role,method)=>serve({VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:branch,V81_TURSO_URL:'libsql://eo-v81-pruebas-surazul06.aws-sa-east-1.turso.io',V81_TURSO_TOKEN:'simulado',V81_USERS:JSON.stringify([{id:'usuario',role,hash}])},{op:'ensayo106',method,key},db)
  for(const role of ['editor','consulta'])await expect(llamada(role,'GET')).rejects.toMatchObject({status:403})
  await expect(llamada('admin','PUT')).rejects.toMatchObject({status:403})
- expect(await llamada('admin','GET')).toEqual({ensayo:{revision:1}})
+ expect(await llamada('admin','GET')).toMatchObject({ensayo:{revision:1,revisionActual:3,pendientes:{titulares:1,roles:1,produccionAutorizada:false}}})
 })
 
 import {diciembre107,documentar107} from '../web/diciembre107'

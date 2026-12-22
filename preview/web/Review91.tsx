@@ -14,7 +14,7 @@ export function Readiness({d,excel,issues}){
  const result=stage(d),proposal=result
  const pending=result.issues.length+excel.total+issues.length
  const [limit,L]=useState(5)
- const report={version:'11.2',revision:team?sessionStorage.getItem(revKey):null,local:!!replica||!team||!!sessionStorage.getItem(dirtyKey),
+ const report={version:'11.3',revision:team?sessionStorage.getItem(revKey):null,local:!!replica||!team||!!sessionStorage.getItem(dirtyKey),
   fecha:new Date().toISOString(),alcance:'Ensayo parcial de materiales y stock. No autoriza despliegue.',materiales:d.mats.length,
   propuesta:{tipos:['perfil','vidrio','acrilico'],materiales:proposal.materials.length,saldos:proposal.stock.length,observaciones:proposal.issues},proyectados:result.materials.length,saldos:result.stock.length,observaciones:result.issues,cruces:issues,
   excel:excel.total,pendiente:['Validación operativa por área','Recuperación fuera del entorno de prueba']}
