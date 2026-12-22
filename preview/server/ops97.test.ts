@@ -340,3 +340,18 @@ test('V11.0 consulta tablas persistentes después de reabrir y rechaza diferenci
   await expect(leer()).rejects.toMatchObject({status:409})
  }finally{c.close()}
 },15000)
+
+import {aislar111} from './piloto100.mjs'
+import {puente111} from './puente110'
+test('V11.1 guarda y relee la nueva revisión sin cambiar V11.0',async()=>{
+ const c=await origen()
+ try{
+  await instalar94(env,c);await instalar95(env,c);await instalar96(env,c)
+  for(const fn of [aislar97,aislar98,aislar99,aislar100,aislar101,aislar102,aislar103,aislar104,aislar105,aislar106,aislar107,aislar108,aislar109,aislar110,aislar111])await instalar96(env,fn(c))
+  const actual=almacen96(aislar111(c)),anterior=almacen96(aislar110(c))
+  const previo=await anterior.leer94()
+  await registrar100(actual,user,{rev:1,area:'movil',estado:'observado',nota:'Ensayo aislado'})
+  expect((await puente111(c,{rol:'admin',id:user.id})).revision).toBe(2)
+  expect(await anterior.leer94()).toEqual(previo)
+ }finally{c.close()}
+},20000)

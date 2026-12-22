@@ -17,12 +17,21 @@ export function Ensayo106({rev}){
  return <section className="panel90" style={{overflowWrap:'anywhere'}}>
   <h2>Ensayo de migración</h2>
   {!dato?<p>{mensaje}</p>:<>
-   {dato.corte110&&<>
-    <h3>Aceptación de la V11.0</h3>
-    <p>Datos persistentes · {dato.corte110.persistencia.conteos.materiales} materiales · {dato.corte110.persistencia.conteos.herramientas} herramientas · {dato.corte110.persistencia.extensiones} tablas adicionales verificadas</p>
-    <p>Pruebas aisladas · {dato.corte110.pruebas.roles} roles · {dato.corte110.pruebas.permitidas} acciones permitidas · {dato.corte110.pruebas.denegadas} denegadas · {dato.corte110.pruebas.anonimas} bloqueadas sin sesión</p>
-    <p>Respaldo del piloto · Revisión {dato.corte110.revision} · {dato.corte110.recuperados} adjuntos recuperados · {new Date(dato.corte110.hora).toLocaleString('es-PE',{timeZone:'America/Lima'})}</p>
-    {rev!==dato.corte110.revision&&<p>Hay cambios posteriores al respaldo de instalación.</p>}
+   {dato.corte111&&<>
+    <h3>Aceptación de la V11.1</h3>
+    <p><strong>Ensayo de operación · Revisión {dato.corte111.revision}</strong></p>
+    <p>{dato.corte111.operacion.peticiones} solicitudes en la aplicación oficial · {dato.corte111.operacion.bloqueos} rechazos esperados · {dato.corte111.operacion.roles} perfiles temporales</p>
+    <details><summary>Ver resultados del ensayo</summary>
+     <p>La prueba utilizó una copia aislada del piloto. Los siguientes movimientos son simulados y no modifican el inventario del equipo.</p>
+     <p>Mesa de prueba · Ficha técnica y despiece validados · {dato.corte111.operacion.despachado} unidades despachadas.</p>
+     <p>Tablero de prueba · 3 planchas iniciales + {dato.corte111.operacion.recibido} recibidas = {dato.corte111.operacion.saldo} al reiniciar.</p>
+     <p>Comprobante controlado · S/ {dato.corte111.operacion.pagado} registrados en la prueba. No se realizó ninguna transferencia.</p>
+     <p>{dato.corte111.operacion.reinicio&&dato.corte111.operacion.restaurado&&dato.corte111.operacion.integridad?'Reinicio, restauración y referencias verificados.':'Pendiente de verificar.'}</p>
+    </details>
+    <p>Datos persistentes · {dato.corte111.persistencia.conteos.materiales} materiales · {dato.corte111.persistencia.conteos.herramientas} herramientas · {dato.corte111.persistencia.extensiones} tablas adicionales verificadas</p>
+    <p>Pruebas aisladas · {dato.corte111.pruebas.roles} roles · {dato.corte111.pruebas.permitidas} acciones permitidas · {dato.corte111.pruebas.denegadas} denegadas · {dato.corte111.pruebas.anonimas} bloqueadas sin sesión</p>
+    <p>Respaldo del piloto · Revisión {dato.corte111.revision} · {dato.corte111.recuperados} adjuntos recuperados · {new Date(dato.corte111.hora).toLocaleString('es-PE',{timeZone:'America/Lima'})}</p>
+    {rev!==dato.corte111.revision&&<p>Hay cambios posteriores al respaldo de instalación.</p>}
     <p>La validación utiliza cuentas de prueba. Falta la aceptación de cada titular.</p>
     <h3>Último ensayo oficial · V10.8</h3>
    </>}
