@@ -5,7 +5,7 @@ test('V11.1 opera con sesiones, reinicia, verifica saldos y restaura sin tocar e
  const origen=structuredClone(base)
  const r=await operacion111(base)
  expect(base).toEqual(origen)
- expect(r).toMatchObject({roles:9,materiales:1,saldos:1,recibido:4,pagado:120,despachado:2,reinicio:true,restaurado:true,integridad:true})
+ expect(r).toMatchObject({integracion:{extensiones:15,saldo:7,reinicio:true},roles:9,materiales:1,saldos:1,recibido:4,pagado:120,despachado:2,reinicio:true,restaurado:true,integridad:true})
  expect(r.bloqueos).toBeGreaterThanOrEqual(5)
  expect(JSON.stringify(r)).not.toMatch(/cookie|@|token|Tablero blanco/i)
 },75000)

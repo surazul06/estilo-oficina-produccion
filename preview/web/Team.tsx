@@ -108,7 +108,8 @@ function Comprobar109(){
  async function probar(){
   espera(true)
   try{
-   const r=await request('puente112')
+   const [r,inventario]=await Promise.all([request('puente112'),request('inventario115')])
+   if(inventario.rev!==r.revision||inventario.mats.length!==r.conteos.materiales)throw Error('La revisión cambió. Vuelve a verificar el acceso.')
    const c=r.conteos
    set('Revisión '+r.revision+' · '+r.rol+' · '+c.materiales+' materiales · '+c.modelos+' modelos · '+c.proyectos+' proyectos · '+c.pedidos+' pedidos · '+c.herramientas+' herramientas · '+r.extensiones+' tablas adicionales verificadas')
   }catch(e){set(e.message)}finally{espera(false)}
@@ -139,7 +140,7 @@ export function Team(){
  try{const r=await request('state');replace(r);location.reload()}catch(e){say(e.message)}
  }
  return <section className="v6"><h1>Equipo y sincronización</h1>
- <p className="desc">V11.4 · Entorno de pruebas. Al entrar, todos los módulos trabajan con la misma versión del equipo.</p>
+ <p className="desc">V11.5 · Entorno de pruebas. Al entrar, todos los módulos trabajan con la misma versión del equipo.</p>
  {team&&session.role==='admin'&&<AbrirReplica/>}
  {team&&!replica&&<Puestos105/>}
  {team&&<Access/>}

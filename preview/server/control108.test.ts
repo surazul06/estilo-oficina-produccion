@@ -9,8 +9,8 @@ const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:branch,V81_TURSO_URL:'libs
 test('V10.8 aplica la suspensión vigente al verificar la sesión',async()=>{
  const c=await memoria106()
  try{
-  await c.execute('CREATE TABLE eo114_control(id INTEGER PRIMARY KEY,base TEXT)')
-  await c.execute({sql:'INSERT INTO eo114_control VALUES(1,?)',args:[JSON.stringify({disabled91:['equipo']})]})
+  await c.execute('CREATE TABLE eo115_control(id INTEGER PRIMARY KEY,base TEXT)')
+  await c.execute({sql:'INSERT INTO eo115_control VALUES(1,?)',args:[JSON.stringify({disabled91:['equipo']})]})
   await expect(piloto(env,c,key,null,{unificada:true,action:'entrar'})).rejects.toMatchObject({status:403})
  }finally{c.close()}
 })
