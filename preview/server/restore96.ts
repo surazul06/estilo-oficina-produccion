@@ -5,11 +5,12 @@ import {adjuntos96} from './backup96'
 const exigir=x=>{if(!x)throw Error('El respaldo no coincide')}
 const digest=b=>createHash('sha256').update(b).digest('hex')
 // Recovery has no destination parameter and never opens a remote SQL connection.
-export async function restaurar96(io,r){
+export async function restaurar96(io,r,esperado?:{payload:string,archivos:number}){
  exigir(/^piloto96\/\d+-[0-9a-f-]{36}\/$/.test(r.referencia))
  const bytes=await io.read(r.referencia+'respaldo.json')
  exigir(bytes&&digest(bytes)===r.digest)
  const {revision,payload,archivos}=JSON.parse(bytes.toString())
+ if(esperado)exigir(payload===esperado.payload&&archivos.length===esperado.archivos)
  const d=JSON.parse(payload),ids=adjuntos96(d)
  exigir(revision===r.revision&&ids.length===archivos.length)
  const c=createClient({url:':memory:'})

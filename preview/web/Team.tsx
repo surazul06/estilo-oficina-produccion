@@ -139,7 +139,7 @@ export function Team(){
  try{const r=await request('state');replace(r);location.reload()}catch(e){say(e.message)}
  }
  return <section className="v6"><h1>Equipo y sincronización</h1>
- <p className="desc">V11.3 · Entorno de pruebas. Al entrar, todos los módulos trabajan con la misma versión del equipo.</p>
+ <p className="desc">V11.4 · Entorno de pruebas. Al entrar, todos los módulos trabajan con la misma versión del equipo.</p>
  {team&&session.role==='admin'&&<AbrirReplica/>}
  {team&&!replica&&<Puestos105/>}
  {team&&<Access/>}
