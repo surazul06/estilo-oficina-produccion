@@ -112,7 +112,7 @@ export async function state(db,user,method,body,head=false,users=[]){
  if(result.rowsAffected!==1)fail(409)
  return {rev:rev+1,by:user.id,at:saved}
 }
-export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92){
+export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92,identidadSesion){
  if(!allowed(e))fail(403)
  const c=settings(e),{op,method,key,body,file}=req
  if(op==='status'&&method==='GET'){
@@ -126,10 +126,10 @@ export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92){
    const result=await blob.list({prefix:'v81/health/',limit:1,token:e.V81_BLOB_TOKEN,abortSignal:AbortSignal.timeout(6000)})
    files=Array.isArray(result.blobs)
   }catch{ /* No devolver rutas ni errores del proveedor. */ }
-  return {version:'10.8',users:!!c.users.length,sql,files,images:c.images}
+  return {version:'10.9',users:!!c.users.length,sql,files,images:c.images}
  }
- if(!/^[a-f0-9]{64}$/.test(key||''))fail(401)
- const user=c.users.find(u=>u.hash===hash(key))
+ if(!identidadSesion&&!/^[a-f0-9]{64}$/.test(key||''))fail(401)
+ const user=identidadSesion?c.users.find(u=>u.id===identidadSesion):c.users.find(u=>u.hash===hash(key))
  if(!user)fail(401)
  if(op==='copia96'){
   if(user.role!=='admin'||method!=='PUT'||!c.sql||!c.files)fail(403)
@@ -139,8 +139,8 @@ export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92){
   if(user.role!=='admin'||method!=='GET'||!c.sql)fail(403)
   const base=await db()
   enabled(JSON.parse((await base.leer94()).payload),user)
-  if(!(await base.execute("SELECT name FROM sqlite_master WHERE name='eo108_informe_migracion'")).rows.length)return {ensayo:null}
-  const f=(await base.execute('SELECT resumen FROM eo108_informe_migracion WHERE id=1')).rows[0]
+  if(!(await base.execute("SELECT name FROM sqlite_master WHERE name='eo109_informe_migracion'")).rows.length)return {ensayo:null}
+  const f=(await base.execute('SELECT resumen FROM eo109_informe_migracion WHERE id=1')).rows[0]
   return {ensayo:f?JSON.parse(f.resumen):null}
  }
  if(op==='validacion105'){

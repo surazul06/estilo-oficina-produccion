@@ -30,6 +30,8 @@ export function rutasArchivos({ db, almacen }: Deps) {
   });
 
   r.get("/:id/url", requiereSesion, async (c) => {
+    if (c.get("usuario")!.id === "visor") return c.json({ error: "Inicia sesión para consultar adjuntos" }, 401);
+    c.header("Cache-Control", "private, no-store");
     const [fila] = await db.select().from(archivo).where(eq(archivo.id, c.req.param("id")));
     if (!fila) throw new ErrorDominio("Archivo no encontrado", "no_encontrado");
     return c.json({ url: await almacen.urlLectura(fila.clave, fila.url), tipo: fila.tipo, nombre: fila.nombreOriginal });

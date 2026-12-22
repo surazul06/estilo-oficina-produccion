@@ -1,5 +1,6 @@
 import {restaurar96} from './restore96'
-import {aislar108} from './piloto100.mjs'
+import {puente109} from './puente109'
+import {aislar109} from './piloto100.mjs'
 import {privado96} from './backup96.ts'
 import {almacen96} from './pilot96.ts'
 import {piloto,estado93} from './pilot93.ts'
@@ -28,13 +29,14 @@ export default async function handler(req,res){
  if(op!=='file'&&(typeof body==='string'||Buffer.isBuffer(body)))body=JSON.parse(body.toString())
  }
  const clave=req.headers['x-eo-key']
- const cookie='__Host-eo108'
+ const cookie='__Host-eo109'
  const token=req.headers.cookie?.split(/; */).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)
- const acceso=()=>almacen96(aislar108(database()))
+ const acceso=()=>almacen96(aislar109(database()))
+ let identidad
  if(op!=='status'){
-  if(!allowed(e)||!settings(e).sql||!clave)return res.writeHead(403).end('{}')
+  if(!allowed(e)||!settings(e).sql)return res.writeHead(403).end('{}')
   if(op==='sesion94'&&req.method==='PUT'&&['entrar','salir'].includes(body?.action)){
-   const user=await serve(e,{op:'me',method:'GET',key:clave},acceso)
+   const user=body.action==='entrar'?await serve(e,{op:'me',method:'GET',key:clave},acceso):{ok:true}
    const s=await piloto(e,database(),clave,token,{action:body.action,unificada:true})
    const value=body.action==='entrar'?s.token:''
    res.setHeader('Set-Cookie',cookie+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+(value?28800:0))
@@ -42,9 +44,15 @@ export default async function handler(req,res){
   }
   if(op==='rc93')return res.writeHead(404).end('{}')
   if(!token)return res.writeHead(401).end('{}')
-  await piloto(e,database(),clave,token,{action:'verificar',unificada:true})
+  const activa=await piloto(e,database(),null,token,{action:'verificar',unificada:true})
+  identidad=activa.id
+  if(req.headers['x-eo-actor']&&req.headers['x-eo-actor']!==identidad)return res.writeHead(401).end('{}')
+  if(op==='puente109'){
+   if(req.method!=='GET')return res.writeHead(403).end('{}')
+   return res.end(JSON.stringify(await puente109(acceso(),activa)))
+  }
  }
- const result=await serve(e,{key:clave,method:req.method,op,body,mime,file:url.searchParams.get('id')},acceso,{get,put,list,privado:privado96(e.V81_BLOB_TOKEN,{get,put})},fetch,ejecutar92)
+ const result=await serve(e,{key:clave,method:req.method,op,body,mime,file:url.searchParams.get('id')},acceso,{get,put,list,privado:privado96(e.V81_BLOB_TOKEN,{get,put})},fetch,ejecutar92,identidad)
  if(op==='copia96'){
   const restaurada=await restaurar96(privado96(e.V81_BLOB_TOKEN,{get,put}),result)
   if(restaurada.revision!==result.revision||(await acceso().leer94(true)).revision!==result.revision)return res.writeHead(409).end('{}')
@@ -57,7 +65,7 @@ export default async function handler(req,res){
  if(op==='status'){
   const prueba=await diagnostico()
   result.rc92=prueba
-  result.rc108=result.sql&&await database().execute("SELECT 1 FROM eo108_control c JOIN eo108_backup b ON c.revision=b.revision WHERE c.id=1").then(r=>r.rows.length===1).catch(()=>false)
+  result.rc109=result.sql&&await database().execute("SELECT 1 FROM eo109_control c JOIN eo109_backup b ON c.revision=b.revision WHERE c.id=1").then(r=>r.rows.length===1).catch(()=>false)
   result.rc94=result.sql&&await database().execute("SELECT revision FROM eo94_control WHERE id=1").then(r=>r.rows.length===1).catch(()=>false)
   result.rc93=result.sql&&await estado93(database()).then(()=>true).catch(()=>false)
  }

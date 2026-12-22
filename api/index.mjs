@@ -1,4 +1,4 @@
-// huella: 82b53dacc14e3ac9
+// huella: b99d7019f905afec
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -66164,6 +66164,9 @@ function rutasArchivos({ db, almacen }) {
     return c.json({ id: fila.id, ...destino });
   });
   r.get("/:id/url", requiereSesion, async (c) => {
+    if (c.get("usuario").id === "visor")
+      return c.json({ error: "Inicia sesión para consultar adjuntos" }, 401);
+    c.header("Cache-Control", "private, no-store");
     const [fila] = await db.select().from(archivo).where(eq(archivo.id, c.req.param("id")));
     if (!fila)
       throw new ErrorDominio("Archivo no encontrado", "no_encontrado");

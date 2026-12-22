@@ -14,22 +14,39 @@ export async function estado93(c){
 }
 export async function piloto(env,c,key,token,b){
  if(!allowed(env)||!settings(env).sql)fallo(403)
- if(!/^[a-f0-9]{64}$/.test(key||''))fallo(401)
- const hash=createHash('sha256').update(key).digest('hex')
- const user=settings(env).users.find(u=>u.hash===hash)
- if(!user)fallo(401)
- const fuente=(await c.execute(b?.unificada?"SELECT json_extract(base,'$.scopes90') AS perfiles,json_extract(base,'$.disabled91') AS bajas FROM eo108_control WHERE id=1":"SELECT json_extract(payload,'$.scopes90') AS perfiles,json_extract(payload,'$.disabled91') AS bajas FROM eo_v81 WHERE id=1")).rows[0]
+ const action=b?.action
+ const porSesion=b?.unificada&&action!=='entrar'
+ const identidad=u=>b?.unificada?'rc109-'+createHash('sha256').update(JSON.stringify([u.id,u.hash,u.role])).digest('hex'):'rc93-'+u.id
+ const usuarios=settings(env).users
+ let user
+ if(!porSesion){
+  if(!/^[a-f0-9]{64}$/.test(key||''))fallo(401)
+  const hash=createHash('sha256').update(key).digest('hex')
+  user=usuarios.find(u=>u.hash===hash)
+  if(!user)fallo(401)
+ }
+ async function perfil(user){
+ const fuente=(await c.execute(b?.unificada?"SELECT json_extract(base,'$.scopes90') AS perfiles,json_extract(base,'$.disabled91') AS bajas FROM eo109_control WHERE id=1":"SELECT json_extract(payload,'$.scopes90') AS perfiles,json_extract(payload,'$.disabled91') AS bajas FROM eo_v81 WHERE id=1")).rows[0]
  const doc={scopes90:JSON.parse(fuente.perfiles||'[]'),disabled91:JSON.parse(fuente.bajas||'[]')}
  enabled(doc,user)
  const area=profile(user,doc)
  const rol=({editor:'almacen',planta:'planta',admin:'admin',almacen:'almacen',consulta:'visor'})[area]
  if(!rol)fallo(403)
- const id='rc93-'+user.id
+ return {rol,area}
+ }
+ const inicial=user?await perfil(user):null
  const {secret}=(await c.execute('SELECT secret FROM eo93_control WHERE id=1')).rows[0]
  const db=drizzle(c,{schema})
  const auth=crearAuth(db,{secret,baseURL:'https://replica.example.invalid'})
  const {internalAdapter:sesiones}=await auth.$context
- const action=b?.action
+ const actual=token?await sesiones.findSession(token):null
+ if(porSesion){
+  if(!actual||!['verificar','salir'].includes(action))fallo(401)
+  user=usuarios.find(u=>identidad(u)===actual.user.id)
+  if(!user)fallo(401)
+ }
+ const {rol,area}=inicial??await perfil(user)
+ const id=identidad(user)
  if(action==='entrar'){
   await db.insert(schema.usuario).values({id,nombre:user.id,correo:id+'@example.invalid',rol,actualizadoEn:new Date()})
     .onConflictDoUpdate({target:schema.usuario.id,set:{rol,actualizadoEn:new Date()}})
@@ -38,9 +55,8 @@ export async function piloto(env,c,key,token,b){
   return {token:s.token,rol}
  }
  if(!token)fallo(401)
- const actual=await sesiones.findSession(token)
  if(!actual||actual.user.id!==id||actual.session.expiresAt.getTime()<=Date.now()||Date.now()-actual.session.createdAt.getTime()>8*3600000)fallo(401)
- if(action==='verificar'){if(actual.user.rol!==rol)fallo(401);return {rol}}
+ if(action==='verificar'){if(actual.user.rol!==rol)fallo(401);return {rol,id:user.id,area}}
  if(action==='salir'){await sesiones.deleteSession(token);return {ok:true}}
  const rutaId=encodeURIComponent(String(b.id||''))
  const operar=async (cliente,method,path)=>{
