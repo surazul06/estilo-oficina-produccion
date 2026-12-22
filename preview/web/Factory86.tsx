@@ -75,6 +75,7 @@ function New({d,run}){
  <label>Código de OP<input required name="code" maxLength={60} placeholder="OP-001"/></label>
  <CampoProyecto d={d}/>
  <label>Producto o lote<input required name="product" maxLength={120} placeholder="20 escritorios"/></label>
+ <label>Unidades del lote<input type="number" name="lote104" min="1" max="1000000" inputMode="numeric" step="1" required placeholder="Ej. 20"/></label>
  <label>Entrega prevista<input type="date" name="due"/></label></div>
  <p>Usa el mismo código para vincular pedidos y reservas anteriores de esa OP. Revisa el código antes de guardar.</p>
  <div className="grid85"><section className="box85"><h2>Materiales del lote · {lines.length}</h2><p>Ingresa cantidades totales. Para tubos y perfiles agrupa los cortes de un mismo largo por material y color.</p>

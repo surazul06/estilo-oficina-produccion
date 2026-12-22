@@ -8,7 +8,7 @@ const exigir=(ok,status=422)=>{if(!ok)throw Object.assign(Error('Revisa la salid
 const texto=(s,n)=>typeof s==='string'&&s.trim().length>0&&s.length<=n
 export const area103=m=>['melamina','tablero'].includes(m.tipo)?'melamina':['tubo','perfil'].includes(m.tipo)?'metal':'tercero'
 export function despacho103(d,o){
- const cantidad=o.bom87?.units||0
+ const cantidad=o.bom87?.units??o.lote104?.cantidad??0
  const eventos=(d.despachos103||[]).filter(x=>x.op===o.id)
  const anulados=new Set(eventos.map(x=>x.anula).filter(Boolean))
  const salidas=eventos.filter(x=>!x.anula&&!anulados.has(x.id))
@@ -19,11 +19,12 @@ export function despacho103(d,o){
   const fin=ESTACIONES[a].at(-1)!
   const comun=areas.filter(k=>ESTACIONES[k].at(-1)===fin).length>1
   const nombre=comun?fin+' '+a:fin
+  const estaciones=[nombre,fin+' '+a]
   const total=tareas.reduce((n,t)=>{
    const s=normalizarTexto(t.station)
-   return n+(s===nombre||s===fin+' '+a?t.units:0)
+   return n+(estaciones.includes(s)?t.units:0)
   },0)
-  return {nombre,terminadas:resumenDeArea(a,{[fin]:total},cantidad).terminadas}
+  return {nombre,estaciones,terminadas:resumenDeArea(a,{[fin]:total},cantidad).terminadas}
  })
  const listas=finales.length?Math.min(...finales.map(a=>a.terminadas)):0
  return {...resumen,finales,listas,cantidad,eventos,salidas,disponibles:o.closed?Math.max(0,listas-resumen.despachadas):0}
@@ -41,7 +42,7 @@ export function validar103(d,prev,perfil,usuario){
   exigir(Object.keys(e).sort().join(',')===campos)
   ids.add(e.id)
   const o=prev.production86?.find(o=>o.id===e.op)
-  exigir(o?.closed&&o.bom87?.units)
+  exigir(o?.closed&&(o.bom87?.units||o.lote104?.cantidad))
   const r=despacho103({...prev,despachos103:todos.slice(0,i)},o)
   if(e.anula){
    exigir(perfil==='admin',403)

@@ -13,7 +13,16 @@ export function Despacho103({d,o,run}){
  }
  return <details className="box85" style={{marginBlock:'12px',overflowWrap:'anywhere'}}>
   <summary style={{cursor:'pointer',fontWeight:650}}>Despacho al cliente · {r.cantidad?r.despachadas+' de '+r.cantidad:'Sin lote'}</summary>
-  {!r.cantidad?<p>Esta orden manual no indica cuántas unidades fabricar. Crea la orden desde una ficha técnica con cantidad de lote.</p>:<>
+  {!r.cantidad?<>
+   <p>Administración debe confirmar las unidades del lote según la orden original.</p>
+   {rol==='admin'&&<form className="fields85" onSubmit={e=>{
+    e.preventDefault()
+    const cantidad=Number(new FormData(e.currentTarget).get('cantidad'))
+    if(confirm('¿Confirmar '+cantidad+' unidades para '+o.code+'? La cantidad quedará fija.'))run('lote',{cantidad})
+   }}><label>Unidades del lote<input type="number" name="cantidad" min="1" max="1000000" inputMode="numeric" required/></label>
+   <button className="primary85">Confirmar lote</button></form>}
+  </>:<>
+   {o.lote104&&<p>Lote manual · {r.cantidad} unidades · {o.lote104.by}</p>}
    <p>{r.listas} terminadas · {r.pendientes} pendientes de despacho</p>
    {!o.closed?<p>Cierra la preparación de materiales antes de despachar.</p>:r.pendientes>0&&<p>Avance de Planta · {r.finales.map(f=>f.nombre+' '+f.terminadas).join(' · ')}</p>}
    {puede(rol,'despacho.registrar')&&r.disponibles>0&&

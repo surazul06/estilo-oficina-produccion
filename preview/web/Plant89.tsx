@@ -132,11 +132,11 @@ function Schedule({state,o,t,day,send,select}){
   e.preventDefault();const f=fields(e),[h,m]=f.start.split(':').map(Number)
   send({...f,kind:t?'edit':'plan',task:t?.id,target:+f.target,duration:+f.duration,start:h*60+m},x=>select(t||x))
  }}>
- <h2>{t?'Reprogramar turno':'Nueva operación'}</h2><p>La meta corresponde a esta estación. Programa cada turno dentro de un solo día.</p>
- <div className="fields85">{[['station','Estación',['Corte','Canteado','Soldadura','Pintura','Armado','Control de calidad','Embalaje']],['worker','Responsable',[]],['machine','Máquina (opcional)',[]]].map(([k,label,options])=><label key={k}>{label}<input list={k+'89'} name={k} required={k!=='machine'} maxLength={120} defaultValue={t?.[k]}/><datalist id={k+'89'}>{[...new Set([...options,...names(k)])].map(s=><option key={s}>{s}</option>)}</datalist></label>)}</div>
+ <h2>{t?'Reprogramar turno':'Nueva operación'}</h2><p>La meta corresponde a esta estación. Programa cada turno dentro de un solo día. Para despachar, registra Armado en muebles de un área, Armado melamina y Armado metal en lotes mixtos y Recibido para componentes de terceros.</p>
+ <div className="fields85">{[['station','Estación',['Corte','Canteado','Soldadura','Pintura','Armado','Armado melamina','Armado metal','Recibido','Taladrado','Control de calidad','Embalaje']],['worker','Responsable',[]],['machine','Máquina (opcional)',[]]].map(([k,label,options])=><label key={k}>{label}<input list={k+'89'} name={k} required={k!=='machine'} maxLength={120} defaultValue={t?.[k]}/><datalist id={k+'89'}>{[...new Set([...options,...names(k)])].map(s=><option key={s}>{s}</option>)}</datalist></label>)}</div>
  <div className="fields85"><label>Día<input name="date" type="date" value={date} onChange={e=>D(e.target.value)} required/></label><label>Inicio<input type="time" name="start" required defaultValue={t?clock(t.start):'08:00'}/></label>
  <label>Duración (min)<input name="duration" type="number" min="1" max="1440" required defaultValue={t?.duration||60}/></label>
- <label>Meta (ud)<input name="target" type="number" min="1" required defaultValue={t?.target||o.bom87?.units}/></label></div>
+ <label>Meta (ud)<input name="target" type="number" min="1" required defaultValue={t?.target||o.bom87?.units||o.lote104?.cantidad}/></label></div>
  {o.due&&date>o.due&&<p className="red89">El turno será posterior a la entrega prevista.</p>}
  <button className="primary85">Guardar turno</button>
  <details><summary>Ver carga del día seleccionado</summary><Load state={state} day={date}/></details></form>

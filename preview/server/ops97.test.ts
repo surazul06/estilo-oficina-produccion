@@ -176,3 +176,40 @@ test('V10.3 · las restricciones de puesto se comprueban al guardar en el servid
   }
  }finally{c.close()}
 })
+
+import {aislar104} from './piloto100.mjs'
+import {restaurar96} from './restore96'
+test('V10.4 · orden anterior, conteo confirmado, concurrencia y retorno aislado',async()=>{
+ const c=await origen()
+ try{
+  await instalar94(env,c);await instalar95(env,c);await instalar96(env,c)
+  for(const fn of [aislar97,aislar98,aislar99,aislar100,aislar101,aislar102,aislar103])await instalar96(env,fn(c))
+  const anterior=almacen96(aislar103(c))
+  const doc=await state(anterior,user,'GET')
+  doc.data.production86=[{id:'op',code:'M-104',project:'Ejemplo',product:'Mesa',lines:[{mid:'m',qty:1,unit:'plancha'}]}]
+  await state(anterior,user,'PUT',doc)
+  const corte=await anterior.leer94()
+  const cli=aislar104(c)
+  expect((await instalar96(env,cli)).auditoria.sinLote).toEqual(['M-104'])
+  const actual=almacen96(cli)
+  expect((await actual.leer94()).payload).toBe(corte.payload)
+  const edicion=await state(actual,user,'GET')
+  const lote={cantidad:6,by:user.id,at:new Date().toISOString()}
+  edicion.data.production86[0].lote104=lote
+  await state(actual,user,'PUT',edicion)
+  await expect(state(actual,user,'PUT',edicion)).rejects.toMatchObject({status:409})
+  expect((await c.execute('SELECT cantidad FROM rc104_item_proyecto')).rows[0].cantidad).toBe(6)
+  const recarga=await state(actual,user,'GET')
+  recarga.data.production86[0].lote104.cantidad=7
+  await expect(state(actual,user,'PUT',recarga)).rejects.toMatchObject({status:409})
+  const f=new Map(),io={write:async(k,v)=>{f.set(k,v)},read:async k=>f.get(k)}
+  const copia=await actual.copia96(io)
+  const recuperada=await restaurar96(io,copia)
+  expect(recuperada.revision).toBe(3)
+  expect(recuperada.auditoria.sinLote).toHaveLength(0)
+  expect((await anterior.leer94()).payload).toBe(corte.payload)
+  expect((await instalar96(env,cli)).revision).toBe(3)
+  await c.execute('UPDATE rc104_item_proyecto SET cantidad=1')
+  await expect(actual.control95()).rejects.toMatchObject({status:422})
+ }finally{c.close()}
+})

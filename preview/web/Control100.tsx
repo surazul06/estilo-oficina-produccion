@@ -4,6 +4,7 @@ import {area} from './sesion'
 import {db,totals} from './api'
 import {team,replica,request,revKey,dirtyKey} from './session81'
 import {inspect} from './overview90'
+import {informe104} from '../server/piloto104'
 import {resumen100} from '../server/piloto100.mjs'
 import './control100.css'
 const checks=[
@@ -11,6 +12,9 @@ const checks=[
  ['compras','Compras','Contrastar una orden, recepción y pago con sus comprobantes.','/pedidos'],
  ['producto','Productos','Confirmar la revisión de la ficha y la lista de materiales.','/productos'],
  ['planta','Producción y Planta','Seguir una OP desde su preparación hasta el cierre del último turno.','/gantt'],
+ ['estaciones','Estaciones de planta','Verificar con el responsable de taller la estación final y las unidades terminadas por área.','/planta'],
+ ['despacho','Despacho al cliente','Contrastar unidades, guía y anulaciones con una salida del piloto.','/produccion'],
+ ['reversion','Retorno a la versión anterior','Ensayar el retorno con una copia y conciliar los movimientos posteriores al corte.','/revision'],
  ['finanzas','Conciliación financiera','Contrastar cada proyecto con sus documentos en soles sin IGV.','/rentabilidad'],
  ['movil','Celulares','Probar navegación, registro y avisos en iPhone y Android físicos.','/alertas'],
  ['accesos','Accesos simultáneos','Revisar permisos y cambios concurrentes con las cuentas del equipo.','/equipo'],
@@ -27,9 +31,11 @@ export default function Control(){
  const {corte,proyectos}=resumen100(d,rev)
  totals(d)
  const {issues,excel}=inspect(d),pendientes=issues.length+excel.total
+ const auditoria=informe104(d)
+ const lotes=auditoria.sinLote.length+auditoria.sinFinal.length+auditoria.excesos.length
  const hist=(d.piloto100||[]).slice().reverse()
  const filas=checks.flatMap(([id,t,desc,url])=>(id==='finanzas'&&proyectos.length?proyectos:[null]).map(p=>{
-  const last=hist.find(x=>x.corte===corte&&x.area===id&&x.clave===p?.clave)
+  const last=hist.find(x=>x.version==='10.4'&&x.corte===corte&&x.area===id&&x.clave===p?.clave)
   return {id,t,desc,url:url+(p?'?proyecto='+encodeURIComponent(p.clave):''),p,last,k:id+(p?.clave||'')}
  }))
  const ok=filas.filter(x=>x.last?.estado==='conforme').length,obs=filas.filter(x=>x.last?.estado==='observado').length
@@ -44,17 +50,35 @@ export default function Control(){
   }catch(e){E(e.status===409?'El equipo cambió los datos. Copia tu nota, cierra la revisión y actualiza antes de reintentar.':e.message)}
   finally{B(false)}
  }
- function descargar(){
-  const informe={version:'10.3',entorno:'Pruebas',rev,corte,fecha:new Date().toISOString(),produccionAutorizada:false,excel:excel.total,cruces:issues.length,controles:filas.map(x=>({control:x.t,proyecto:x.p,estado:x.last?.estado||'pendiente'})),historial:hist}
+ const [falloActa,avisar]=useState('')
+ async function descargar(){
+  if(busy||dirty)return
+  B(true);avisar('')
+  try{
+  const verificacion=await request('control95')
+  if(verificacion.revision!==rev||sessionStorage.getItem(dirtyKey)||Number(sessionStorage.getItem(revKey))!==rev)
+   throw Error('El equipo cambió de versión. Actualiza el piloto antes de descargar el acta.')
+  const informe={version:'10.4',entorno:'Pruebas',rev,corte,fecha:new Date().toISOString(),produccionAutorizada:false,verificacion,auditoria,incidencias:issues,excel:excel.total,cruces:issues.length,controles:filas.map(x=>({control:x.t,proyecto:x.p,estado:x.last?.estado||'pendiente'})),historial:hist}
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([JSON.stringify(informe,null,2)],{type:'application/json'}))
-  a.download='piloto-v103-r'+rev+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+  a.download='piloto-v104-r'+rev+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+  }catch(e){avisar('No se pudo verificar el acta. '+e.message)}
+  finally{B(false)}
  }
  return <main className="hub90 g98 piloto100"><header><div><small>ADMINISTRACIÓN · CORTE {corte} · LIMA</small><h1>Control del piloto</h1></div><button className="light90" onClick={descargar} disabled={dirty||busy}>Descargar acta privada ↓</button></header>
+ {falloActa&&<p role="alert">{falloActa}</p>}
  <section className="estado100"><div><small>CONTROLES CONFORMES</small><h2>{ok} de {filas.length}</h2><progress value={ok} max={filas.length}/></div>
- <div><strong>{dirty?'Cambios sin sincronizar':ok===filas.length&&!pendientes?'Listo para revisión del equipo':'Validación en curso'}</strong>
+ <div><strong>{dirty?'Cambios sin sincronizar':ok===filas.length&&!pendientes&&!lotes?'Listo para revisión del equipo':'Validación en curso'}</strong>
  <p>{obs} observados · {filas.length-ok-obs} pendientes · <Link to="/revision">{pendientes} incidencias de datos →</Link></p>
  <small>Cada cambio operativo inicia un nuevo corte. Las revisiones anteriores se conservan. El despliegue oficial requiere autorización.</small></div></section>
+ <section className="panel90" style={{overflowWrap:'anywhere'}}>
+ <h2>Auditoría del piloto</h2>
+ <p>Materiales sin conteo · {auditoria.sinConteo}<br/>Revisiones del Excel · {excel.total}<br/>Otras incidencias · {issues.length}</p>
+ <p>Órdenes manuales · {auditoria.manuales}<br/>Unidades despachadas · {auditoria.despachadas}<br/>Pendientes en lotes confirmados · {auditoria.pendientes}</p>
+ <Link className="mas98" to="/revision">Verificar copia y revisar saldos →</Link>
+ {[[auditoria.sinLote,'Lotes sin cantidad'],[auditoria.sinFinal,'Estaciones finales sin programar'],[auditoria.excesos,'Avances superiores al lote']].map(([xs,t])=>
+  <details key={t}><summary>{t} · {xs.length}</summary>{xs.map(x=><p key={x}>{x}</p>)}</details>)}
+ </section>
  <h2>Revisión por área</h2>
  {filas.map(row=>{
  const {id,k,t,p,desc,url,last}=row,blocked=id==='finanzas'&&p?.utilidad==null

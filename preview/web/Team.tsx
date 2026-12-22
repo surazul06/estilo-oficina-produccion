@@ -126,15 +126,15 @@ export function Team(){
  try{const r=await request('state');replace(r);location.reload()}catch(e){say(e.message)}
  }
  return <section className="v6"><h1>Equipo y sincronización</h1>
- <p className="desc">V10.3 · Entorno de pruebas. Al entrar, todos los módulos trabajan con la misma versión del equipo.</p>
+ <p className="desc">V10.4 · Entorno de pruebas. Al entrar, todos los módulos trabajan con la misma versión del equipo.</p>
  {team&&session.role==='admin'&&<AbrirReplica/>}
  {team&&<Access/>}
  <details className="box diag82"><summary>Estado de los servicios</summary>
- {info?Object.entries({sql:'Inventario · Turso',files:'Adjuntos · Blob privado',users:'Acceso individual',images:'Imágenes · Serper',rc103:'Base relacional y copia de seguridad'}).map(([k,t])=><div key={k} className="v6line"><b>{t}</b><span>{info[k]?(k==='sql'||k==='files'?'Conectado':'Configurado'):'Pendiente'}</span></div>):'Consultando…'}</details>
+ {info?Object.entries({sql:'Inventario · Turso',files:'Adjuntos · Blob privado',users:'Acceso individual',images:'Imágenes · Serper',rc104:'Base relacional y copia de seguridad'}).map(([k,t])=><div key={k} className="v6line"><b>{t}</b><span>{info[k]?(k==='sql'||k==='files'?'Conectado':'Configurado'):'Pendiente'}</span></div>):'Consultando…'}</details>
  {team?<div className="box"><h2>{session.id} · {session.area||session.role}</h2>
  <p>Los cambios se envían automáticamente. La pestaña activa busca cambios cada 12 segundos y al volver a ella.</p>
  <div className="v6actions"><button className="sub" onClick={refresh}>Recuperar versión del equipo</button><button className="sub" onClick={()=>{
- const url=URL.createObjectURL(new Blob([storage.getItem(key)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='respaldo-v103.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
+ const url=URL.createObjectURL(new Blob([storage.getItem(key)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='respaldo-v104.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
  }}>Descargar copia sin adjuntos</button><button className="sub" onClick={exit}>Cerrar sesión</button></div></div>:
  info?.users&&info?.sql?<form className="box vform" onSubmit={enter}><h2>Inventario compartido</h2><label>Clave privada de pruebas<input name="key" type="password" autoComplete="current-password" autoCapitalize="none" spellCheck={false} aria-describedby="key-help" required/></label><p id="key-help">Pega la clave privada que guardaste al crear tu acceso. La huella SHA-256 solo sirve para la activación.</p><button disabled={loading} className="action">Entrar al inventario compartido</button></form>:<p className="box">El acceso compartido requiere una base de prueba y usuarios configurados. Puedes seguir trabajando en este navegador.</p>}
  {!team&&<PersonalKey/>}

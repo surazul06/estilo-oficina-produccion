@@ -1,3 +1,4 @@
+import {informe104} from './piloto104'
 import {conciliar102,persistidas102} from './conciliar102'
 import {almacen95,instalar95,comprobar95} from './release95'
 import {allowed,settings} from './service.mjs'
@@ -71,10 +72,12 @@ export async function control96(c){
  const r=await comprobar95(aislada(c))
  const a=await almacen96(c).leer94()
  const datos=JSON.parse(a.payload),data=filas(datos),totales={}
+ const lotes=(await c.execute('SELECT id,cantidad FROM rc96_item_proyecto')).rows
  const cantidades=(await c.execute(persistidas102)).rows
  const salidas=(await c.execute('SELECT id,item_id,cantidad,documento,fecha,anulado_en FROM rc96_despacho')).rows
  const rows=(await c.execute(consulta)).rows
  if(a.revision!==r.revision||(await almacen96(c).leer94(true)).revision!==r.revision)fallo(409)
+ for(const o of datos.production86||[])if((o.bom87||o.lote104)&&lotes.find(x=>x.id===o.id)?.cantidad!==(o.bom87?.units??o.lote104.cantidad))fallo(422)
  const eventos=datos.despachos103||[]
  const registradas=new Map(salidas.map(x=>[x.id,x] as const))
  for(const e of eventos.filter(x=>!x.anula)){
@@ -90,7 +93,7 @@ export async function control96(c){
   if(parcial.length!==data[t].length||parcial.some((x,i)=>x.pos!==i||JSON.parse(x.fila).some((v,j)=>!coincide(v,data[t][i][j]??null))))fallo(422)
   totales[t]=parcial.length
  }
- return {...r,extensiones:totales,lineasConciliadas}
+ return {...r,extensiones:totales,lineasConciliadas,auditoria:informe104(datos)}
 }
 export async function instalar96(env,c){
  if(!allowed(env)||!settings(env).sql)fallo(403)

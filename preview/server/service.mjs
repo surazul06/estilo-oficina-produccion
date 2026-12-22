@@ -1,3 +1,4 @@
+import {lotes104} from './piloto104'
 import {validar103} from './despacho103'
 import {registrar100} from './piloto100.mjs'
 import {validar99} from './rc99.mjs'
@@ -83,6 +84,7 @@ export async function state(db,user,method,body,head=false,users=[]){
   if(!data.products87?.some(p=>p.id===c.productId&&p.versions.some(v=>v.token===c.token))||!Array.isArray(c.items)||!Number.isFinite(c.total)||c.total<0)fail(422)
  }
  try{validatePlant(data,previous,user)}catch{fail(422)}
+ lotes104(data,previous,profile(user,previous),user.id)
  validar103(data,previous,profile(user,previous),user.id)
  data.history91=record(previous,data,user,users,rev+1,saved)
  const payload=JSON.stringify(data)
@@ -122,7 +124,7 @@ export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92){
    const result=await blob.list({prefix:'v81/health/',limit:1,token:e.V81_BLOB_TOKEN,abortSignal:AbortSignal.timeout(6000)})
    files=Array.isArray(result.blobs)
   }catch{ /* No devolver rutas ni errores del proveedor. */ }
-  return {version:'10.3',users:!!c.users.length,sql,files,images:c.images}
+  return {version:'10.4',users:!!c.users.length,sql,files,images:c.images}
  }
  if(!/^[a-f0-9]{64}$/.test(key||''))fail(401)
  const user=c.users.find(u=>u.hash===hash(key))
