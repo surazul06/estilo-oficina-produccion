@@ -1,0 +1,23 @@
+.piloto100{max-width:1100px;margin:auto;padding-bottom:96px}
+.piloto100 .estado100{background:#133449;border-radius:18px;display:grid;grid-template-columns:1fr 2fr;align-items:center;gap:28px;color:white;padding:26px;margin-bottom:22px}
+.piloto100 .estado100 h2{color:white;font-size:34px;margin:6px 0}
+.piloto100 .estado100 progress{width:100%;accent-color:#fa974b;height:12px}
+.piloto100 .estado100 p,.piloto100 .estado100 small{color:#d6e7ee}
+.piloto100 .estado100 a{color:white;text-decoration:underline}
+.piloto100 .panel90{margin:12px 0}
+.piloto100 .linea100,.piloto100 .linea100>div:last-child{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.piloto100 .linea100>div:first-child{flex:1 1 320px}
+.piloto100 .linea100 small{color:#5c6673;font-size:11px;text-transform:uppercase;letter-spacing:1px;font-weight:700}
+.piloto100 .linea100 .conforme{color:#00684e}
+.piloto100 .linea100 .observado,.piloto100 [role=alert]{color:#a72c13}
+.piloto100 h3{font-size:18px;font-weight:700}
+.piloto100 p{margin:6px 0;font-size:14px;line-height:1.55}
+.piloto100 form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));align-items:end;gap:12px;padding-top:16px;border-top:1px solid var(--line);margin-top:14px}
+.piloto100 label{font-size:13px;font-weight:600}
+.piloto100 input,.piloto100 select{width:100%;min-width:0;min-height:46px;font-size:16px;border:1px solid #bbcbd5;border-radius:10px;background:white;padding:10px;display:block}
+.piloto100 button,.piloto100 summary{cursor:pointer;min-height:44px}
+@media(max-width:680px){.piloto100 .estado100{grid-template-columns:1fr;gap:12px;padding:18px}.piloto100 .linea100{gap:4px}.piloto100 header{align-items:start;flex-direction:column}}
+.piloto100 progress{-webkit-appearance:none;appearance:none;border:0;border-radius:8px;overflow:hidden;background:#496276}
+.piloto100 progress::-webkit-progress-bar{background:#496276}
+.piloto100 progress::-webkit-progress-value{background:#ff9955}
+.piloto100 progress::-moz-progress-bar{background:#ff9955}

@@ -119,3 +119,16 @@ test("almacenamiento local: la subida no deja archivos temporales y una subida c
   expect(estados).toEqual([200, 409]);
   expect((await readdir(dir)).length).toBe(1);
 });
+
+test("el enlace abierto permite consultar el proyecto pero exige sesión para obtener el adjunto", async () => {
+  const deps = await depsDePrueba();
+  deps.config.accesoAbierto = true;
+  const app = crearApp(deps);
+  const res = await app.request("/api/archivos/subida", json("diseno", subida("plano.pdf", "application/pdf", 1024)));
+  const { id } = await res.json();
+  expect((await app.request("/api/proyectos")).status).toBe(200);
+  const ruta = "/api/archivos/" + id + "/url";
+  expect((await app.request(ruta)).status).toBe(401);
+  expect((await app.request(ruta, { method: "HEAD" })).status).toBe(401);
+  expect((await app.request(ruta, { headers: { "x-rol": "diseno" } })).status).toBe(200);
+});
