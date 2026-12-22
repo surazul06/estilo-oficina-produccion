@@ -17,8 +17,8 @@ try{
  const restaurada=await restaurar96(privado96(env.V81_BLOB_TOKEN,{get,put}),b)
  if(restaurada.revision!==r.revision)throw Error('Versión remota modificada durante el ensayo')
  console.log('V10.6 · recuperación',b.revision,b.archivos,b.recuperada)
- await c.execute('CREATE TABLE IF NOT EXISTS eo106_ensayo (id INTEGER PRIMARY KEY CHECK(id=1), resumen TEXT NOT NULL)')
- if(!(await c.execute('SELECT id FROM eo106_ensayo WHERE id=1')).rows.length){
+ await c.execute('CREATE TABLE IF NOT EXISTS eo106_conciliacion (id INTEGER PRIMARY KEY CHECK(id=1), resumen TEXT NOT NULL)')
+ if(!(await c.execute('SELECT id FROM eo106_conciliacion WHERE id=1')).rows.length){
   const url=env.TURSO_DATABASE_URL,authToken=env.TURSO_AUTH_TOKEN
   if(!url||!authToken||! /^(libsql|https):\/\/[a-z0-9.-]+\.turso\.io\/?$/i.test(url)||new URL(url).hostname===new URL(env.V81_TURSO_URL!).hostname||authToken===env.V81_TURSO_TOKEN)throw Error('Origen no disponible')
   const actual=await almacen96(aislar106(c)).leer94()
@@ -26,8 +26,9 @@ try{
   const fuente=createClient({url,authToken})
   try{
    const res=await ensayar106(fuente,JSON.parse(actual.payload),r.revision)
-   await c.execute({sql:'INSERT INTO eo106_ensayo(id,resumen) VALUES(1,?)',args:[JSON.stringify(res)]})
+   await c.execute({sql:'INSERT INTO eo106_conciliacion(id,resumen) VALUES(1,?)',args:[JSON.stringify(res)]})
    console.log('V10.6 · origen',res.hora,res.tablas,res.origen.material,res.origen.stock,res.origen.proyecto,res.origen.modelo,res.origen.pedido,res.origen.usuario)
+   console.log('V10.6 · campos',JSON.stringify(res.motivos))
    console.log('V10.6 · simulación',res.altas,res.saldos,res.coincidentes,res.iguales,res.materialesEnConflicto,res.saldosEnConflicto,res.omitidos,res.operaciones,res.reversion)
   }finally{fuente.close()}
  }

@@ -72,7 +72,13 @@ export async function ensayar106(fuente,piloto,revision){
   await almacen96(db).guardar94(piloto,null,revision,'ensayo',hora)
   const control=await control96(db)
   const tx=await db.transaction('write')
-  const cifras={altas:0,saldos:0,coincidentes:0,iguales:0,conflictos:0,materialesEnConflicto:0,saldosEnConflicto:0,omitidos:0,operaciones:0}
+  const revisar:{material:string,campos:string[]}[]=[]
+  const motivos:Record<string,number>={}
+  function observar(material,campos){
+   revisar.push({material,campos})
+   for(const k of campos)motivos[k]=(motivos[k]||0)+1
+  }
+  const cifras={revisar,motivos,altas:0,saldos:0,coincidentes:0,iguales:0,conflictos:0,materialesEnConflicto:0,saldosEnConflicto:0,omitidos:0,operaciones:0}
   try{
    const filas=async t=>(await tx.execute('SELECT * FROM '+t)).rows
    const catalogo=await filas('material'),stock=await filas('stock'),mapa=new Map()
@@ -81,7 +87,9 @@ export async function ensayar106(fuente,piloto,revision){
     const candidatos=catalogo.filter(x=>x.id===m.id||clave(x.nombre)===clave(m.nombre))
     if(!candidatos.length){nuevas.push(m);mapa.set(m.id,m.id);continue}
     const x=candidatos[0]
-    if(candidatos.length!==1||clave(m.nombre)!==clave(x.nombre)||campos.some(k=>m[k]!==x[k])){
+    const diferencias=candidatos.length!==1?['ambiguo']:['nombre',...campos].filter(k=>k==='nombre'?clave(m.nombre)!==clave(x.nombre):m[k]!==x[k])
+    if(diferencias.length){
+     observar(m.nombre,diferencias)
      cifras.materialesEnConflicto++;continue
     }
     mapa.set(m.id,x.id);cifras.coincidentes++
@@ -89,13 +97,17 @@ export async function ensayar106(fuente,piloto,revision){
    await insertar(tx,'material',nuevas)
    cifras.altas=nuevas.length
    const altas=[]
+   const nombres=new Map((await filas('rc96_material')).map(m=>[m.id,m.nombre]))
    for(const s of await filas('rc96_stock')){
     if(!mapa.has(s.material_id)){cifras.omitidos++;continue}
     const fila={...s,material_id:mapa.get(s.material_id)}
     const misma=stock.filter(x=>variante(x)===variante(fila))
     if(!misma.length)altas.push(fila)
     else if(misma.length===1&&misma[0].cantidad===fila.cantidad)cifras.iguales++
-    else cifras.saldosEnConflicto++
+    else {
+     observar(nombres.get(s.material_id)+(s.color?' · '+s.color:''),[misma.length>1?'variante':'cantidad'])
+     cifras.saldosEnConflicto++
+    }
    }
    await insertar(tx,'stock',altas)
    cifras.saldos=altas.length

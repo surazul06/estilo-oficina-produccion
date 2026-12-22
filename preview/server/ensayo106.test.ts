@@ -25,6 +25,8 @@ test('V10.6 · lectura única, exclusión de credenciales y reversión sobre cop
   await c.execute("UPDATE material SET nombre='Blanco',tipo='tablero',unidad_compra='plancha',unidad_consumo='plancha'")
   await c.execute("INSERT INTO stock(id,material_id,cantidad,actualizado_en) VALUES ('s','origen',4,1)")
   const colision=await ensayar106(fuente,piloto,4)
+  expect(colision.revisar[0].material).toBe('Blanco')
+  expect(colision.revisar[0].campos.length).toBeGreaterThan(0)
   expect(colision).toMatchObject({altas:0,saldos:0,conflictos:1,reversion:true})
   expect((await c.execute('SELECT cantidad FROM stock')).rows[0].cantidad).toBe(4)
  }finally{c.close()}

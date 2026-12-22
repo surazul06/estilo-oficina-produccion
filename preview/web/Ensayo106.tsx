@@ -1,6 +1,8 @@
 import {useEffect,useState} from 'react'
 import {request} from './session81'
 
+const campos={nombre:'nombre',tipo:'tipo',unidad_compra:'unidad de compra',unidad_consumo:'unidad de consumo',factor_conversion:'factor de conversión',espesor_mm:'espesor',plancha_largo_mm:'largo de plancha',plancha_ancho_mm:'ancho de plancha',merma:'merma',ambiguo:'más de una coincidencia',variante:'color duplicado',cantidad:'cantidad disponible'}
+
 export function Ensayo106({rev}){
  const [dato,set]=useState<any>(null)
  const [mensaje,estado]=useState('Consultando el ensayo…')
@@ -19,6 +21,10 @@ export function Ensayo106({rev}){
    <p><strong>{dato.conflictos?'Revisar coincidencias':'Sin conflictos de materiales ni saldos'}</strong> · {dato.reversion?'Reversión verificada':'Reversión pendiente'}</p>
    <p>Base oficial · {dato.origen.material} materiales · {dato.origen.stock} saldos · {dato.origen.proyecto} proyectos</p>
    <p>Altas simuladas · {dato.altas} materiales · {dato.saldos} saldos · {dato.operaciones} registros vinculados</p>
+   {dato.revisar?.length>0&&<details><summary>Revisar diferencias · {dato.revisar.length}</summary>
+    <p>Compara cada ficha del piloto con el registro oficial antes de proponer una equivalencia.</p>
+    {dato.revisar.map((x,i)=><p key={i}><strong>{x.material}</strong><br/>{x.campos.map(k=>campos[k]).join(' · ')}</p>)}
+   </details>}
    <details><summary>Ver conciliación de {dato.tablas} tablas</summary>
     <p>{dato.coincidentes} materiales equivalentes · {dato.iguales} saldos idénticos</p>
     <p>{dato.materialesEnConflicto} materiales y {dato.saldosEnConflicto} saldos en conflicto · {dato.omitidos} saldos omitidos</p>
