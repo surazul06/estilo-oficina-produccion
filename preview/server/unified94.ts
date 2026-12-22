@@ -46,7 +46,11 @@ function validar(d,anterior){
    colores.add(color)
   }
  }
- for(const t of d.tools)exigir(Number.isInteger(t.count)&&t.count>=0)
+ for(const t of d.tools){
+  exigir(Number.isInteger(t.count)&&t.count>=0)
+  const cantidad=d.confirmed?.[t.id]
+  if(cantidad!=null)exigir(Number.isSafeInteger(cantidad)&&cantidad>=0)
+ }
  for(const p of d.pieces)exigir(ids.has(p.mid)&&Number.isInteger(p.n)&&p.n>0&&Number.isFinite(p.l)&&p.l>0)
  for(const r of d.reservas||[])if(!r.closed)exigir(ids.has(r.mid)&&Number.isFinite(r.qty)&&r.qty>=0)
  for(const o of d.orders)for(const l of o.lineas){

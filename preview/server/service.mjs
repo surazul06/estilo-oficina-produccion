@@ -1,3 +1,5 @@
+import {plan105,registro105} from './validacion105'
+import {resumen100} from './piloto100.mjs'
 import {lotes104} from './piloto104'
 import {validar103} from './despacho103'
 import {registrar100} from './piloto100.mjs'
@@ -124,7 +126,7 @@ export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92){
    const result=await blob.list({prefix:'v81/health/',limit:1,token:e.V81_BLOB_TOKEN,abortSignal:AbortSignal.timeout(6000)})
    files=Array.isArray(result.blobs)
   }catch{ /* No devolver rutas ni errores del proveedor. */ }
-  return {version:'10.4',users:!!c.users.length,sql,files,images:c.images}
+  return {version:'10.5',users:!!c.users.length,sql,files,images:c.images}
  }
  if(!/^[a-f0-9]{64}$/.test(key||''))fail(401)
  const user=c.users.find(u=>u.hash===hash(key))
@@ -132,6 +134,17 @@ export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92){
  if(op==='copia96'){
   if(user.role!=='admin'||method!=='PUT'||!c.sql||!c.files)fail(403)
   return (await db()).copia96(blob.privado)
+ }
+ if(op==='validacion105'){
+  if(!c.sql)fail(403)
+  const base=await db()
+  if(method==='PUT')return registro105(base,user,body,c.users)
+  if(method!=='GET')fail(403)
+  const row=await base.leer94(),d=JSON.parse(row.payload),rev=Number(row.revision)
+  enabled(d,user)
+  const {corte}=resumen100(d,rev)
+  const filas=plan105(d,c.users,corte)
+  return {rev,corte,cuentas:user.role==='admin'?filas:filas.filter(x=>x.id===user.id)}
  }
  if(op==='piloto100'){
   if(user.role!=='admin'||method!=='PUT'||!c.sql)fail(403)

@@ -2,7 +2,7 @@ const groups={
  'Despacho':['despachos103'],
  'Piloto':['piloto100'],
  'Rentabilidad':['finanzas99'],
- 'Almacén':['mats','imports','tools','moves','pieces','pendingLengths','cutLog','reservas','resolved94'],
+ 'Almacén':['mats','imports','tools','confirmed','moves','pieces','pendingLengths','cutLog','reservas','resolved94'],
  'Compras':['orders','suppliers85','docs'],
  'Productos':['products87','costs88'],
  'Producción':['production86','projects94','asignaciones97'],
