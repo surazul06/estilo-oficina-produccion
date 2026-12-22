@@ -1,6 +1,6 @@
 import {restaurar96} from './restore96'
-import {puente110} from './puente110'
-import {aislar110} from './piloto100.mjs'
+import {puente111} from './puente110'
+import {aislar111} from './piloto100.mjs'
 import {privado96} from './backup96.ts'
 import {almacen96} from './pilot96.ts'
 import {piloto,estado93} from './pilot93.ts'
@@ -29,9 +29,9 @@ export default async function handler(req,res){
  if(op!=='file'&&(typeof body==='string'||Buffer.isBuffer(body)))body=JSON.parse(body.toString())
  }
  const clave=req.headers['x-eo-key']
- const cookie='__Host-eo110'
+ const cookie='__Host-eo111'
  const token=req.headers.cookie?.split(/; */).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)
- const acceso=()=>almacen96(aislar110(database()))
+ const acceso=()=>almacen96(aislar111(database()))
  let identidad,activa
  if(op!=='status'){
   if(!allowed(e)||!settings(e).sql)return res.writeHead(403).end('{}')
@@ -47,14 +47,14 @@ export default async function handler(req,res){
   activa=await piloto(e,database(),null,token,{action:'verificar',unificada:true})
   identidad=activa.id
   if(req.headers['x-eo-actor']&&req.headers['x-eo-actor']!==identidad)return res.writeHead(401).end('{}')
-  if(op==='puente110'){
+  if(op==='puente111'){
    if(req.method!=='GET')return res.writeHead(403).end('{}')
-   return res.end(JSON.stringify(await puente110(database(),activa)))
+   return res.end(JSON.stringify(await puente111(database(),activa)))
   }
  }
  const result=await serve(e,{key:clave,method:req.method,op,body,mime,file:url.searchParams.get('id')},acceso,{get,put,list,privado:privado96(e.V81_BLOB_TOKEN,{get,put})},fetch,ejecutar92,identidad)
  if(op==='state'&&req.method==='GET'&&result.data){
-  const registro=await puente110(database(),activa)
+  const registro=await puente111(database(),activa)
   if(registro.revision!==result.rev)return res.writeHead(409).end('{}')
  }
  if(op==='copia96'){
@@ -69,7 +69,7 @@ export default async function handler(req,res){
  if(op==='status'){
   const prueba=await diagnostico()
   result.rc92=prueba
-  result.rc110=result.sql&&await database().execute("SELECT 1 FROM eo110_control c JOIN eo110_backup b ON c.revision=b.revision WHERE c.id=1").then(r=>r.rows.length===1).catch(()=>false)
+  result.rc111=result.sql&&await database().execute("SELECT 1 FROM eo111_control c JOIN eo111_backup b ON c.revision=b.revision WHERE c.id=1").then(r=>r.rows.length===1).catch(()=>false)
   result.rc94=result.sql&&await database().execute("SELECT revision FROM eo94_control WHERE id=1").then(r=>r.rows.length===1).catch(()=>false)
   result.rc93=result.sql&&await estado93(database()).then(()=>true).catch(()=>false)
  }

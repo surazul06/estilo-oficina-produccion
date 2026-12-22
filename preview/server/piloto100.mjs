@@ -46,7 +46,7 @@ export async function registrar100(db,user,b){
  exigir(['almacen','compras','producto','planta','movil','accesos','respaldo','finanzas','despacho','estaciones','reversion'].includes(area))
  exigir(['conforme','observado'].includes(estado)&&typeof nota==='string'&&nota.trim().length>=4&&nota.length<=300)
  const {corte,proyectos}=resumen100(prev,rev)
- const at=new Date().toISOString(),entry={version:'11.0',rev:rev+1,corte,by:user.id,at,area,estado,nota:nota.trim()}
+ const at=new Date().toISOString(),entry={version:'11.1',rev:rev+1,corte,by:user.id,at,area,estado,nota:nota.trim()}
  if(area==='finanzas'){
   const p=proyectos.find(x=>x.clave===b.clave)
   exigir(p?.utilidad!=null&&[b.venta,b.costo].every(n=>Number.isFinite(n)&&n>=0&&n<=1e10&&Math.round(n*100)/100===n))
@@ -61,3 +61,4 @@ export async function registrar100(db,user,b){
  return entry
 }
 export const aislar110=c=>adaptar(c,{eo95_:'eo109_',eo96_:'eo110_',rc96_:'rc110_',ext96_:'ext110_'})
+export const aislar111=c=>adaptar(c,{eo95_:'eo110_',eo96_:'eo111_',rc96_:'rc111_',ext96_:'ext111_'})
