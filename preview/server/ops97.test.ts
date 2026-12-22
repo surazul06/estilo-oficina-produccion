@@ -274,3 +274,18 @@ test('V10.6 conserva el corte del piloto y no altera V10.5',async()=>{
   expect((await actual.leer94()).revision).toBe(2)
  }finally{c.close()}
 })
+
+import {aislar107} from './piloto100.mjs'
+test('V10.7 conserva el corte del piloto y no altera V10.6',async()=>{
+ const c=await origen()
+ try{
+  await instalar94(env,c);await instalar95(env,c);await instalar96(env,c)
+  for(const fn of [aislar97,aislar98,aislar99,aislar100,aislar101,aislar102,aislar103,aislar104,aislar105,aislar106,aislar107])await instalar96(env,fn(c))
+  const previo=almacen96(aislar106(c)),actual=almacen96(aislar107(c))
+  const inicio=await previo.leer94()
+  expect((await actual.leer94()).payload).toEqual(inicio.payload)
+  await registrar100(actual,user,{rev:1,area:'movil',estado:'observado',nota:'Prueba de corte'})
+  expect((await previo.leer94()).revision).toBe(1)
+  expect((await actual.leer94()).revision).toBe(2)
+ }finally{c.close()}
+})

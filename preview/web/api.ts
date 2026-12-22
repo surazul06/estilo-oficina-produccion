@@ -5,6 +5,7 @@ import {current,expand,title,updateProduct} from '../server/bom87.mjs'
 import {createOP,prepare} from './coverage86'
 import {team,session,storage,write} from './session81'
 import {clean,unitKey,logChange,identity} from './quality83'
+import {documentar107} from './diciembre107'
 import {readGear,mergeGear} from './gear'
 import {pending,quote,propose,decideOrder,receive,reverseReceipt,validateQty} from './purchasing85'
 import {plan,linear,actor} from './plan'
@@ -139,6 +140,7 @@ export async function api(path,opt={}){
  f.held=[]
  for(const p of f.observadas)d.pendingLengths.push({...p,mid:f.materialId,id:uid(),cell:f.hoja+' · '+p.l+' mm'})
  }
+ documentar107(gear,fingerprint,d)
  mergeGear(d,batch,gear)
  if(typeof DOMParser!=='undefined')try{
   const {attach}=await import('./images')
