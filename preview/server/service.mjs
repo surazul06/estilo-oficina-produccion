@@ -139,8 +139,8 @@ export async function serve(e,req,db,blob,fetcher=fetch,ejecutar92){
   if(user.role!=='admin'||method!=='GET'||!c.sql)fail(403)
   const base=await db()
   enabled(JSON.parse((await base.leer94()).payload),user)
-  if(!(await base.execute("SELECT name FROM sqlite_master WHERE name='eo106_conciliacion'")).rows.length)return {ensayo:null}
-  const f=(await base.execute('SELECT resumen FROM eo106_conciliacion WHERE id=1')).rows[0]
+  if(!(await base.execute("SELECT name FROM sqlite_master WHERE name='eo106_informe_migracion'")).rows.length)return {ensayo:null}
+  const f=(await base.execute('SELECT resumen FROM eo106_informe_migracion WHERE id=1')).rows[0]
   return {ensayo:f?JSON.parse(f.resumen):null}
  }
  if(op==='validacion105'){
