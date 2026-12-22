@@ -66,10 +66,10 @@ export function Shell({data}){
  <Link className="brand90" to="/inicio"><span className="mark90"><i/><i/><i/></span><strong>Estilo Oficina<small>OPERACIONES</small></strong></Link>
  <small className="label90">GESTIÓN</small><nav aria-label="Módulos">{orden.map(nav)}</nav>
  <div className="tools90"><small className="label90">HERRAMIENTAS</small>{extra.map(nav)}</div>
- <footer><span>V11.0</span> Entorno de prueba</footer></header>
+ <footer><span>V11.1</span> Entorno de prueba</footer></header>
  <div className="top90"><b><span>Estilo Oficina</span><i>/</i>{current[0]}</b>
  <button onClick={open} aria-label="Buscar o ir a otro módulo"><Icon n="search" size={17}/><span>Buscar en la plataforma</span><kbd>⌘ K</kbd></button>
- <Avisos data={data}/><Link to="/equipo" className="person90"><strong>{(session?.id||'EO').slice(0,2).toUpperCase()}</strong><span>{team?session.id:'Entrar al equipo'}<small>{team?profiles[area][0]:'V11.0 · Pruebas'}</small></span></Link>
+ <Avisos data={data}/><Link to="/equipo" className="person90"><strong>{(session?.id||'EO').slice(0,2).toUpperCase()}</strong><span>{team?session.id:'Entrar al equipo'}<small>{team?profiles[area][0]:'V11.1 · Pruebas'}</small></span></Link>
  <button className="menu90" aria-label="Herramientas" onClick={()=>open(true)}><Icon n="menu"/></button>
  </div>
  <dialog className="find90" ref={dialog} onClose={()=>A(false)} onClick={e=>{if(e.target===dialog.current)close()}} aria-label="Buscador y herramientas">{active&&<Search menu={menu} orden={orden} data={data} close={close}/>}</dialog></>

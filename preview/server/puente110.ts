@@ -5,12 +5,12 @@ import {crearApp} from '../../src/api/app'
 import {puede,puedeVerPrecios} from '../../src/domain/permisos'
 import {ROLES} from '../../src/domain/tipos'
 import {almacen96,comprobarExtensiones} from './pilot96'
-import {aislar110} from './piloto100.mjs'
+import {aislar110,aislar111} from './piloto100.mjs'
 
 const tablas=new Set(Object.values(schema).filter(t=>is(t,Table)).map(t=>getTableName(t as Table)))
 function negar(status:number):never{throw Object.assign(Error('Verifica sesión y revisión del piloto'),{status})}
 // Exclusivo para las cuatro consultas GET internas de Drizzle. No recibe SQL del navegador.
-function lector(c){
+function lector(c,prefijo){
  const client={execute:({sql,args})=>{
   if(!/^select /i.test(sql)||sql.includes(';'))negar(403)
   let n=0
@@ -18,7 +18,7 @@ function lector(c){
    const t=nombre.slice(1,-1)
    if(!tablas.has(t))negar(403)
    n++
-   return op+' "rc110_'+t+'" as '+nombre
+   return op+' "'+prefijo+t+'" as '+nombre
   })
   if(!n||n!==sql.match(/\b(from|join)\s+/gi)?.length)negar(403)
   return c.execute({sql:scoped,args})
@@ -26,12 +26,14 @@ function lector(c){
  return drizzle(client as any) as any
 }
 const recursos={materiales:'mats',modelos:'products87',proyectos:'production86',pedidos:'orders'}
-export async function puente110(c,identidad){
+export const puente110=(c,identidad)=>verificar(c,identidad,aislar110,'rc110_')
+export const puente111=(c,identidad)=>verificar(c,identidad,aislar111,'rc111_')
+async function verificar(c,identidad,aislar,prefijo){
  if(!identidad?.id||![...ROLES,'visor'].includes(identidad.rol))negar(403)
- const cli=aislar110(c),db=almacen96(cli),fila=await db.leer94()
+ const cli=aislar(c),db=almacen96(cli),fila=await db.leer94()
  const d=JSON.parse(fila.payload)
  if(d.disabled91?.includes(identidad.id))negar(403)
- const app=crearApp({db:lector(c),almacen:{} as any,config:{liberacionActiva:false,diasStockVigente:30,accesoAbierto:false},resolverUsuario:async()=>identidad})
+ const app=crearApp({db:lector(c,prefijo),almacen:{} as any,config:{liberacionActiva:false,diasStockVigente:30,accesoAbierto:false},resolverUsuario:async()=>identidad})
  const yo=await app.request('/api/yo')
  if(!yo.ok||(await yo.json()).rol!==identidad.rol)negar(403)
  const conteos:Record<string,number>={}
