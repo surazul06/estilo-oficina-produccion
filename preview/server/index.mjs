@@ -1,7 +1,7 @@
 import {cifrar113,registrar113} from './cierre113'
 import {restaurar96} from './restore96'
 import {aplicacion112,rutas112} from './equipo112'
-import {aislar113} from './piloto100.mjs'
+import {aislar114} from './piloto100.mjs'
 import {privado96} from './backup96.ts'
 import {almacen96} from './pilot96.ts'
 import {piloto,estado93} from './pilot93.ts'
@@ -23,7 +23,7 @@ export default async function handler(req,res){
  const ruta=Object.keys(rutas112).find(k=>'/api/'+rutas112[k]===url.pathname)
  const op=ruta||url.searchParams.get('op')
  if(ruta&&url.searchParams.has('op')&&url.searchParams.get('op')!==ruta)return res.writeHead(400).end('{}')
- if(url.pathname==='/api/salud'&&req.method==='GET'&&allowed(e))return res.end(JSON.stringify({ok:true,version:'11.3',entorno:'preview'}))
+ if(url.pathname==='/api/salud'&&req.method==='GET'&&allowed(e))return res.end(JSON.stringify({ok:true,version:'11.4',entorno:'preview'}))
  if(!op||!['GET','PUT','POST'].includes(req.method)||req.headers['sec-fetch-site']==='cross-site')return res.writeHead(403).end('{}')
  const mime=req.headers['content-type']?.split(';')[0]
  let body=req.body
@@ -33,9 +33,9 @@ export default async function handler(req,res){
  if(op!=='file'&&(typeof body==='string'||Buffer.isBuffer(body)))body=JSON.parse(body.toString())
  }
  const clave=req.headers['x-eo-key']
- const cookie='__Host-eo113'
+ const cookie='__Host-eo114'
  const token=req.headers.cookie?.split(/; */).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)
- const acceso=()=>almacen96(aislar113(database()))
+ const acceso=()=>almacen96(aislar114(database()))
  let identidad,activa
  if(op!=='status'){
   if(!allowed(e)||!settings(e).sql)return res.writeHead(403).end('{}')
@@ -55,7 +55,7 @@ export default async function handler(req,res){
    if(req.method!=='GET'&&!(op==='state'&&req.method==='PUT'))return res.writeHead(405).end('{}')
    const app=aplicacion112(database(),activa,settings(e).users)
    const r=await app.request('/api/'+rutas112[op],{method:req.method,headers:{'content-type':'application/json'},body:req.method==='PUT'?JSON.stringify(body):undefined})
-   res.setHeader('X-EO-API','equipo-11.3')
+   res.setHeader('X-EO-API','equipo-11.4')
    res.writeHead(r.status)
    return res.end(await r.text())
   }
@@ -64,7 +64,7 @@ export default async function handler(req,res){
  if(op==='copia96'){
   const restaurada=await restaurar96(cifrar113(privado96(e.V81_BLOB_TOKEN,{get,put}),e.EO113_BACKUP_KEY),result)
   if(restaurada.revision!==result.revision||(await acceso().leer94(true)).revision!==result.revision)return res.writeHead(409).end('{}')
-  await registrar113(database(),result)
+  await registrar113(database(),result,114)
  }
  if(result.binary){
  res.setHeader('Content-Type',result.type)
@@ -74,8 +74,9 @@ export default async function handler(req,res){
  if(op==='status'){
   const prueba=await diagnostico()
   result.rc92=prueba
-  result.rc112=result.sql&&await database().execute("SELECT 1 FROM eo113_control c JOIN eo113_backup b ON c.revision=b.revision WHERE c.id=1").then(r=>r.rows.length===1).catch(()=>false)
+  result.rc112=result.sql&&await database().execute("SELECT 1 FROM eo114_control c JOIN eo114_backup b ON c.revision=b.revision WHERE c.id=1").then(r=>r.rows.length===1).catch(()=>false)
   result.rc113=result.rc112&&/^[a-f0-9]{64}$/.test(e.EO113_BACKUP_KEY||"")
+  result.rc114=result.rc113
   result.rc94=result.sql&&await database().execute("SELECT revision FROM eo94_control WHERE id=1").then(r=>r.rows.length===1).catch(()=>false)
   result.rc93=result.sql&&await estado93(database()).then(()=>true).catch(()=>false)
  }
