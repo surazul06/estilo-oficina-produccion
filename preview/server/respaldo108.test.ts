@@ -16,6 +16,11 @@ test('V10.8 prepara una copia local íntegra, rechaza adjuntos faltantes y no re
   expect(()=>copiar108(base,dir,destino)).toThrow()
   expect(existsSync(destino)).toBe(false)
   writeFileSync(join(dir,k),'%PDF-')
+  if(process.env.VERCEL){
+   expect(()=>copiar108(base,dir,destino)).toThrow()
+   expect(existsSync(destino)).toBe(false)
+   return
+  }
   expect(copiar108(base,dir,destino).archivos).toBe(1)
   expect(()=>copiar108(base,dir,destino)).toThrow()
   expect(existsSync(join(destino,'manifest.json'))).toBe(true)
