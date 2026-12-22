@@ -50,16 +50,38 @@ export function canal112(origen,env,solicitar=fetch,ahora=Date.now){
    const permiso=env.EO112_PREVIEW_SHARE
    if(permiso){
     if(ahora()>=1798553132000)return terminar(503)
-    // El permiso se procesa una vez por petición, sin sesión de usuario y sin seguir redirecciones.
+    // El permiso se procesa una vez por petición, sin sesión de usuario y solo en la raíz del mismo despliegue.
     etapa='permiso'
-    const visita=await solicitar(origen+'/api/salud?_vercel_share='+encodeURIComponent(permiso),{
+    const visita=await solicitar(origen+'/?_vercel_share='+encodeURIComponent(permiso),{
      method:'GET',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(8000)
     })
     visitaHTTP=visita.status
-    const cookies=(visita.headers.getSetCookie?.()??[]).map(v=>v.split(';')[0]).filter(v=>/^_{1,2}vercel[_-]/i.test(v))
-    emitida=cookies.length>0
-    await visita.body?.cancel()
-    if(cookies.length)headers.cookie=[sesion,...cookies].filter(Boolean).join('; ')
+    const jar=new Map()
+    const recibir=res=>{
+     for(const linea of res.headers.getSetCookie()){
+      const par=linea.split(';')[0],corte=par.indexOf('=')
+      if(corte<=0)continue
+      const nombre=par.slice(0,corte),valor=par.slice(corte+1)
+      if(nombre==='__Host-eo112'||!/^[_a-z0-9-]+$/i.test(nombre))continue
+      if(!valor||/;\s*Max-Age=0(\s*;|$)/i.test(linea))jar.delete(nombre)
+      else jar.set(nombre,par)
+     }
+     emitida=jar.size>0
+    }
+    let paso=visita
+    for(let i=0;i<3;i++){
+     recibir(paso)
+     await paso.body?.cancel()
+     if(paso.ok)break
+     const loc=paso.headers.get('location')
+     if(!loc||![301,302,303,307,308].includes(paso.status))return fallo(paso.status)
+     const siguiente=new URL(loc,origen+'/')
+     if(siguiente.origin!==origen||siguiente.pathname!=='/'||siguiente.username||siguiente.password)return fallo(paso.status)
+     etapa='confirmacion'
+     paso=await solicitar(siguiente.href,{method:'GET',headers:{cookie:[...jar.values()].join('; ')},redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(8000)})
+    }
+    if(!paso.ok)return fallo(paso.status)
+    if(jar.size)headers.cookie=[sesion,...jar.values()].filter(Boolean).join('; ')
     else if(visita.ok)destino+=(destino.includes('?')?'&':'?')+'_vercel_share='+encodeURIComponent(permiso)
     else return fallo()
    }
