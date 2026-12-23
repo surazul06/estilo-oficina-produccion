@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, uniqueIndex, check, primaryKey } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, uniqueIndex, index, check, primaryKey } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import { ESTADOS_AVANCE } from "../domain/avance";
 import { ROLES, ESTADOS_ITEM, AREAS, CANTOS, CLAVES_COLOR } from "../domain/tipos";
@@ -44,7 +44,10 @@ export const stock = sqliteTable("stock", {
   materialId: text("material_id").notNull().references(() => material.id),
   color: text("color"),
   cantidad: real("cantidad").notNull(),
+  /** Fecha del último conteo o ajuste confirmado por Almacén (recibir o anular una compra no la mueve). */
   actualizadoEn: fecha("actualizado_en").notNull().$defaultFn(() => new Date()),
+  /** Sube en 1 con cada cambio del saldo, también al recibir. Sirve para avisar si alguien cambió el saldo mientras otra persona lo editaba. */
+  revision: integer("revision").notNull().default(0),
 });
 
 export const modelo = sqliteTable("modelo", {
@@ -372,7 +375,27 @@ export const recepcion = sqliteTable("recepcion", {
   anuladaEn: fecha("anulada_en"),
   anuladaPor: text("anulada_por").references(() => usuario.id),
   creadoEn: creadoEn(),
-}, (t) => [check("recepcion_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+  /** Clave que envía la pantalla en cada intento: repetir el mismo envío no crea otra recepción. Nula = envío sin clave (como antes). */
+  clave: text("clave"),
+}, (t) => [
+  check("recepcion_cantidad_positiva", sql`${t.cantidad} > 0`),
+  uniqueIndex("recepcion_compra_clave").on(t.compraId, t.clave).where(sql`${t.clave} is not null`),
+]);
+
+export const TIPOS_MOVIMIENTO_STOCK = ["recepcion", "anulacion_recepcion", "ajuste_manual", "carga_csv", "carga_excel"] as const;
+/** Historial del saldo de cada material y color. Solo se agrega: no hay rutas que lo editen ni lo borren. `saldoAntes` nulo = no había dato previo. */
+export const movimientoStock = sqliteTable("movimiento_stock", {
+  id: id(),
+  materialId: text("material_id").notNull().references(() => material.id),
+  color: text("color"),
+  tipo: text("tipo", { enum: TIPOS_MOVIMIENTO_STOCK }).notNull(),
+  saldoAntes: real("saldo_antes"),
+  saldoDespues: real("saldo_despues").notNull(),
+  usuarioId: text("usuario_id").notNull().references(() => usuario.id),
+  recepcionId: text("recepcion_id").references(() => recepcion.id),
+  compraId: text("compra_id").references(() => compra.id),
+  creadoEn: creadoEn(),
+}, (t) => [index("movimiento_stock_material").on(t.materialId, t.creadoEn)]);
 
 /** Factura o boleta de venta de un proveedor. Cubre una o varias compras. Se anula, no se borra. */
 export const comprobante = sqliteTable("comprobante", {

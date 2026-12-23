@@ -1,4 +1,4 @@
-// huella: 6e75d3cdc55ceed8
+// huella: 38579c8645cf4eb8
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -55807,6 +55807,7 @@ var require_promise_limit = __commonJS(function(exports, module) {
 // src/db/schema.ts
 var exports_schema = {};
 __export(exports_schema, {
+  TIPOS_MOVIMIENTO_STOCK: () => TIPOS_MOVIMIENTO_STOCK,
   accesorioModelo: () => accesorioModelo,
   account: () => account,
   archivo: () => archivo,
@@ -55823,6 +55824,7 @@ __export(exports_schema, {
   lineaPedido: () => lineaPedido,
   material: () => material,
   modelo: () => modelo,
+  movimientoStock: () => movimientoStock,
   optimizado: () => optimizado,
   pago: () => pago,
   pedido: () => pedido,
@@ -60730,6 +60732,9 @@ class Index {
     this.config = { ...config, table };
   }
 }
+function index(name) {
+  return new IndexBuilderOn(name, false);
+}
 function uniqueIndex(name) {
   return new IndexBuilderOn(name, true);
 }
@@ -62670,7 +62675,8 @@ var stock = sqliteTable("stock", {
   materialId: text("material_id").notNull().references(() => material.id),
   color: text("color"),
   cantidad: real("cantidad").notNull(),
-  actualizadoEn: fecha("actualizado_en").notNull().$defaultFn(() => new Date)
+  actualizadoEn: fecha("actualizado_en").notNull().$defaultFn(() => new Date),
+  revision: integer("revision").notNull().default(0)
 });
 var modelo = sqliteTable("modelo", {
   id: id(),
@@ -62947,8 +62953,25 @@ var recepcion = sqliteTable("recepcion", {
   registradoPor: text("registrado_por").notNull().references(() => usuario.id),
   anuladaEn: fecha("anulada_en"),
   anuladaPor: text("anulada_por").references(() => usuario.id),
+  creadoEn: creadoEn(),
+  clave: text("clave")
+}, (t) => [
+  check("recepcion_cantidad_positiva", sql`${t.cantidad} > 0`),
+  uniqueIndex("recepcion_compra_clave").on(t.compraId, t.clave).where(sql`${t.clave} is not null`)
+]);
+var TIPOS_MOVIMIENTO_STOCK = ["recepcion", "anulacion_recepcion", "ajuste_manual", "carga_csv", "carga_excel"];
+var movimientoStock = sqliteTable("movimiento_stock", {
+  id: id(),
+  materialId: text("material_id").notNull().references(() => material.id),
+  color: text("color"),
+  tipo: text("tipo", { enum: TIPOS_MOVIMIENTO_STOCK }).notNull(),
+  saldoAntes: real("saldo_antes"),
+  saldoDespues: real("saldo_despues").notNull(),
+  usuarioId: text("usuario_id").notNull().references(() => usuario.id),
+  recepcionId: text("recepcion_id").references(() => recepcion.id),
+  compraId: text("compra_id").references(() => compra.id),
   creadoEn: creadoEn()
-}, (t) => [check("recepcion_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+}, (t) => [index("movimiento_stock_material").on(t.materialId, t.creadoEn)]);
 var comprobante = sqliteTable("comprobante", {
   id: id(),
   tipo: text("tipo", { enum: ["factura", "boleta"] }).notNull(),
@@ -66246,6 +66269,35 @@ function rutasItems({ db, config }) {
 // src/api/rutas/materiales.ts
 init_zod();
 
+// src/api/movimientos.ts
+function cambioDeSaldo(db, c) {
+  const { materialId, color, cantidad, previo, tipo, usuarioId, ahora } = c;
+  const guardar = previo ? db.update(stock).set({ color, cantidad, actualizadoEn: ahora, revision: sql`${stock.revision} + 1` }).where(and(eq(stock.id, previo.id), eq(stock.revision, previo.revision))).returning({ id: stock.id }) : db.insert(stock).values({ materialId, color, cantidad, actualizadoEn: ahora }).returning({ id: stock.id });
+  if (previo && previo.cantidad === cantidad)
+    return [guardar];
+  const movimiento = db.insert(movimientoStock).select(sql`select ${crypto.randomUUID()}, ${materialId}, ${color}, ${tipo}, ${previo ? previo.cantidad : null}, ${cantidad}, ${usuarioId}, null, null, ${ahora.getTime()} where changes() > 0`);
+  return [guardar, movimiento];
+}
+function loteDeCarga(db) {
+  const operaciones = [];
+  const posiciones = [];
+  return {
+    agregar: (op) => {
+      operaciones.push(op);
+    },
+    agregarSaldo: (ops) => {
+      posiciones.push(operaciones.length);
+      operaciones.push(...ops);
+    },
+    async aplicar() {
+      if (operaciones.length === 0)
+        return 0;
+      const resultados = await db.batch(operaciones);
+      return posiciones.filter((i) => resultados[i].length === 0).length;
+    }
+  };
+}
+
 // src/domain/unidades.ts
 var UNIDADES_ENTERAS = new Set(["plancha", "barra", "unidad", "pieza", "juego", "par", "caja", "paquete", "rollo", "tubo", "bolsa"]);
 var esUnidadEntera = (unidadCompra) => UNIDADES_ENTERAS.has(unidadCompra.trim().toLowerCase());
@@ -66312,7 +66364,8 @@ function buscadorOpenverse() {
 // src/api/rutas/materiales.ts
 var StockSchema = object({
   color: string2().trim().nullable().transform((c) => c === "" ? null : c),
-  cantidad: number2().min(0)
+  cantidad: number2().min(0),
+  revision: number2().int().min(0).optional()
 });
 function rutasMateriales({ db, almacen, fotos = buscadorOpenverse() }) {
   const r = new Hono2;
@@ -66322,7 +66375,7 @@ function rutasMateriales({ db, almacen, fotos = buscadorOpenverse() }) {
     return c.json(materiales.map((m) => ({
       ...m,
       imagenUrl: m.imagenArchivoId ? urls.get(m.imagenArchivoId) ?? null : null,
-      stock: stocks.filter((s) => s.materialId === m.id).map(({ color, cantidad, actualizadoEn }) => ({ color, cantidad, actualizadoEn }))
+      stock: stocks.filter((s) => s.materialId === m.id).map(({ color, cantidad, actualizadoEn, revision }) => ({ color, cantidad, actualizadoEn, revision }))
     })));
   });
   r.post("/", guardia("stock.editar"), async (c) => {
@@ -66417,7 +66470,7 @@ function rutasMateriales({ db, almacen, fotos = buscadorOpenverse() }) {
   });
   r.put("/:id/stock", guardia("stock.editar"), async (c) => {
     const materialId = c.req.param("id");
-    const { color, cantidad } = await leerCuerpo(c, StockSchema);
+    const { color, cantidad, revision: visto } = await leerCuerpo(c, StockSchema);
     const [existe] = await db.select().from(material).where(eq(material.id, materialId));
     if (!existe)
       throw new ErrorDominio("Material no encontrado", "no_encontrado");
@@ -66426,12 +66479,29 @@ function rutasMateriales({ db, almacen, fotos = buscadorOpenverse() }) {
     }
     const delMaterial = await db.select().from(stock).where(eq(stock.materialId, materialId));
     const previo = delMaterial.find((s) => normalizarTexto(s.color ?? "") === normalizarTexto(color ?? ""));
+    const conflicto = (actual) => new ErrorDominio(`Otra persona cambió este saldo mientras lo editabas: ahora es ${actual}. Recarga y vuelve a intentar.`, "conflicto");
+    if (previo && visto !== undefined && previo.revision !== visto)
+      throw conflicto(previo.cantidad);
     const ahora = new Date;
-    if (previo)
-      await db.update(stock).set({ color, cantidad, actualizadoEn: ahora }).where(eq(stock.id, previo.id));
-    else
-      await db.insert(stock).values({ materialId, color, cantidad, actualizadoEn: ahora });
+    const [guardado] = await db.batch(cambioDeSaldo(db, { materialId, color, cantidad, previo, tipo: "ajuste_manual", usuarioId: c.get("usuario").id, ahora }));
+    if (guardado.length === 0)
+      throw conflicto(previo.cantidad);
     return c.json({ materialId, color, cantidad, actualizadoEn: ahora });
+  });
+  r.get("/:id/movimientos", requiereSesion, async (c) => {
+    const filas = await db.select({
+      id: movimientoStock.id,
+      tipo: movimientoStock.tipo,
+      color: movimientoStock.color,
+      saldoAntes: movimientoStock.saldoAntes,
+      saldoDespues: movimientoStock.saldoDespues,
+      usuario: usuario.nombre,
+      recepcionId: movimientoStock.recepcionId,
+      compraId: movimientoStock.compraId,
+      pedidoId: lineaPedido.pedidoId,
+      creadoEn: movimientoStock.creadoEn
+    }).from(movimientoStock).innerJoin(usuario, eq(movimientoStock.usuarioId, usuario.id)).leftJoin(compra, eq(movimientoStock.compraId, compra.id)).leftJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(eq(movimientoStock.materialId, c.req.param("id"))).orderBy(desc(movimientoStock.creadoEn), sql`movimiento_stock.rowid desc`).limit(200);
+    return c.json(filas.map((f) => ({ ...f, diferencia: f.saldoAntes === null ? null : f.saldoDespues - f.saldoAntes })));
   });
   return r;
 }
@@ -66698,7 +66768,7 @@ var NuevaCompra = object({
   incluyeIgv: boolean2(),
   fecha: exports_coerce.date().nullish()
 });
-var NuevaRecepcion = object({ cantidad: number2(), fecha: exports_coerce.date().nullish() });
+var NuevaRecepcion = object({ cantidad: number2(), fecha: exports_coerce.date().nullish(), clave: string2().trim().min(8).max(100).optional() });
 var mensajeEntera = (nombre, unidad) => `${nombre} se cuenta en ${unidad}s completas: la cantidad debe ser un número entero`;
 var ESTADOS = ["pedido", "en_compra", "recibido_parcial", "recibido", "anulado"];
 var Filtros = object({ estado: _enum(ESTADOS).optional(), proyectoId: string2().min(1).optional() });
@@ -66907,6 +66977,10 @@ function rutasPedidos({ db }) {
   r.post("/compras/:compraId/recepciones", guardia("recepcion.registrar"), async (c) => {
     const datos = await leerCuerpo(c, NuevaRecepcion);
     const compraId = c.req.param("compraId");
+    const yaRegistrada = async () => datos.clave === undefined ? undefined : (await db.select({ id: recepcion.id }).from(recepcion).where(and(eq(recepcion.compraId, compraId), eq(recepcion.clave, datos.clave))))[0];
+    const repetida = await yaRegistrada();
+    if (repetida)
+      return c.json({ id: repetida.id, repetida: true }, 200);
     const k = await contextoDeCompra(compraId);
     if (esUnidadEntera(k.unidadCompra) && !Number.isInteger(datos.cantidad)) {
       throw new ErrorDominio(mensajeEntera(k.nombre, k.unidadCompra));
@@ -66914,22 +66988,38 @@ function rutasPedidos({ db }) {
     const [{ total }] = await db.select({ total: sql`coalesce(sum(${recepcion.cantidad}), 0)` }).from(recepcion).where(and(eq(recepcion.compraId, compraId), isNull(recepcion.anuladaEn)));
     validarRecepcion(k.cantidad, Number(total), datos.cantidad);
     const id = crypto.randomUUID();
+    const clave = datos.clave ?? null;
     const cabe = sql`(select coalesce(sum(cantidad), 0) from recepcion where compra_id = ${compraId} and anulada_en is null) + ${datos.cantidad} <= ${k.cantidad} + ${TOLERANCIA}`;
     const insertada = sql`exists (select 1 from recepcion where id = ${id})`;
     const ahora = Date.now();
-    const insertarRecepcion = db.insert(recepcion).select(sql`select ${id}, ${compraId}, ${datos.cantidad}, ${(datos.fecha ?? new Date).getTime()}, ${c.get("usuario").id}, null, null, ${ahora}
+    const insertarRecepcion = db.insert(recepcion).select(sql`select ${id}, ${compraId}, ${datos.cantidad}, ${(datos.fecha ?? new Date).getTime()}, ${c.get("usuario").id}, null, null, ${ahora}, ${clave}
       where ${cabe}`).returning({ id: recepcion.id });
     const color = k.color ?? "";
     const nuevaFilaId = crypto.randomUUID();
     const mismoColor = sql`lower(coalesce(color, '')) = lower(${color})`;
-    const sumarStock = k.fila ? [db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}` }).where(and(eq(stock.id, k.fila.id), insertada))] : [
-      db.insert(stock).select(sql`select ${nuevaFilaId}, ${k.materialId}, ${k.color ?? null}, ${datos.cantidad}, ${ahora}
+    const sumarStock = k.fila ? [db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}`, revision: sql`${stock.revision} + 1` }).where(and(eq(stock.id, k.fila.id), insertada))] : [
+      db.insert(stock).select(sql`select ${nuevaFilaId}, ${k.materialId}, ${k.color ?? null}, ${datos.cantidad}, ${ahora}, 0
           where ${insertada} and not exists (select 1 from stock where material_id = ${k.materialId} and ${mismoColor})`),
-      db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}` }).where(and(eq(stock.materialId, k.materialId), sql`lower(coalesce(${stock.color}, '')) = lower(${color})`, sql`${stock.id} <> ${nuevaFilaId}`, insertada))
+      db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}`, revision: sql`${stock.revision} + 1` }).where(and(eq(stock.materialId, k.materialId), sql`lower(coalesce(${stock.color}, '')) = lower(${color})`, sql`${stock.id} <> ${nuevaFilaId}`, insertada))
     ];
-    const [creada] = await db.batch([insertarRecepcion, ...sumarStock]);
-    if (creada.length === 0)
+    const saldoDespues = sql`(select cantidad from stock where material_id = ${k.materialId} and ${mismoColor})`;
+    const registrarMovimiento = db.insert(movimientoStock).select(sql`select ${crypto.randomUUID()}, ${k.materialId}, ${k.color ?? null}, 'recepcion', ${k.fila ? sql`${saldoDespues} - ${datos.cantidad}` : sql`null`}, ${saldoDespues}, ${c.get("usuario").id}, ${id}, ${compraId}, ${ahora}
+      where ${insertada}`);
+    let creada;
+    try {
+      [creada] = await db.batch([insertarRecepcion, ...sumarStock, registrarMovimiento]);
+    } catch (e) {
+      const ganadora = await yaRegistrada();
+      if (ganadora)
+        return c.json({ id: ganadora.id, repetida: true }, 200);
+      throw e;
+    }
+    if (creada.length === 0) {
+      const ganadora = await yaRegistrada();
+      if (ganadora)
+        return c.json({ id: ganadora.id, repetida: true }, 200);
       throw new ErrorDominio("La compra cambió mientras registrabas. Recarga y revisa cuánto falta por recibir.", "conflicto");
+    }
     return c.json({ id }, 201);
   });
   r.delete("/recepciones/:id", guardia("recepcion.registrar"), async (c) => {
@@ -66944,7 +67034,9 @@ function rutasPedidos({ db }) {
     const ahora = new Date;
     const [anulada] = await db.batch([
       db.update(recepcion).set({ anuladaEn: ahora, anuladaPor: c.get("usuario").id }).where(and(eq(recepcion.id, rec.id), isNull(recepcion.anuladaEn), sql`(select cantidad from stock where id = ${fila.id}) >= ${rec.cantidad} - ${TOLERANCIA}`)).returning({ id: recepcion.id }),
-      db.update(stock).set({ cantidad: sql`max(0, ${stock.cantidad} - ${rec.cantidad})` }).where(and(eq(stock.id, fila.id), sql`changes() > 0`))
+      db.update(stock).set({ cantidad: sql`max(0, ${stock.cantidad} - ${rec.cantidad})`, revision: sql`${stock.revision} + 1` }).where(and(eq(stock.id, fila.id), sql`changes() > 0`)),
+      db.insert(movimientoStock).select(sql`select ${crypto.randomUUID()}, ${fila.materialId}, ${fila.color}, 'anulacion_recepcion', (select cantidad from stock where id = ${fila.id}) + ${rec.cantidad}, (select cantidad from stock where id = ${fila.id}), ${c.get("usuario").id}, ${rec.id}, ${rec.compraId}, ${ahora.getTime()}
+        where changes() > 0`)
     ]);
     if (anulada.length === 0)
       throw new ErrorDominio("La recepción o el stock cambiaron mientras anulabas. Recarga y revisa.", "conflicto");
@@ -71276,18 +71368,18 @@ function rutasStock({ db }) {
     if (!aplicar || errorGeneral)
       return c.json({ aplicado: false, errorGeneral: errorGeneral ?? null, resumen, filas });
     const ahora = new Date;
-    const operaciones = filas.flatMap((f) => {
+    const usuarioId = c.get("usuario").id;
+    const lote = loteDeCarga(db);
+    for (const f of filas) {
       if (f.accion !== "crea" && f.accion !== "actualiza")
-        return [];
+        continue;
       const previo = filasStock.find((s) => s.materialId === f.materialId && normalizarTexto(s.color ?? "") === normalizarTexto(f.color ?? ""));
-      const ops = [previo ? db.update(stock).set({ cantidad: f.cantidad, actualizadoEn: ahora }).where(eq(stock.id, previo.id)) : db.insert(stock).values({ materialId: f.materialId, color: f.color, cantidad: f.cantidad, actualizadoEn: ahora })];
+      lote.agregarSaldo(cambioDeSaldo(db, { materialId: f.materialId, color: f.color, cantidad: f.cantidad, previo, tipo: "carga_csv", usuarioId, ahora }));
       if (f.ubicacion && f.ubicacion !== f.ubicacionAntes)
-        ops.push(db.update(material).set({ ubicacion: f.ubicacion }).where(eq(material.id, f.materialId)));
-      return ops;
-    });
-    if (operaciones.length > 0)
-      await db.batch(operaciones);
-    return c.json({ aplicado: true, errorGeneral: null, resumen, filas });
+        lote.agregar(db.update(material).set({ ubicacion: f.ubicacion }).where(eq(material.id, f.materialId)));
+    }
+    const omitidas = await lote.aplicar();
+    return c.json({ aplicado: true, errorGeneral: null, resumen, filas, omitidas });
   });
   r.post("/stock/excel", guardia("stock.editar"), async (c) => {
     const bytes = new Uint8Array(await c.req.arrayBuffer());
@@ -71322,7 +71414,8 @@ function rutasStock({ db }) {
       throw new ErrorDominio("No encontré cantidades en el archivo");
     const ahora = new Date;
     const idsNuevos = new Map;
-    const operaciones = [];
+    const usuarioId = c.get("usuario").id;
+    const lote = loteDeCarga(db);
     for (const f of filas) {
       let materialId = f.materialId;
       if (!materialId) {
@@ -71331,17 +71424,16 @@ function rutasStock({ db }) {
         if (!materialId) {
           materialId = crypto.randomUUID();
           idsNuevos.set(clave, materialId);
-          operaciones.push(db.insert(material).values({ id: materialId, nombre: f.material, tipo: f.tipo, unidadCompra: f.unidad, unidadConsumo: f.unidad, factorConversion: 1, merma: 0 }));
+          lote.agregar(db.insert(material).values({ id: materialId, nombre: f.material, tipo: f.tipo, unidadCompra: f.unidad, unidadConsumo: f.unidad, factorConversion: 1, merma: 0 }));
         }
       }
       if (f.accion === "sin_cambio")
         continue;
       const previo = f.materialId ? filasStock.find((s) => s.materialId === f.materialId && normalizarTexto(s.color ?? "") === normalizarTexto(f.color ?? "")) : undefined;
-      operaciones.push(previo ? db.update(stock).set({ cantidad: f.cantidad, actualizadoEn: ahora }).where(eq(stock.id, previo.id)) : db.insert(stock).values({ materialId, color: f.color, cantidad: f.cantidad, actualizadoEn: ahora }));
+      lote.agregarSaldo(cambioDeSaldo(db, { materialId, color: f.color, cantidad: f.cantidad, previo, tipo: "carga_excel", usuarioId, ahora }));
     }
-    if (operaciones.length > 0)
-      await db.batch(operaciones);
-    return c.json({ aplicado: true, ...salida });
+    const omitidas = await lote.aplicar();
+    return c.json({ aplicado: true, ...salida, omitidas });
   });
   return r;
 }

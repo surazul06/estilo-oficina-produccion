@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { compra, comprobante, comprobanteCompra, cotizacion, itemProyecto, lineaPedido, material, pago, pedido, proveedor, proyecto, recepcion, stock, usuario } from "../../db/schema";
+import { compra, comprobante, comprobanteCompra, cotizacion, itemProyecto, lineaPedido, material, movimientoStock, pago, pedido, proveedor, proyecto, recepcion, stock, usuario } from "../../db/schema";
 import { ErrorDominio } from "../../domain/errores";
 import { puedeVerPrecios } from "../../domain/permisos";
 import { estadoPago, redondear2, totalCompra } from "../../domain/pagos";
@@ -36,7 +36,8 @@ const NuevaCompra = z.object({
   incluyeIgv: z.boolean(),
   fecha: z.coerce.date().nullish(),
 });
-const NuevaRecepcion = z.object({ cantidad: z.number(), fecha: z.coerce.date().nullish() });
+/** `clave`: la pantalla manda una distinta por cada intento; si el mismo envío se repite, se devuelve la recepción ya creada en vez de sumar otra. */
+const NuevaRecepcion = z.object({ cantidad: z.number(), fecha: z.coerce.date().nullish(), clave: z.string().trim().min(8).max(100).optional() });
 const mensajeEntera = (nombre: string, unidad: string) => `${nombre} se cuenta en ${unidad}s completas: la cantidad debe ser un número entero`;
 const ESTADOS = ["pedido", "en_compra", "recibido_parcial", "recibido", "anulado"] as const;
 const Filtros = z.object({ estado: z.enum(ESTADOS).optional(), proyectoId: z.string().min(1).optional() });
@@ -206,6 +207,11 @@ export function rutasPedidos({ db }: Deps) {
   r.post("/compras/:compraId/recepciones", guardia("recepcion.registrar"), async (c) => {
     const datos = await leerCuerpo(c, NuevaRecepcion);
     const compraId = c.req.param("compraId");
+    const yaRegistrada = async () => datos.clave === undefined ? undefined
+      : (await db.select({ id: recepcion.id }).from(recepcion).where(and(eq(recepcion.compraId, compraId), eq(recepcion.clave, datos.clave))))[0];
+    // Un reintento del mismo envío (por ejemplo, tras perder la conexión) devuelve lo ya registrado, aunque ahora la compra esté completa.
+    const repetida = await yaRegistrada();
+    if (repetida) return c.json({ id: repetida.id, repetida: true }, 200);
     const k = await contextoDeCompra(compraId);
     if (esUnidadEntera(k.unidadCompra) && !Number.isInteger(datos.cantidad)) {
       throw new ErrorDominio(mensajeEntera(k.nombre, k.unidadCompra));
@@ -214,30 +220,47 @@ export function rutasPedidos({ db }: Deps) {
       .where(and(eq(recepcion.compraId, compraId), isNull(recepcion.anuladaEn))) as [{ total: number }];
     validarRecepcion(k.cantidad, Number(total), datos.cantidad);
 
-    // Recepción y aumento de stock van en un solo lote. La suma se vuelve a comprobar dentro del INSERT (dos recepciones a la vez no pueden
-    // pasar de lo comprado) y el stock solo sube si esa fila se insertó.
+    // Recepción, aumento de stock y movimiento van en un solo lote. La suma se vuelve a comprobar dentro del INSERT (dos recepciones a la vez no pueden
+    // pasar de lo comprado) y el stock y el movimiento solo cambian si esa fila se insertó.
     const id = crypto.randomUUID();
+    const clave = datos.clave ?? null;
     const cabe = sql`(select coalesce(sum(cantidad), 0) from recepcion where compra_id = ${compraId} and anulada_en is null) + ${datos.cantidad} <= ${k.cantidad} + ${TOLERANCIA}`;
     const insertada = sql`exists (select 1 from recepcion where id = ${id})`;
     const ahora = Date.now();
-    const insertarRecepcion = db.insert(recepcion).select(sql`select ${id}, ${compraId}, ${datos.cantidad}, ${(datos.fecha ?? new Date()).getTime()}, ${c.get("usuario")!.id}, null, null, ${ahora}
+    const insertarRecepcion = db.insert(recepcion).select(sql`select ${id}, ${compraId}, ${datos.cantidad}, ${(datos.fecha ?? new Date()).getTime()}, ${c.get("usuario")!.id}, null, null, ${ahora}, ${clave}
       where ${cabe}`).returning({ id: recepcion.id });
     const color = k.color ?? "";
     const nuevaFilaId = crypto.randomUUID();
     const mismoColor = sql`lower(coalesce(color, '')) = lower(${color})`;
     const sumarStock = k.fila
-      ? [db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}` }).where(and(eq(stock.id, k.fila.id), insertada))]
+      ? [db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}`, revision: sql`${stock.revision} + 1` }).where(and(eq(stock.id, k.fila.id), insertada))]
       : [
         // Sin fila: se crea con la cantidad recibida, solo si la recepción se insertó y no apareció otra del mismo color mientras tanto.
         // Ambos lados de la comparación usan lower() de SQL, así que colores con tilde coinciden consigo mismos.
-        db.insert(stock).select(sql`select ${nuevaFilaId}, ${k.materialId}, ${k.color ?? null}, ${datos.cantidad}, ${ahora}
+        db.insert(stock).select(sql`select ${nuevaFilaId}, ${k.materialId}, ${k.color ?? null}, ${datos.cantidad}, ${ahora}, 0
           where ${insertada} and not exists (select 1 from stock where material_id = ${k.materialId} and ${mismoColor})`),
         // Si la fila ya existía (otra apareció en medio), se suma sobre ella; la recién creada se excluye para no sumar dos veces.
-        db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}` })
+        db.update(stock).set({ cantidad: sql`${stock.cantidad} + ${datos.cantidad}`, revision: sql`${stock.revision} + 1` })
           .where(and(eq(stock.materialId, k.materialId), sql`lower(coalesce(${stock.color}, '')) = lower(${color})`, sql`${stock.id} <> ${nuevaFilaId}`, insertada)),
       ];
-    const [creada] = await db.batch([insertarRecepcion, ...sumarStock]);
-    if ((creada as { id: string }[]).length === 0) throw new ErrorDominio("La compra cambió mientras registrabas. Recarga y revisa cuánto falta por recibir.", "conflicto");
+    // El saldo de después se lee del propio stock ya actualizado; el de antes es ese menos lo recibido (sin dato si la fila no existía).
+    const saldoDespues = sql`(select cantidad from stock where material_id = ${k.materialId} and ${mismoColor})`;
+    const registrarMovimiento = db.insert(movimientoStock).select(sql`select ${crypto.randomUUID()}, ${k.materialId}, ${k.color ?? null}, 'recepcion', ${k.fila ? sql`${saldoDespues} - ${datos.cantidad}` : sql`null`}, ${saldoDespues}, ${c.get("usuario")!.id}, ${id}, ${compraId}, ${ahora}
+      where ${insertada}`);
+    let creada: { id: string }[];
+    try {
+      [creada] = (await db.batch([insertarRecepcion, ...sumarStock, registrarMovimiento])) as unknown as [{ id: string }[]];
+    } catch (e) {
+      // Dos envíos con la misma clave a la vez: el índice único deja pasar uno; el otro recibe lo mismo que el primero.
+      const ganadora = await yaRegistrada();
+      if (ganadora) return c.json({ id: ganadora.id, repetida: true }, 200);
+      throw e;
+    }
+    if (creada.length === 0) {
+      const ganadora = await yaRegistrada();
+      if (ganadora) return c.json({ id: ganadora.id, repetida: true }, 200);
+      throw new ErrorDominio("La compra cambió mientras registrabas. Recarga y revisa cuánto falta por recibir.", "conflicto");
+    }
     return c.json({ id }, 201);
   });
 
@@ -255,7 +278,10 @@ export function rutasPedidos({ db }: Deps) {
     const [anulada] = await db.batch([
       db.update(recepcion).set({ anuladaEn: ahora, anuladaPor: c.get("usuario")!.id })
         .where(and(eq(recepcion.id, rec.id), isNull(recepcion.anuladaEn), sql`(select cantidad from stock where id = ${fila.id}) >= ${rec.cantidad} - ${TOLERANCIA}`)).returning({ id: recepcion.id }),
-      db.update(stock).set({ cantidad: sql`max(0, ${stock.cantidad} - ${rec.cantidad})` }).where(and(eq(stock.id, fila.id), sql`changes() > 0`)),
+      db.update(stock).set({ cantidad: sql`max(0, ${stock.cantidad} - ${rec.cantidad})`, revision: sql`${stock.revision} + 1` }).where(and(eq(stock.id, fila.id), sql`changes() > 0`)),
+      // changes() ahora cuenta la fila de stock que acaba de cambiar: el movimiento solo se escribe si la resta ocurrió.
+      db.insert(movimientoStock).select(sql`select ${crypto.randomUUID()}, ${fila.materialId}, ${fila.color}, 'anulacion_recepcion', (select cantidad from stock where id = ${fila.id}) + ${rec.cantidad}, (select cantidad from stock where id = ${fila.id}), ${c.get("usuario")!.id}, ${rec.id}, ${rec.compraId}, ${ahora.getTime()}
+        where changes() > 0`),
     ]);
     if ((anulada as { id: string }[]).length === 0) throw new ErrorDominio("La recepción o el stock cambiaron mientras anulabas. Recarga y revisa.", "conflicto");
     return c.json({ id: rec.id, anulada: true });

@@ -127,6 +127,13 @@
       "when": 1797525217335,
       "tag": "0017_item_codigo_material",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798040044714,
+      "tag": "0018_movimientos_y_clave_recepcion",
+      "breakpoints": true
     }
   ]
 }
