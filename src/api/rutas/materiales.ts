@@ -1,7 +1,9 @@
 import { Hono } from "hono";
-import { eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { z } from "zod";
-import { material, stock } from "../../db/schema";
+import { material, movimientoStock, stock, usuario, compra, lineaPedido } from "../../db/schema";
+import { cambioDeSaldo } from "../movimientos";
 import { MaterialCambioSchema, MaterialNuevoSchema, parsearCsvMateriales } from "../../domain/csv-materiales";
 import { ErrorDominio } from "../../domain/errores";
 import { normalizarTexto } from "../../domain/texto";
@@ -17,6 +19,8 @@ import { leerCuerpo } from "../validar";
 const StockSchema = z.object({
   color: z.string().trim().nullable().transform((c) => (c === "" ? null : c)),
   cantidad: z.number().min(0),
+  /** La `revision` que la persona vio al abrir el saldo: si ya cambió, no se guarda y se avisa. */
+  revision: z.number().int().min(0).optional(),
 });
 
 export function rutasMateriales({ db, almacen, fotos = buscadorOpenverse() }: Deps) {
@@ -28,7 +32,7 @@ export function rutasMateriales({ db, almacen, fotos = buscadorOpenverse() }: De
     return c.json(materiales.map((m) => ({
       ...m,
       imagenUrl: m.imagenArchivoId ? urls.get(m.imagenArchivoId) ?? null : null,
-      stock: stocks.filter((s) => s.materialId === m.id).map(({ color, cantidad, actualizadoEn }) => ({ color, cantidad, actualizadoEn })),
+      stock: stocks.filter((s) => s.materialId === m.id).map(({ color, cantidad, actualizadoEn, revision }) => ({ color, cantidad, actualizadoEn, revision })),
     })));
   });
 
@@ -120,7 +124,7 @@ export function rutasMateriales({ db, almacen, fotos = buscadorOpenverse() }: De
 
   r.put("/:id/stock", guardia("stock.editar"), async (c) => {
     const materialId = c.req.param("id");
-    const { color, cantidad } = await leerCuerpo(c, StockSchema);
+    const { color, cantidad, revision: visto } = await leerCuerpo(c, StockSchema);
     const [existe] = await db.select().from(material).where(eq(material.id, materialId));
     if (!existe) throw new ErrorDominio("Material no encontrado", "no_encontrado");
     if (esUnidadEntera(existe.unidadCompra) && !Number.isInteger(cantidad)) {
@@ -129,10 +133,24 @@ export function rutasMateriales({ db, almacen, fotos = buscadorOpenverse() }: De
     // "Negro" y "negro" son el mismo color: se actualiza la fila existente en vez de crear otra.
     const delMaterial = await db.select().from(stock).where(eq(stock.materialId, materialId));
     const previo = delMaterial.find((s) => normalizarTexto(s.color ?? "") === normalizarTexto(color ?? ""));
+    const conflicto = (actual: number) => new ErrorDominio(`Otra persona cambió este saldo mientras lo editabas: ahora es ${actual}. Recarga y vuelve a intentar.`, "conflicto");
+    if (previo && visto !== undefined && previo.revision !== visto) throw conflicto(previo.cantidad);
     const ahora = new Date();
-    if (previo) await db.update(stock).set({ color, cantidad, actualizadoEn: ahora }).where(eq(stock.id, previo.id));
-    else await db.insert(stock).values({ materialId, color, cantidad, actualizadoEn: ahora });
+    const [guardado] = await db.batch(cambioDeSaldo(db, { materialId, color, cantidad, previo, tipo: "ajuste_manual", usuarioId: c.get("usuario")!.id, ahora }) as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+    if ((guardado as { id: string }[]).length === 0) throw conflicto(previo!.cantidad);
     return c.json({ materialId, color, cantidad, actualizadoEn: ahora });
+  });
+
+  /** Por qué el material tiene el saldo que tiene: cada cambio con quién lo hizo y, si vino de una recepción, de qué pedido. Sin precios ni proveedores. */
+  r.get("/:id/movimientos", requiereSesion, async (c) => {
+    const filas = await db.select({
+      id: movimientoStock.id, tipo: movimientoStock.tipo, color: movimientoStock.color, saldoAntes: movimientoStock.saldoAntes,
+      saldoDespues: movimientoStock.saldoDespues, usuario: usuario.nombre, recepcionId: movimientoStock.recepcionId, compraId: movimientoStock.compraId,
+      pedidoId: lineaPedido.pedidoId, creadoEn: movimientoStock.creadoEn,
+    }).from(movimientoStock).innerJoin(usuario, eq(movimientoStock.usuarioId, usuario.id))
+      .leftJoin(compra, eq(movimientoStock.compraId, compra.id)).leftJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
+      .where(eq(movimientoStock.materialId, c.req.param("id"))).orderBy(desc(movimientoStock.creadoEn), sql`movimiento_stock.rowid desc`).limit(200);
+    return c.json(filas.map((f) => ({ ...f, diferencia: f.saldoAntes === null ? null : f.saldoDespues - f.saldoAntes })));
   });
 
   return r;

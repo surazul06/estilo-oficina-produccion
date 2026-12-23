@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import readExcelFile from "read-excel-file/universal";
 import { eq } from "drizzle-orm";
-import type { BatchItem } from "drizzle-orm/batch";
 import { material, stock } from "../../db/schema";
+import { cambioDeSaldo, loteDeCarga } from "../movimientos";
 import { analizarCargaStock, type MaterialConocido } from "../../domain/carga-stock";
 import { ErrorDominio } from "../../domain/errores";
 import { compararConPlataforma, leerExcelAlmacen, type Hoja } from "../../domain/excel-almacen";
@@ -34,17 +34,16 @@ export function rutasStock({ db }: Deps) {
     if (!aplicar || errorGeneral) return c.json({ aplicado: false, errorGeneral: errorGeneral ?? null, resumen, filas });
 
     const ahora = new Date();
-    const operaciones = filas.flatMap((f): BatchItem<"sqlite">[] => {
-      if (f.accion !== "crea" && f.accion !== "actualiza") return [];
+    const usuarioId = c.get("usuario")!.id;
+    const lote = loteDeCarga(db);
+    for (const f of filas) {
+      if (f.accion !== "crea" && f.accion !== "actualiza") continue;
       const previo = filasStock.find((s) => s.materialId === f.materialId && normalizarTexto(s.color ?? "") === normalizarTexto(f.color ?? ""));
-      const ops: BatchItem<"sqlite">[] = [previo
-        ? db.update(stock).set({ cantidad: f.cantidad!, actualizadoEn: ahora }).where(eq(stock.id, previo.id))
-        : db.insert(stock).values({ materialId: f.materialId!, color: f.color, cantidad: f.cantidad!, actualizadoEn: ahora })];
-      if (f.ubicacion && f.ubicacion !== f.ubicacionAntes) ops.push(db.update(material).set({ ubicacion: f.ubicacion }).where(eq(material.id, f.materialId!)));
-      return ops;
-    });
-    if (operaciones.length > 0) await db.batch(operaciones as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
-    return c.json({ aplicado: true, errorGeneral: null, resumen, filas });
+      lote.agregarSaldo(cambioDeSaldo(db, { materialId: f.materialId!, color: f.color, cantidad: f.cantidad!, previo, tipo: "carga_csv", usuarioId, ahora }));
+      if (f.ubicacion && f.ubicacion !== f.ubicacionAntes) lote.agregar(db.update(material).set({ ubicacion: f.ubicacion }).where(eq(material.id, f.materialId!)));
+    }
+    const omitidas = await lote.aplicar();
+    return c.json({ aplicado: true, errorGeneral: null, resumen, filas, omitidas });
   });
 
   /** Excel oficial de Almacén (.xlsx): crea los materiales que faltan y deja el stock como dice el archivo. Sin `aplicar=1` solo muestra qué pasaría. */
@@ -73,7 +72,8 @@ export function rutasStock({ db }: Deps) {
 
     const ahora = new Date();
     const idsNuevos = new Map<string, string>();
-    const operaciones: BatchItem<"sqlite">[] = [];
+    const usuarioId = c.get("usuario")!.id;
+    const lote = loteDeCarga(db);
     for (const f of filas) {
       let materialId = f.materialId;
       if (!materialId) {
@@ -82,17 +82,15 @@ export function rutasStock({ db }: Deps) {
         if (!materialId) {
           materialId = crypto.randomUUID();
           idsNuevos.set(clave, materialId);
-          operaciones.push(db.insert(material).values({ id: materialId, nombre: f.material, tipo: f.tipo, unidadCompra: f.unidad, unidadConsumo: f.unidad, factorConversion: 1, merma: 0 }));
+          lote.agregar(db.insert(material).values({ id: materialId, nombre: f.material, tipo: f.tipo, unidadCompra: f.unidad, unidadConsumo: f.unidad, factorConversion: 1, merma: 0 }));
         }
       }
       if (f.accion === "sin_cambio") continue;
       const previo = f.materialId ? filasStock.find((s) => s.materialId === f.materialId && normalizarTexto(s.color ?? "") === normalizarTexto(f.color ?? "")) : undefined;
-      operaciones.push(previo
-        ? db.update(stock).set({ cantidad: f.cantidad, actualizadoEn: ahora }).where(eq(stock.id, previo.id))
-        : db.insert(stock).values({ materialId, color: f.color, cantidad: f.cantidad, actualizadoEn: ahora }));
+      lote.agregarSaldo(cambioDeSaldo(db, { materialId, color: f.color, cantidad: f.cantidad, previo, tipo: "carga_excel", usuarioId, ahora }));
     }
-    if (operaciones.length > 0) await db.batch(operaciones as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
-    return c.json({ aplicado: true, ...salida });
+    const omitidas = await lote.aplicar();
+    return c.json({ aplicado: true, ...salida, omitidas });
   });
 
   return r;
