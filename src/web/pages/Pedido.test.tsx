@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { eq } from "drizzle-orm";
-import { compra, comprobante, cotizacion, pago, lineaPedido, material, pedido, proveedor, recepcion, stock } from "../../db/schema";
+import { compra, comprobante, cotizacion, movimientoStock, pago, lineaPedido, material, pedido, proveedor, recepcion, stock } from "../../db/schema";
 import { proyectoConItems } from "../fixturas";
 import { entornoWeb, montar, screen, usarDom } from "../prueba";
 
@@ -146,6 +146,9 @@ test("un doble clic en «Guardar recepción» registra una sola recepción", asy
   await new Promise((r) => setTimeout(r, 100));
   expect(await deps.db.select().from(recepcion)).toHaveLength(1);
   expect((await deps.db.select().from(stock))[0]!.cantidad).toBe(5);
+  // la pantalla manda una clave de reintento y el movimiento queda en el historial
+  expect((await deps.db.select().from(recepcion))[0]!.clave).toMatch(/^[0-9a-f-]{36}$/);
+  expect(await deps.db.select().from(movimientoStock)).toMatchObject([{ tipo: "recepcion", saldoDespues: 5, usuarioId: "usuario-almacen" }]);
 });
 
 test("un precio en blanco no se registra como cero: se avisa y no se envía nada", async () => {

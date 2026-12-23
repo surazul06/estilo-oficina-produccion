@@ -7,6 +7,7 @@ import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { useSesion } from "../sesion";
 import { esUnidadEntera } from "../../domain/unidades";
 import { PanelFoto } from "../componentes/PanelFoto";
+import { MovimientosStock } from "../componentes/MovimientosStock";
 import { normalizarTexto } from "../../domain/texto";
 import { Boton, Campo, Etiqueta, Mensaje, Tarjeta } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
@@ -15,7 +16,7 @@ import { mensajeDe, useCarga } from "../useApi";
 const DIAS_VIGENTE = 30;
 const DIA_MS = 24 * 60 * 60 * 1000;
 
-interface StockFila { color: string | null; cantidad: number; actualizadoEn: string }
+interface StockFila { color: string | null; cantidad: number; actualizadoEn: string; revision: number }
 interface MaterialLista {
   id: string; nombre: string; tipo: string; espesorMm: number | null; unidadCompra: string; unidadConsumo: string;
   factorConversion: number; merma: number; stock: StockFila[]; imagenUrl: string | null; ubicacion: string | null;
@@ -44,7 +45,7 @@ export function Materiales() {
   const { usuario } = useSesion();
   const { datos, error, cargando, recargar } = useCarga<MaterialLista[]>("/api/materiales");
   /** Qué fila tiene abierto su panel y cuál (se abre dentro de la propia fila, no al final de la página). */
-  const [abierto, setAbierto] = useState<{ id: string; panel: "stock" | "ubicacion" | "foto" } | null>(null);
+  const [abierto, setAbierto] = useState<{ id: string; panel: "stock" | "ubicacion" | "foto" | "historial" } | null>(null);
   const [errorForm, setErrorForm] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [tipoFiltro, setTipoFiltro] = useState<string | null>(null);
@@ -55,7 +56,7 @@ export function Materiales() {
   const tiposPresentes = GRUPOS.filter((g) => materiales.some((m) => m.tipo === g.tipo));
   const elegido = abierto?.panel === "stock" ? materiales.find((m) => m.id === abierto.id) ?? null : null;
   const conUbicacion = abierto?.panel === "ubicacion" ? materiales.find((m) => m.id === abierto.id) ?? null : null;
-  const alternar = (id: string, panel: "stock" | "ubicacion" | "foto") => { setErrorForm(null); setAbierto((a) => (a?.id === id && a.panel === panel ? null : { id, panel })); };
+  const alternar = (id: string, panel: "stock" | "ubicacion" | "foto" | "historial") => { setErrorForm(null); setAbierto((a) => (a?.id === id && a.panel === panel ? null : { id, panel })); };
 
   async function guardarUbicacion(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -80,11 +81,14 @@ export function Materiales() {
     setErrorForm(null);
     if (!Number.isFinite(cantidad) || cantidad < 0) { setErrorForm("La cantidad debe ser un número, 0 o mayor"); return; }
     try {
-      await api(`/api/materiales/${elegido.id}/stock`, { method: "PUT", body: JSON.stringify({ color: color === "" ? null : color, cantidad }) });
+      // La revisión que se vio al abrir la lista: si otra persona cambió ese saldo mientras tanto, el servidor lo rechaza en vez de pisarlo.
+      const visto = elegido.stock.find((s) => normalizarTexto(s.color ?? "") === normalizarTexto(color));
+      await api(`/api/materiales/${elegido.id}/stock`, { method: "PUT", body: JSON.stringify({ color: color === "" ? null : color, cantidad, ...(visto ? { revision: visto.revision } : {}) }) });
       setAbierto(null);
       recargar();
     } catch (err) {
       setErrorForm(mensajeDe(err));
+      recargar(); // para que el siguiente intento parta del saldo que hay ahora
     }
   }
 
@@ -155,15 +159,14 @@ export function Materiales() {
                             </div>
                           )}
                       </div>
-                      {editor && (
-                        <div className="flex flex-wrap items-center gap-0.5">
-                          <Accion activo={abierto?.id === m.id && abierto.panel === "stock"} onClick={() => alternar(m.id, "stock")}>Registrar stock</Accion>
-                          <Accion activo={abierto?.id === m.id && abierto.panel === "ubicacion"} onClick={() => alternar(m.id, "ubicacion")}>Editar ubicación</Accion>
-                          <Accion activo={abierto?.id === m.id && abierto.panel === "foto"} onClick={() => alternar(m.id, "foto")}>Foto</Accion>
-                        </div>
-                      )}
+                      <div className="flex flex-wrap items-center gap-0.5">
+                        {editor && <Accion activo={abierto?.id === m.id && abierto.panel === "stock"} onClick={() => alternar(m.id, "stock")}>Registrar stock</Accion>}
+                        {editor && <Accion activo={abierto?.id === m.id && abierto.panel === "ubicacion"} onClick={() => alternar(m.id, "ubicacion")}>Editar ubicación</Accion>}
+                        {editor && <Accion activo={abierto?.id === m.id && abierto.panel === "foto"} onClick={() => alternar(m.id, "foto")}>Foto</Accion>}
+                        <Accion activo={abierto?.id === m.id && abierto.panel === "historial"} onClick={() => alternar(m.id, "historial")}>Historial</Accion>
+                      </div>
                     </div>
-                    {editor && abierto?.id === m.id && (
+                    {abierto?.id === m.id && (editor || abierto.panel === "historial") && (
                       <div className="border-t border-blue-100 bg-blue-50/50 px-4 py-3">
                         {abierto.panel === "stock" && (
                           <form onSubmit={guardarStock} className="flex flex-col gap-3">
@@ -191,6 +194,7 @@ export function Materiales() {
                             </div>
                           </form>
                         )}
+                        {abierto.panel === "historial" && <MovimientosStock materialId={m.id} unidad={m.unidadCompra} />}
                         {abierto.panel === "foto" && <PanelFoto id={m.id} nombre={m.nombre} alGuardar={() => { setAbierto(null); recargar(); }} />}
                       </div>
                     )}

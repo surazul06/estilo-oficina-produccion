@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { puede, puedeVerPrecios } from "../../domain/permisos";
 import { esUnidadEntera } from "../../domain/unidades";
@@ -35,6 +35,8 @@ export function Pedido() {
   const verPrecios = usuario ? puedeVerPrecios(usuario.rol) : false;
   const proveedores = useCarga<{ nombre: string }[]>(verPrecios ? "/api/proveedores" : null);
   const puedeComprar = usuario ? puede(usuario.rol, "compra.registrar") : false;
+  /** Una clave por cada vez que se abre «Confirmar recepción»: si el envío se repite (doble toque, conexión que se corta), el servidor no suma otra vez. */
+  const claveRecepcion = useRef<string | null>(null);
   const puedeRecibir = usuario ? puede(usuario.rol, "recepcion.registrar") : false;
   const puedeCotizar = usuario ? puede(usuario.rol, "cotizacion.registrar") : false;
   const puedePagar = usuario ? puede(usuario.rol, "pago.registrar") : false;
@@ -109,7 +111,8 @@ export function Pedido() {
 
   function guardarRecepcion(e: FormEvent<HTMLFormElement>, compraId: string) {
     e.preventDefault();
-    void enviar(`/api/compras/${compraId}/recepciones`, { cantidad: Number((e.currentTarget.elements.namedItem("cantidad") as HTMLInputElement).value) });
+    claveRecepcion.current ??= crypto.randomUUID();
+    void enviar(`/api/compras/${compraId}/recepciones`, { cantidad: Number((e.currentTarget.elements.namedItem("cantidad") as HTMLInputElement).value), clave: claveRecepcion.current });
   }
 
   return (
@@ -210,7 +213,7 @@ export function Pedido() {
                       <Boton type="button" variante="suave" onClick={() => setAbierto(null)}>Cancelar</Boton>
                     </form>
                   )
-                  : <div><Boton variante="suave" aria-label={`Confirmar recepción de ${l.material}`} onClick={() => { setError(null); setAbierto({ tipo: "recepcion", id: k.id }); }}>Confirmar recepción</Boton></div>)}
+                  : <div><Boton variante="suave" aria-label={`Confirmar recepción de ${l.material}`} onClick={() => { setError(null); claveRecepcion.current = crypto.randomUUID(); setAbierto({ tipo: "recepcion", id: k.id }); }}>Confirmar recepción</Boton></div>)}
               </div>
             ))}
 

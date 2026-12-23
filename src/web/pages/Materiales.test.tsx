@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { fireEvent, waitFor } from "@testing-library/react";
 import { eq } from "drizzle-orm";
-import { material, stock } from "../../db/schema";
+import { material, movimientoStock, stock } from "../../db/schema";
 import { entornoWeb, montar, screen, usarDom } from "../prueba";
 
 usarDom();
@@ -180,4 +180,46 @@ test("almacén agrega a mano un material que no viene en el Excel, con su stock 
   fireEvent.click(screen.getByRole("button", { name: "Agregar material" }));
   await screen.findByText("Se agregó «REMACHES POP».");
   await waitFor(() => expect(screen.getAllByText("REMACHES POP").length).toBeGreaterThan(0));
+});
+
+test("si otra persona cambió el saldo mientras Almacén lo editaba, se avisa y no se pisa", async () => {
+  const { deps, mel } = await conMateriales("almacen");
+  await deps.db.insert(stock).values({ materialId: mel, color: "Negro", cantidad: 5, actualizadoEn: new Date() });
+  montar("/materiales");
+  await screen.findByText(/Negro/);
+  fireEvent.click(screen.getAllByRole("button", { name: "Registrar stock" })[0]!);
+  fireEvent.change(screen.getByLabelText("Color"), { target: { value: "Negro" } });
+  fireEvent.change(screen.getByLabelText("Cantidad"), { target: { value: "7" } });
+  // mientras tanto, otra persona recibe una compra y el saldo pasa a 9
+  await deps.db.update(stock).set({ cantidad: 9, revision: 1 }).where(eq(stock.materialId, mel));
+  fireEvent.click(screen.getByRole("button", { name: "Guardar stock" }));
+  await screen.findByText(/Otra persona cambió este saldo/);
+  expect((await deps.db.select().from(stock))[0]!.cantidad).toBe(9);
+  expect(await deps.db.select().from(movimientoStock)).toHaveLength(0);
+});
+
+test("el historial explica el saldo y lo ve también quien no puede editar", async () => {
+  const { mel } = await conMateriales("almacen");
+  montar("/materiales");
+  await screen.findByText("Melamina 18 mm");
+  fireEvent.click(screen.getAllByRole("button", { name: "Registrar stock" })[0]!);
+  fireEvent.change(screen.getByLabelText("Color"), { target: { value: "Negro" } });
+  fireEvent.change(screen.getByLabelText("Cantidad"), { target: { value: "5" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar stock" }));
+  await screen.findByText(/Negro/);
+  fireEvent.click(screen.getAllByRole("button", { name: "Historial" })[0]!);
+  await screen.findByText("Por qué tiene este saldo");
+  expect(screen.getByText("Ajuste de stock")).toBeTruthy();
+  expect(screen.getByText(/Saldo registrado: 5/)).toBeTruthy();
+  expect(screen.getByText("Sin saldo anterior")).toBeTruthy();
+  expect(mel).toBeTruthy();
+});
+
+test("planta puede abrir el historial aunque no pueda registrar stock", async () => {
+  await conMateriales("planta");
+  montar("/materiales");
+  await screen.findByText("Melamina 18 mm");
+  expect(screen.queryByRole("button", { name: "Registrar stock" })).toBeNull();
+  fireEvent.click(screen.getAllByRole("button", { name: "Historial" })[0]!);
+  await screen.findByText(/Todavía no hay movimientos registrados/);
 });
