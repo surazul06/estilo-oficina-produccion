@@ -23,7 +23,7 @@ export async function instalar(env,c){
   await ensayar(db,d,async query=>{
    const objetos=await query("SELECT type,name,sql FROM sqlite_master WHERE type IN ('table','index') AND sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__drizzle%' ORDER BY type DESC")
    const tablas=objetos.filter(x=>x.type==='table')
-   if(tablas.length!==30)error(422)
+   if(tablas.length!==31)error(422)
    for(const o of objetos)lote.push(o.sql)
    lote.push('CREATE TABLE eo93_control(id INTEGER PRIMARY KEY CHECK(id=1),origen INTEGER NOT NULL,revision INTEGER NOT NULL,secret TEXT NOT NULL,fecha TEXT NOT NULL)',
     'CREATE TABLE eo93_historial(revision INTEGER PRIMARY KEY,actor TEXT NOT NULL,accion TEXT NOT NULL,referencia TEXT,fecha TEXT NOT NULL)',

@@ -6,7 +6,7 @@ import * as t from "./db/schema";
 
 /** Lo que se borra, de lo que depende de otras cosas hacia lo que las demás necesitan (así las llaves foráneas no estorban). */
 export const A_BORRAR: SQLiteTable[] = [
-  t.pago, t.comprobanteCompra, t.comprobante, t.recepcion, t.cotizacion, t.compra, t.lineaPedido, t.pedido, t.proveedor,
+  t.pago, t.comprobanteCompra, t.comprobante, t.movimientoStock, t.recepcion, t.cotizacion, t.compra, t.lineaPedido, t.pedido, t.proveedor,
   t.despacho, t.avanceEstacion, t.avanceItem, t.optimizado, t.revision, t.cambioEstadoItem, t.itemProyecto, t.proyecto,
   t.accesorioModelo, t.pieza, t.versionModelo, t.modelo, t.stock, t.material, t.archivo,
 ];

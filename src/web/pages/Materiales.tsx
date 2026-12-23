@@ -8,6 +8,7 @@ import { ImagenAmpliable } from "../componentes/ImagenAmpliable";
 import { useSesion } from "../sesion";
 import { esUnidadEntera } from "../../domain/unidades";
 import { PanelFoto } from "../componentes/PanelFoto";
+import { MovimientosStock } from "../componentes/MovimientosStock";
 import { normalizarTexto } from "../../domain/texto";
 import { estadoStock, urgenciaStock, type EstadoStock } from "../../domain/semaforo-stock";
 import { Boton, Campo, Etiqueta, Mensaje } from "../ui";
@@ -17,7 +18,7 @@ import { mensajeDe, useCarga } from "../useApi";
 const DIAS_VIGENTE = 30;
 const DIA_MS = 24 * 60 * 60 * 1000;
 
-interface StockFila { color: string | null; cantidad: number; actualizadoEn: string }
+interface StockFila { color: string | null; cantidad: number; actualizadoEn: string; revision: number }
 interface MaterialLista {
   libre?: number;
   id: string; nombre: string; tipo: string; espesorMm: number | null; unidadCompra: string; unidadConsumo: string;
@@ -45,7 +46,7 @@ const SEMAFORO: Record<EstadoStock, { borde: string; numero: string; aviso: stri
   normal: { borde: "border-t-emerald-500", numero: "text-emerald-700", aviso: null },
 };
 
-type Panel = "stock" | "ubicacion" | "foto";
+type Panel = "stock" | "ubicacion" | "foto" | "historial";
 type Vista = "tarjetas" | "tabla";
 type FiltroRapido = "bajo" | "sinUbicacion" | "sinFoto";
 const FILTROS: { clave: FiltroRapido; texto: string; cumple: (m: MaterialLista, e: EstadoStock) => boolean }[] = [
@@ -77,15 +78,21 @@ function StockBloque({ m, estado }: { m: MaterialLista; estado: EstadoStock }) {
 }
 
 /** Botón principal «Registrar stock» y menú «⋯» con las acciones menos frecuentes. */
-function Acciones({ m, abierto, menuAbierto, alternar, setMenu }: {
+function Acciones({ m, abierto, menuAbierto, alternar, setMenu, editor }: {
   m: MaterialLista; abierto: { id: string; panel: Panel } | null; menuAbierto: string | null;
-  alternar: (id: string, panel: Panel) => void; setMenu: (id: string | null) => void;
+  alternar: (id: string, panel: Panel) => void; setMenu: (id: string | null) => void; editor: boolean;
 }) {
   const enMenu = menuAbierto === m.id;
+  const historial = (
+    <button type="button" aria-expanded={abierto?.id === m.id && abierto.panel === "historial"} onClick={() => { setMenu(null); alternar(m.id, "historial"); }}
+      className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">Historial</button>
+  );
+  if (!editor) return <div className="flex items-center gap-1">{historial}</div>;
   return (
     <div className="relative flex items-center gap-1">
       <Boton type="button" aria-expanded={abierto?.id === m.id && abierto.panel === "stock"} className="px-3 py-1.5 text-sm"
         onClick={() => { setMenu(null); alternar(m.id, "stock"); }}>Registrar stock</Boton>
+      {historial}
       <button type="button" aria-label={`Más acciones de ${m.nombre}`} aria-haspopup="menu" aria-expanded={enMenu} onClick={() => setMenu(enMenu ? null : m.id)}
         className="grid h-9 w-9 place-items-center rounded-md border border-gray-300 bg-white text-lg leading-none text-gray-700 hover:bg-gray-50">⋯</button>
       {enMenu && (
@@ -157,17 +164,20 @@ export function Materiales({ local = false }: { local?: boolean } = {}) {
     setErrorForm(null);
     if (!Number.isFinite(cantidad) || cantidad < 0) { setErrorForm("La cantidad debe ser un número, 0 o mayor"); return; }
     try {
-      await api(`/api/materiales/${elegido.id}/stock`, { method: "PUT", body: JSON.stringify({ color: color === "" ? null : color, cantidad }) });
+      // La revisión que se vio al abrir la lista: si otra persona cambió ese saldo mientras tanto, el servidor lo rechaza en vez de pisarlo.
+      const visto = elegido.stock.find((s) => normalizarTexto(s.color ?? "") === normalizarTexto(color));
+      await api(`/api/materiales/${elegido.id}/stock`, { method: "PUT", body: JSON.stringify({ color: color === "" ? null : color, cantidad, ...(visto ? { revision: visto.revision } : {}) }) });
       setAbierto(null);
       recargar();
     } catch (err) {
       setErrorForm(mensajeDe(err));
+      recargar(); // para que el siguiente intento parta del saldo que hay ahora
     }
   }
 
   /** Formularios de la fila o tarjeta elegida. */
   function paneles(m: MaterialLista) {
-    if (!editor || abierto?.id !== m.id) return null;
+    if (abierto?.id !== m.id || (!editor && abierto.panel !== "historial")) return null;
     return (
       <div className="border-t border-blue-100 bg-blue-50/50 px-4 py-3">
         {abierto.panel === "stock" && (
@@ -196,12 +206,13 @@ export function Materiales({ local = false }: { local?: boolean } = {}) {
             </div>
           </form>
         )}
+        {abierto.panel === "historial" && <MovimientosStock materialId={m.id} unidad={m.unidadCompra} />}
         {abierto.panel === "foto" && <PanelFoto id={m.id} nombre={m.nombre} alGuardar={() => { setAbierto(null); recargar(); }} />}
       </div>
     );
   }
 
-  const acciones = (m: MaterialLista) => local && ["tubo","perfil"].includes(m.tipo) && m.unidadCompra==="m" ? <Link to={"/almacen/retazos/"+m.id}>Ver piezas →</Link> : <Acciones m={m} abierto={abierto} menuAbierto={menuAbierto} alternar={alternar} setMenu={setMenuAbierto} />;
+  const acciones = (m: MaterialLista) => local && ["tubo","perfil"].includes(m.tipo) && m.unidadCompra==="m" ? <Link to={"/almacen/retazos/"+m.id}>Ver piezas →</Link> : <Acciones m={m} abierto={abierto} menuAbierto={menuAbierto} alternar={alternar} setMenu={setMenuAbierto} editor={editor} />;
   const ubicacionTexto = (m: MaterialLista) => (m.ubicacion ? <>Ubicación: <span>{m.ubicacion}</span></> : "Sin ubicación");
 
   return (
@@ -273,7 +284,7 @@ export function Materiales({ local = false }: { local?: boolean } = {}) {
                       <p className="text-xs text-gray-500">{ubicacionTexto(m)}</p>
                     </div>
                     <StockBloque m={m} estado={estado} />
-                    {editor && <div className="mt-auto">{acciones(m)}</div>}
+                    <div className="mt-auto">{acciones(m)}</div>
                   </div>
                   {paneles(m)}
                 </li>
@@ -288,7 +299,7 @@ export function Materiales({ local = false }: { local?: boolean } = {}) {
                   <th scope="col" className="px-3 py-2.5">Material</th>
                   <th scope="col" className="hidden px-3 py-2.5 sm:table-cell">Ubicación</th>
                   <th scope="col" className="px-3 py-2.5">En stock</th>
-                  {editor && <th scope="col" className="px-3 py-2.5"><span className="sr-only">Acciones</span></th>}
+                  <th scope="col" className="px-3 py-2.5"><span className="sr-only">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -300,9 +311,9 @@ export function Materiales({ local = false }: { local?: boolean } = {}) {
                       </td>
                       <td className="hidden px-3 py-2 text-gray-600 sm:table-cell">{ubicacionTexto(m)}</td>
                       <td className="px-3 py-2"><StockBloque m={m} estado={estado} /></td>
-                      {editor && <td className="px-3 py-2">{acciones(m)}</td>}
+                      <td className="px-3 py-2">{acciones(m)}</td>
                     </tr>
-                    {editor && abierto?.id === m.id && <tr><td colSpan={4} className="p-0">{paneles(m)}</td></tr>}
+                    {abierto?.id === m.id && <tr><td colSpan={4} className="p-0">{paneles(m)}</td></tr>}
                   </Fragment>
                 ))}
               </tbody>

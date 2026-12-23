@@ -22,7 +22,7 @@ test('V9.5 · aislamiento, dos sesiones, recuperación y detección de alteracio
  await expect(instalar95({...env,VERCEL_ENV:'production'},c)).rejects.toMatchObject({status:403})
  await instalar95(env,c)
  const tablas=(await c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'rc95_*'")).rows
- expect(tablas).toHaveLength(30)
+ expect(tablas).toHaveLength(31)
  for(const t of tablas)for(const fk of (await c.execute('PRAGMA foreign_key_list('+t.name+')')).rows)expect(fk.table.startsWith('rc95_')).toBe(true)
  const db=almacen95(c),a=await state(db,user,'GET'),b=structuredClone(a)
  a.data.mats[0].stock[0].cantidad=5

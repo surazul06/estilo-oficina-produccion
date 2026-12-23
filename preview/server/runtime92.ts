@@ -10,7 +10,7 @@ export function migraciones(){
 // No remote client or connection string is accepted.
 export async function ejecutar92(datos,exportar?){
  const pasos=migraciones()
- if(pasos.length!==18)throw Error('Revisar la versión del esquema')
+ if(pasos.length!==19)throw Error('Revisar la versión del esquema')
  let cliente
  try{
   const {createClient}=await import('@libsql/client')

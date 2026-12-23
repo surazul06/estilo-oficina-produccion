@@ -14,7 +14,7 @@ const leer=(c,head=false)=>leer94({execute:q=>c.execute(adaptar(q))},head)
 async function proyectar(query,inicio,lote){
  if(inicio){
   const objetos=await query("SELECT type,sql FROM sqlite_master WHERE type IN ('table','index') AND sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__drizzle%' ORDER BY type DESC")
-  if(objetos.filter(o=>o.type==='table').length!==30)fallo(422)
+  if(objetos.filter(o=>o.type==='table').length!==31)fallo(422)
   for(const o of objetos){
    const sql=o.sql.replace(/([`"])(\w+)\1\./g,'$1rc95_$2$1.').replace(/REFERENCES (\w+)\(/gi,'REFERENCES "$1"(').replace(/(CREATE (?:UNIQUE )?(?:TABLE|INDEX)|REFERENCES| ON)\s+([`"])(\w+)\2/gi,'$1 $2rc95_$3$2')
    if(!/^CREATE (?:UNIQUE )?(?:TABLE|INDEX) [`"]rc95_/i.test(sql)||/REFERENCES\s+(?![`"]rc95_)/i.test(sql))fallo(422)
