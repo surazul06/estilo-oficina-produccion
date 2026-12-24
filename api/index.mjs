@@ -1,4 +1,4 @@
-// huella: 33b8f1203bc9566f
+// huella: 3f00423364f95284
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -62959,7 +62959,7 @@ var recepcion = sqliteTable("recepcion", {
   check("recepcion_cantidad_positiva", sql`${t.cantidad} > 0`),
   uniqueIndex("recepcion_compra_clave").on(t.compraId, t.clave).where(sql`${t.clave} is not null`)
 ]);
-var TIPOS_MOVIMIENTO_STOCK = ["recepcion", "anulacion_recepcion", "ajuste_manual", "carga_csv", "carga_excel"];
+var TIPOS_MOVIMIENTO_STOCK = ["recepcion", "anulacion_recepcion", "ajuste_manual", "carga_csv", "carga_excel", "conteo"];
 var movimientoStock = sqliteTable("movimiento_stock", {
   id: id(),
   materialId: text("material_id").notNull().references(() => material.id),
@@ -67253,6 +67253,9 @@ function rutasPagos({ db }) {
   return r;
 }
 
+// src/api/rutas/stock.ts
+init_zod();
+
 // node_modules/read-excel-file/modules/xml/saxen/parser.js
 function _typeof(o) {
   "@babel/helpers - typeof";
@@ -71344,6 +71347,14 @@ function compararConPlataforma(items, existentes) {
 // src/api/rutas/stock.ts
 var MAXIMO_CARACTERES = 1e6;
 var MAXIMO_EXCEL_BYTES = 5000000;
+var ConteoSchema = object({
+  filas: array(object({
+    materialId: string2().min(1),
+    color: string2().trim().nullable().transform((c) => c === "" ? null : c),
+    cantidad: number2().min(0),
+    revision: number2().int().min(0).nullable()
+  })).min(1, "Completa al menos un conteo").max(500, "Registra el conteo en partes de hasta 500 filas")
+});
 function rutasStock({ db }) {
   const r = new Hono2;
   r.post("/stock/carga", guardia("stock.editar"), async (c) => {
@@ -71434,6 +71445,37 @@ function rutasStock({ db }) {
     }
     const omitidas = await lote.aplicar();
     return c.json({ aplicado: true, ...salida, omitidas });
+  });
+  r.post("/stock/conteo", guardia("stock.editar"), async (c) => {
+    const { filas } = await leerCuerpo(c, ConteoSchema);
+    const [materiales, filasStock] = await Promise.all([db.select().from(material), db.select().from(stock)]);
+    const porId = new Map(materiales.map((m) => [m.id, m]));
+    const vistas = new Set;
+    const cambios = filas.map((f) => {
+      const m = porId.get(f.materialId);
+      if (!m)
+        throw new ErrorDominio("Material no encontrado", "no_encontrado");
+      if (esUnidadEntera(m.unidadCompra) && !Number.isInteger(f.cantidad)) {
+        throw new ErrorDominio(`${m.nombre} se cuenta en ${m.unidadCompra}s completas: la cantidad debe ser un número entero`);
+      }
+      const clave = JSON.stringify([f.materialId, normalizarTexto(f.color ?? "")]);
+      if (vistas.has(clave))
+        throw new ErrorDominio(`${m.nombre} está repetido en el conteo`);
+      vistas.add(clave);
+      const previo = filasStock.find((s) => s.materialId === f.materialId && normalizarTexto(s.color ?? "") === normalizarTexto(f.color ?? ""));
+      if ((previo?.revision ?? null) !== f.revision) {
+        throw new ErrorDominio(`El saldo de ${m.nombre} cambió mientras contabas. No se guardó nada: vuelve a contar esa fila.`, "conflicto");
+      }
+      return { ...f, previo };
+    });
+    const ahora = new Date;
+    const usuarioId = c.get("usuario").id;
+    const lote = loteDeCarga(db);
+    for (const f of cambios) {
+      lote.agregarSaldo(cambioDeSaldo(db, { materialId: f.materialId, color: f.color, cantidad: f.cantidad, previo: f.previo, tipo: "conteo", usuarioId, ahora }));
+    }
+    const omitidas = await lote.aplicar();
+    return c.json({ registradas: cambios.length - omitidas, omitidas });
   });
   return r;
 }

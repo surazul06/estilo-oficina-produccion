@@ -222,6 +222,7 @@ export function Materiales({ local = false }: { local?: boolean } = {}) {
           <h1 className="text-2xl font-bold">Almacén</h1>
           <p className="text-sm text-gray-600">{materiales.length > 0 ? `${materiales.length} materiales · stock actual y ubicación` : "Materiales, ubicación y stock."}</p>
         </div>
+        {editor && !local && materiales.length > 0 && <Link to="/almacen/conteo" className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50">Conteo físico</Link>}
       </div>
 
       {materiales.length > 0 && <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Filtrar por estado">
