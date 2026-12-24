@@ -1,4 +1,4 @@
-// huella: 3f00423364f95284
+// huella: b4994ab802966272
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -71727,6 +71727,17 @@ function aCsv(filas) {
 `) + `
 `;
 }
+function aCsvOptimizador(filas, material) {
+  const cabecera = "name,length,width,qty,material,grain,notes";
+  const lineas = filas.map((f, i) => {
+    const cantos = [["L1", f.cantoL1], ["L2", f.cantoL2], ["A1", f.cantoA1], ["A2", f.cantoA2]].filter(([, c]) => c).map(([lado, c]) => `${lado}:${c}`).join(" ");
+    const nombre = f.descripcion.split(" / ")[0] || `Pieza ${i + 1}`;
+    return [celda(nombre), f.largoMm, f.anchoMm, f.cantidad, celda(material), f.respetarVeta ? "lock" : "free", celda(cantos)].join(",");
+  });
+  return [cabecera, ...lineas].join(`
+`) + `
+`;
+}
 
 // src/domain/etiquetas.ts
 function textoCantos(p) {
@@ -71892,6 +71903,10 @@ function rutasRequerimiento({ db, config, almacen }) {
     const filas = listadoCorte(calculo.itemsCorte, materialId, color);
     if (c.req.query("formato") === "csv") {
       return new Response(aCsv(filas), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="listado-de-piezas.csv"' } });
+    }
+    if (c.req.query("formato") === "optimizador") {
+      const nombre = calculo.materiales.find((m) => m.id === materialId)?.nombre ?? materialId;
+      return new Response(aCsvOptimizador(filas, color ? `${nombre} ${color}` : nombre), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="listado-para-optimizador.csv"' } });
     }
     return c.json({ filas, metrosCanto: metrosCanto(filas) });
   });

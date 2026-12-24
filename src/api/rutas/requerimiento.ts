@@ -5,7 +5,7 @@ import { archivo, material, optimizado, usuario } from "../../db/schema";
 import { ErrorDominio } from "../../domain/errores";
 import { piezasPorArea } from "../../domain/explosion";
 import { normalizarTexto } from "../../domain/texto";
-import { aCsv, listadoCorte, metrosCanto } from "../../domain/listado-corte";
+import { aCsv, aCsvOptimizador, listadoCorte, metrosCanto } from "../../domain/listado-corte";
 import { etiquetasDeItem } from "../../domain/etiquetas";
 import { aCsvCompras, listaDeCompras, textoCompras } from "../../domain/compras";
 import { enlaceWhatsApp, resumenWhatsApp } from "../../domain/whatsapp";
@@ -93,6 +93,10 @@ export function rutasRequerimiento({ db, config, almacen }: Deps) {
     const filas = listadoCorte(calculo.itemsCorte, materialId, color);
     if (c.req.query("formato") === "csv") {
       return new Response(aCsv(filas), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="listado-de-piezas.csv"' } });
+    }
+    if (c.req.query("formato") === "optimizador") {
+      const nombre = calculo.materiales.find((m) => m.id === materialId)?.nombre ?? materialId;
+      return new Response(aCsvOptimizador(filas, color ? `${nombre} ${color}` : nombre), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="listado-para-optimizador.csv"' } });
     }
     return c.json({ filas, metrosCanto: metrosCanto(filas) });
   });
