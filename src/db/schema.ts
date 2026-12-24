@@ -21,7 +21,7 @@ export const usuario = sqliteTable("usuario", {
 export const material = sqliteTable("material", {
   id: id(),
   nombre: text("nombre").notNull(),
-  tipo: text("tipo", { enum: ["tablero", "tubo", "accesorio", "pintura", "herramienta", "insumo", "embalaje", "electrico", "otro"] }).notNull(),
+  tipo: text("tipo", { enum: ["tablero", "tubo", "perfil", "vidrio", "acrilico", "accesorio", "pintura", "herramienta", "insumo", "embalaje", "electrico", "otro"] }).notNull(),
   /** Dónde está guardado en el almacén (opcional). */
   ubicacion: text("ubicacion"),
   espesorMm: integer("espesor_mm"),
@@ -382,7 +382,7 @@ export const recepcion = sqliteTable("recepcion", {
   uniqueIndex("recepcion_compra_clave").on(t.compraId, t.clave).where(sql`${t.clave} is not null`),
 ]);
 
-export const TIPOS_MOVIMIENTO_STOCK = ["recepcion", "anulacion_recepcion", "ajuste_manual", "carga_csv", "carga_excel"] as const;
+export const TIPOS_MOVIMIENTO_STOCK = ["recepcion", "anulacion_recepcion", "ajuste_manual", "carga_csv", "carga_excel", "conteo"] as const;
 /** Historial del saldo de cada material y color. Solo se agrega: no hay rutas que lo editen ni lo borren. `saldoAntes` nulo = no había dato previo. */
 export const movimientoStock = sqliteTable("movimiento_stock", {
   id: id(),

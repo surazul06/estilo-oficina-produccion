@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const Base = z.object({
   nombre: z.string().trim().min(1),
-  tipo: z.enum(["tablero", "tubo", "accesorio", "pintura", "herramienta", "insumo", "embalaje", "electrico", "otro"]),
+  tipo: z.enum(["tablero", "tubo", "perfil", "vidrio", "acrilico", "accesorio", "pintura", "herramienta", "insumo", "embalaje", "electrico", "otro"]),
   espesorMm: z.number().int().positive().optional(),
   unidadCompra: z.string().trim().min(1),
   unidadConsumo: z.string().trim().min(1),
