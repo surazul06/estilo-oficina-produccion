@@ -5,7 +5,8 @@ import {readFileSync} from 'node:fs'
 import {almacen96} from './pilot96'
 import {aislar115} from './piloto100.mjs'
 import {migraciones} from './runtime92'
-import {produccion,settings} from './service.mjs'
+import {settings} from './service.mjs'
+import {propia,ensayo} from './entorno.mjs'
 
 const vacio={sample:false,mats:[],orders:[],docs:[],imports:[],pieces:[],moves:[],tools:[],pendingLengths:[],cutLog:[]}
 const marca='eo_produccion'
@@ -30,8 +31,10 @@ export async function instalarNueva(c,ahora=new Date().toISOString()){
 
 if(import.meta.main){
  const e=process.env
- if(!produccion(e)||!settings(e).sql||!settings(e).files||!settings(e).users.length||!/^[a-f0-9]{64}$/.test(e.EO113_BACKUP_KEY||'')){
-  console.error('Faltan variables de producción del piloto (base, archivos, usuarios o clave de respaldo)');process.exit(1)
+ if(!propia(e)||!settings(e).sql||!settings(e).files||!settings(e).users.length||!/^[a-f0-9]{64}$/.test(e.EO113_BACKUP_KEY||'')){
+  console.error('Faltan variables del piloto (base, archivos, usuarios o clave de respaldo)')
+  // El ensayo se publica igual, sin datos, hasta que estén las variables. Producción se detiene.
+  process.exit(ensayo(e)?0:1)
  }
  const c=createClient({url:e.V81_TURSO_URL!,authToken:e.V81_TURSO_TOKEN})
  try{console.log('Piloto en producción · base',await instalarNueva(c))}

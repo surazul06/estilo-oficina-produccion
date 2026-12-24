@@ -15,7 +15,7 @@ import {validateCatalog} from './bom87.mjs'
 import {searchImages,storeImage} from './serper.mjs'
 import {createHash} from 'node:crypto'
 const hash=s=>createHash('sha256').update(s).digest('hex')
-import {allowed,produccion,branch} from './entorno.mjs'
+import {allowed,produccion,propia,branch} from './entorno.mjs'
 export {allowed,produccion,branch}
 export const storeId='store_tB5Z9lsU5wPY3IFg'
 const basePruebas='libsql://eo-v81-pruebas-surazul06.aws-sa-east-1.turso.io'
@@ -23,9 +23,9 @@ const fail=status=>{throw Object.assign(Error('Solicitud rechazada'),{status})}
 export function settings(e){
  let users=[]
  try{users=JSON.parse(e.V81_USERS||'[]').filter(u=>/^[a-z0-9._-]{1,48}$/i.test(u.id)&&/^[0-9a-f]{64}$/.test(u.hash)&&['admin','editor','consulta'].includes(u.role))}catch{}
- const prod=produccion(e)
+ const prod=propia(e)
  const distinta=!!(e.V81_TURSO_TOKEN&&e.V81_TURSO_URL!==e.TURSO_DATABASE_URL&&e.V81_TURSO_TOKEN!==e.TURSO_AUTH_TOKEN)
- // En producción la base y el almacén son nuevos y propios: nunca los de prueba ni los de la app oficial.
+ // En producción y en el ensayo la base y el almacén son nuevos y propios: nunca los de prueba ni los de la app oficial.
  const sql=distinta&&(prod?/^libsql:\/\/[a-z0-9.-]+$/i.test(e.V81_TURSO_URL||'')&&e.V81_TURSO_URL!==basePruebas:e.V81_TURSO_URL===basePruebas)
  const propio=!!e.V81_BLOB_TOKEN&&e.V81_BLOB_TOKEN!==e.BLOB_READ_WRITE_TOKEN
  const dePruebas=!!e.V81_BLOB_TOKEN?.startsWith('vercel_blob_rw_'+storeId.slice(6)+'_')

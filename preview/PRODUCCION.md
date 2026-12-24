@@ -2,6 +2,9 @@
 
 La producción del piloto está **apagada**. Nada de esto cambia la app oficial hasta que se hagan todos los pasos y se apruebe la publicación.
 
+## Ensayo antes de publicar
+La rama `claude/project-thread-vlyev2` compila el piloto en una vista previa. Necesita las mismas variables de la sección 2, sin `EO_PILOTO_PRODUCCION` ni `V81_SERPER_KEY` obligatorias, en el entorno Preview y limitadas a esa rama, con una base y un almacén propios del ensayo. Sin ellas la pantalla se publica, pero no se puede entrar.
+
 ## 1. Crear lo propio de producción
 - Una base Turso nueva y vacía. No usar la de pruebas ni la de la app oficial.
 - Un almacén Vercel Blob nuevo y **privado**.
