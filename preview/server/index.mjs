@@ -1,6 +1,9 @@
 import {cifrar113,registrar113} from './cierre113'
 import {restaurar96} from './restore96'
 import {aplicacion112,rutas112} from './equipo112'
+import {aplicacionDiseno116,atender116,sincronizar116} from './diseno116'
+import {drizzle} from 'drizzle-orm/libsql/web'
+import * as esquema from '../../src/db/schema'
 import {aislar115} from './piloto100.mjs'
 import {privado96} from './backup96.ts'
 import {almacen96} from './pilot96.ts'
@@ -13,6 +16,7 @@ import {get,put,list} from '@vercel/blob'
 import {Readable} from 'node:stream'
 const e=process.env
 let client
+let copiado116=-1
 const database=()=>client??=createClient({url:e.V81_TURSO_URL,authToken:e.V81_TURSO_TOKEN})
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store')
@@ -21,16 +25,17 @@ export default async function handler(req,res){
  try{
  const url=new URL(req.url,'https://localhost')
  const ruta=Object.keys(rutas112).find(k=>'/api/'+rutas112[k]===url.pathname)
- const op=ruta||url.searchParams.get('op')
+ const diseno=url.pathname.startsWith('/api/diseno/')
+ const op=diseno?'diseno116':ruta||url.searchParams.get('op')
  if(ruta&&url.searchParams.has('op')&&url.searchParams.get('op')!==ruta)return res.writeHead(400).end('{}')
  if(url.pathname==='/api/salud'&&req.method==='GET'&&allowed(e))return res.end(JSON.stringify({ok:true,version:'11.5',entorno:e.VERCEL_ENV}))
- if(!op||!['GET','PUT','POST'].includes(req.method)||req.headers['sec-fetch-site']==='cross-site')return res.writeHead(403).end('{}')
+ if(!op||!(diseno?['GET','PUT','POST','PATCH','DELETE']:['GET','PUT','POST']).includes(req.method)||req.headers['sec-fetch-site']==='cross-site')return res.writeHead(403).end('{}')
  const mime=req.headers['content-type']?.split(';')[0]
  let body=req.body
  if(req.method!=='GET'){
  if(body==null){const parts=[];let n=0;for await(const part of req){n+=part.length;if(n>4000000)return res.writeHead(413).end('{}');parts.push(part)}body=Buffer.concat(parts)}
  if(op==='file'&&typeof body==='string')body=Buffer.from(body,'base64')
- if(op!=='file'&&(typeof body==='string'||Buffer.isBuffer(body)))body=JSON.parse(body.toString())
+ if(op!=='file'&&(typeof body==='string'||Buffer.isBuffer(body)))body=body.length?JSON.parse(body.toString()):null
  }
  const clave=req.headers['x-eo-key']
  const cookie='__Host-eo115'
@@ -51,6 +56,15 @@ export default async function handler(req,res){
   activa=await piloto(e,database(),null,token,{action:'verificar',unificada:true})
   identidad=activa.id
   if(req.headers['x-eo-actor']&&req.headers['x-eo-actor']!==identidad)return res.writeHead(401).end('{}')
+  if(diseno){
+   if(req.method!=='GET'&&req.headers['sec-fetch-site']==='cross-site')return res.writeHead(403).end('{}')
+   const dbDiseno=drizzle(database(),{schema:esquema})
+   const fila=await acceso().leer94()
+   if(copiado116!==Number(fila.revision)){await sincronizar116(dbDiseno,JSON.parse(fila.payload).mats);copiado116=Number(fila.revision)}
+   const r=await atender116(aplicacionDiseno116(dbDiseno,{id:identidad,area:activa.area}),req.method,url,req.method==='GET'?undefined:body)
+   res.writeHead(r.status)
+   return res.end(await r.text())
+  }
   if(Object.hasOwn(rutas112,op)){
    if(op==='saldo115'?req.method!=='PUT':req.method!=='GET'&&!(op==='state'&&req.method==='PUT'))return res.writeHead(405).end('{}')
    const app=aplicacion112(database(),activa,settings(e).users)
