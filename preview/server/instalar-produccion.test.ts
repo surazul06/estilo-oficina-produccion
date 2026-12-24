@@ -51,3 +51,12 @@ test('no instala sobre una base que ya tiene tablas',async()=>{
   await expect(instalarNueva(c)).rejects.toThrow('no está vacía')
  }finally{c.close()}
 })
+
+test('la rama de ensayo usa recursos propios, nunca los de prueba ni los oficiales',()=>{
+ const ensayo={...env,VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'claude/project-thread-vlyev2',EO_PILOTO_PRODUCCION:undefined}
+ expect(allowed(ensayo)).toBe(true)
+ expect(settings(ensayo)).toMatchObject({sql:true,files:true})
+ expect(settings({...ensayo,V81_TURSO_URL:'libsql://eo-v81-pruebas-surazul06.aws-sa-east-1.turso.io'}).sql).toBe(false)
+ expect(settings({...ensayo,TURSO_DATABASE_URL:ensayo.V81_TURSO_URL}).sql).toBe(false)
+ expect(settings({...ensayo,V81_TURSO_URL:undefined,V81_TURSO_TOKEN:undefined}).sql).toBe(false)
+})

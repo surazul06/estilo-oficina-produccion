@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "bun install",
-  "buildCommand": "bun run build",
+  "installCommand": "node preview/prepare.mjs && bun install --frozen-lockfile",
+  "buildCommand": "bunx vite build --config preview/vite.config.ts",
   "outputDirectory": "dist",
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },

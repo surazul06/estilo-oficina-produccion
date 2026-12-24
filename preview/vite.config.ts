@@ -4,7 +4,7 @@ import {defineConfig} from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwind from '@tailwindcss/vite'
 import {resolve,dirname} from 'node:path'
-import {produccion} from './server/entorno.mjs'
+import {produccion,propia} from './server/entorno.mjs'
 
 // Reutilizar las pantallas de la aplicación, con datos locales solo en esta compilación.
 export default defineConfig({
@@ -18,12 +18,12 @@ export default defineConfig({
       }
     },
     transformIndexHtml(html){
-      return html.replace(/<link rel="manifest".*?\/>/,'').replace('<title>Estilo Oficina</title>','<meta http-equiv="Content-Security-Policy" content="connect-src \'self\'; img-src https://encrypted-tbn0.gstatic.com https://encrypted-tbn1.gstatic.com https://encrypted-tbn2.gstatic.com https://encrypted-tbn3.gstatic.com \'self\' blob: data:; form-action \'none\'; object-src \'none\'"><title>'+(produccion(process.env)?'Estilo Oficina':'Estilo Oficina · V11.5 de prueba')+'</title>')
+      return html.replace(/<link rel="manifest".*?\/>/,'').replace('<title>Estilo Oficina</title>','<meta http-equiv="Content-Security-Policy" content="connect-src \'self\'; img-src https://encrypted-tbn0.gstatic.com https://encrypted-tbn1.gstatic.com https://encrypted-tbn2.gstatic.com https://encrypted-tbn3.gstatic.com \'self\' blob: data:; form-action \'none\'; object-src \'none\'"><title>'+(produccion(process.env)?'Estilo Oficina':'Estilo Oficina · de prueba')+'</title>')
     },
     closeBundle(){
       if(process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='codex/almacen-v8-preview')
         execFileSync('node',['preview/compile92.mjs'],{stdio:'inherit'})
-      if(produccion(process.env))execFileSync('node',['preview/compile-produccion.mjs'],{stdio:'inherit'})
+      if(propia(process.env))execFileSync('node',['preview/compile-produccion.mjs'],{stdio:'inherit'})
     },
     generateBundle(_,bundle){
       this.emitFile({type:'asset',fileName:'avisos100/worker.js',source:readFileSync('preview/web/avisos100.js','utf8')})
