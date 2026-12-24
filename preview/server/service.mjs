@@ -15,18 +15,22 @@ import {validateCatalog} from './bom87.mjs'
 import {searchImages,storeImage} from './serper.mjs'
 import {createHash} from 'node:crypto'
 const hash=s=>createHash('sha256').update(s).digest('hex')
-export const branch='codex/almacen-v8-preview'
+import {allowed,produccion,branch} from './entorno.mjs'
+export {allowed,produccion,branch}
 export const storeId='store_tB5Z9lsU5wPY3IFg'
+const basePruebas='libsql://eo-v81-pruebas-surazul06.aws-sa-east-1.turso.io'
 const fail=status=>{throw Object.assign(Error('Solicitud rechazada'),{status})}
 export function settings(e){
  let users=[]
  try{users=JSON.parse(e.V81_USERS||'[]').filter(u=>/^[a-z0-9._-]{1,48}$/i.test(u.id)&&/^[0-9a-f]{64}$/.test(u.hash)&&['admin','editor','consulta'].includes(u.role))}catch{}
- const sql=!!(e.V81_TURSO_TOKEN&&e.V81_TURSO_URL==='libsql://eo-v81-pruebas-surazul06.aws-sa-east-1.turso.io'&&e.V81_TURSO_URL!==e.TURSO_DATABASE_URL&&e.V81_TURSO_TOKEN!==e.TURSO_AUTH_TOKEN)
- const files=!!(e.V81_BLOB_TOKEN?.startsWith('vercel_blob_rw_'+storeId.slice(6)+'_')&&e.V81_BLOB_TOKEN!==e.BLOB_READ_WRITE_TOKEN)
+ const prod=produccion(e)
+ const distinta=!!(e.V81_TURSO_TOKEN&&e.V81_TURSO_URL!==e.TURSO_DATABASE_URL&&e.V81_TURSO_TOKEN!==e.TURSO_AUTH_TOKEN)
+ // En producción la base y el almacén son nuevos y propios: nunca los de prueba ni los de la app oficial.
+ const sql=distinta&&(prod?/^libsql:\/\/[a-z0-9.-]+$/i.test(e.V81_TURSO_URL||'')&&e.V81_TURSO_URL!==basePruebas:e.V81_TURSO_URL===basePruebas)
+ const propio=!!e.V81_BLOB_TOKEN&&e.V81_BLOB_TOKEN!==e.BLOB_READ_WRITE_TOKEN
+ const dePruebas=!!e.V81_BLOB_TOKEN?.startsWith('vercel_blob_rw_'+storeId.slice(6)+'_')
+ const files=propio&&(prod?e.V81_BLOB_TOKEN.startsWith('vercel_blob_rw_')&&!dePruebas:dePruebas)
  return {users,sql,files,images:!!e.V81_SERPER_KEY?.trim()&&e.V81_SERPER_KEY!==e.SERPER_API_KEY}
-}
-export function allowed(e){
- return e.VERCEL_ENV==='preview'&&e.VERCEL_GIT_COMMIT_REF===branch
 }
 // Only an administrator may change commercial terms. Warehouse editors can receive against an approved order.
 function terms(data){

@@ -23,7 +23,7 @@ export default async function handler(req,res){
  const ruta=Object.keys(rutas112).find(k=>'/api/'+rutas112[k]===url.pathname)
  const op=ruta||url.searchParams.get('op')
  if(ruta&&url.searchParams.has('op')&&url.searchParams.get('op')!==ruta)return res.writeHead(400).end('{}')
- if(url.pathname==='/api/salud'&&req.method==='GET'&&allowed(e))return res.end(JSON.stringify({ok:true,version:'11.5',entorno:'preview'}))
+ if(url.pathname==='/api/salud'&&req.method==='GET'&&allowed(e))return res.end(JSON.stringify({ok:true,version:'11.5',entorno:e.VERCEL_ENV}))
  if(!op||!['GET','PUT','POST'].includes(req.method)||req.headers['sec-fetch-site']==='cross-site')return res.writeHead(403).end('{}')
  const mime=req.headers['content-type']?.split(';')[0]
  let body=req.body

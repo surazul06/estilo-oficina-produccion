@@ -17,7 +17,7 @@ export async function ensayar(origen,d,exportar?: (consulta:any,api:any)=>Promis
  const consulta=async(sql,args=[])=>(await cliente.execute({sql,args})).rows
  const insertar=(tabla,fila)=>consulta('INSERT INTO '+tabla+' ('+Object.keys(fila).join(',')+') VALUES ('+Object.keys(fila).map(()=>'?').join(',')+')',Object.values(fila).map(x=>x??null))
  const datos=stage(d,true),productos=d.products87||[],ops=d.production86||[],pedidos=d.orders||[]
- verificar(!datos.issues.length&&d.mats.length&&d.sample===false)
+ verificar(!datos.issues.length&&d.sample===false)
  const tareas=replay(d).tasks,actor='operador-rc',avisos=new Set<string>()
  const materiales=new Map(d.mats.map(m=>[m.id,m] as const))
  const area=area103

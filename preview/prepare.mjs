@@ -1,7 +1,8 @@
 // Solo durante la instalación de esta vista previa de Vercel.
 // Si faltan las variables del sistema, detener el despliegue.
 import {writeFileSync, readdirSync} from 'node:fs'
-if (process.env.VERCEL_ENV !== 'preview' || process.env.VERCEL_GIT_COMMIT_REF !== 'codex/almacen-v8-preview') {
+import {allowed} from './server/entorno.mjs'
+if (!allowed(process.env)) {
   throw Error('Esta rama de evaluación solo admite su propio despliegue Preview.')
 }
 const functions = readdirSync('api').filter(n=>!['entrada.ts','funcion.test.ts','index.mjs'].includes(n))
