@@ -4,6 +4,7 @@ import {estimate,requirements} from './estimate88'
 import {current,expand,title,updateProduct} from '../server/bom87.mjs'
 import {createOP,prepare} from './coverage86'
 import {team,session,storage,write} from './session81'
+import {esDiseno116,llamarDiseno116} from './diseno116'
 import {clean,unitKey,logChange,identity} from './quality83'
 import {documentar107} from './diciembre107'
 import {readGear,mergeGear} from './gear'
@@ -23,7 +24,7 @@ import {analizarCargaStock} from '../../src/domain/carga-stock'
 import {puede,puedeVerPrecios} from '../../src/domain/permisos'
 import {rol,area} from './sesion'
 import {urlArchivo,subirArchivo} from './subida'
-export class ErrorApi extends Error{}
+export class ErrorApi extends Error{status:number;mensaje:string;constructor(status:number,mensaje:string){super(mensaje);this.name='ErrorApi';this.status=status;this.mensaje=mensaje}}
 const now=()=>new Date().toISOString(),uid=()=>crypto.randomUUID(),sum=(xs,f)=>redondear2(xs.reduce((t,x)=>t+f(x),0)),eq=(x,y)=>norm(x||'')===norm(y||'')
 const check=(ok,msg='Operación no disponible')=>{if(!ok)throw Error(msg)}
 const allow=action=>check(puede(rol,action),'Cambia al rol autorizado para esta operación.')
@@ -70,6 +71,7 @@ export function totals(d){
  return {ks,history,prov}
 }
 export async function api(path,opt={}){
+ if(esDiseno116(path))return llamarDiseno116(path,opt,ErrorApi as any)
  const u=new URL(path,location.origin),q=u.searchParams,route=u.pathname.slice(5),[type,id,act,sub,op]=route.split('/'),method=opt.method||'GET',input=type!='stock'&&id!='importar'&&typeof opt.body=='string'?JSON.parse(opt.body):{},d=db(),before=storage.getItem(key),{mats,orders,docs}=d,{ks,history,prov}=totals(d),m=mats.find(x=>x.id==id),p=orders.find(x=>x.id==id)
  const all=orders.flatMap(p=>p.lineas.map(l=>({l,p}))),pairs=all.flatMap(v=>v.l.compras.map(k=>({...v,k}))),visible=puedeVerPrecios(rol)
  const subset=(x)=>visible?x:{...x,lineas:x.lineas.map(({compras,cotizaciones,...l})=>l)}

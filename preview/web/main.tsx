@@ -17,6 +17,9 @@ const Suppliers=lazy(()=>import('./Supply85').then(m=>({default:m.Suppliers})))
 const Prices=lazy(()=>import('./Supply85').then(m=>({default:m.Prices})))
 const Finance=lazy(()=>import('./Supply85').then(m=>({default:m.Finance})))
 const PurchasePrint=lazy(()=>import('./Supply85').then(m=>({default:m.PurchasePrint})))
+const Modelos=lazy(()=>import('../../src/web/pages/Modelos').then(m=>({default:m.Modelos})))
+const Modelo=lazy(()=>import('../../src/web/pages/Modelo').then(m=>({default:m.Modelo})))
+const Checklists=lazy(()=>import('../../src/web/pages/Checklists').then(m=>({default:m.Checklists})))
 const Facturas=lazy(()=>import('../../src/web/pages/Facturas').then(m=>({default:m.Facturas})))
 import {api,db,totals,key} from './api'
 import {rol} from './sesion'
@@ -70,6 +73,7 @@ function Module(){
  <Route path="/productos/:id?/:mode?" element={<Catalog/>}/>
  <Route path="/planta/:id?" element={<Plant/>}/>
  <Route path="/produccion/:id?" element={<Factory/>}/>
+ <Route path="/modelos" element={<Modelos/>}/><Route path="/modelos/:id" element={<Modelo/>}/><Route path="/checklists" element={<Checklists/>}/>
  <Route element={<Supply/>}>
  <Route path="/compras" element={<Board/>}/><Route path="/pedidos" element={<Board/>}/>
  <Route path="/pedidos/nuevo/:mid" element={<Request/>}/><Route path="/pedidos/nuevo" element={<Request/>}/><Route path="/pedidos/:id" element={<Order/>}/>
