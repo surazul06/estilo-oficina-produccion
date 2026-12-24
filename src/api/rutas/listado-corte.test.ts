@@ -43,6 +43,15 @@ test("con formato=csv responde text/csv con la cabecera", async () => {
   expect((await res.text()).split("\n")[0]).toBe("cantidad,largo,ancho,respetarVeta,L1,L2,A1,A2,descripcion");
 });
 
+test("con formato=optimizador baja un CSV con el nombre del material y el color", async () => {
+  const { app, proyectoId, mel } = await entorno();
+  const res = await get(app, `/api/proyectos/${proyectoId}/listado-corte?materialId=${mel}&color=panela&formato=optimizador`);
+  expect(res.headers.get("content-disposition")).toContain("listado-para-optimizador.csv");
+  const lineas = (await res.text()).split("\n");
+  expect(lineas[0]).toBe("name,length,width,qty,material,grain,notes");
+  expect(lineas[1]).toMatch(/^Techo,400,450,21,.*panela,free,L1:grueso/);
+});
+
 test("otro color da un listado vacío; sin materialId → 400; proyecto inexistente → 404; sin sesión → 401", async () => {
   const { app, proyectoId, mel } = await entorno();
   expect(((await (await get(app, `/api/proyectos/${proyectoId}/listado-corte?materialId=${mel}&color=negro`)).json()) as { filas: unknown[] }).filas).toEqual([]);

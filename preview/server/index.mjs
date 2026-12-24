@@ -1,7 +1,7 @@
 import {cifrar113,registrar113} from './cierre113'
 import {restaurar96} from './restore96'
 import {aplicacion112,rutas112} from './equipo112'
-import {aplicacionDiseno116,atender116,sincronizar116} from './diseno116'
+import {aplicacionDiseno116,atender116,sincronizar116,cabeceras116} from './diseno116'
 import {drizzle} from 'drizzle-orm/libsql/web'
 import * as esquema from '../../src/db/schema'
 import {aislar115} from './piloto100.mjs'
@@ -25,7 +25,10 @@ export default async function handler(req,res){
  try{
  const url=new URL(req.url,'https://localhost')
  const ruta=Object.keys(rutas112).find(k=>'/api/'+rutas112[k]===url.pathname)
- const diseno=url.pathname.startsWith('/api/diseno/')
+ // Los enlaces de descarga de las pantallas oficiales (listado de corte, lista de compras) apuntan a /api/proyectos/...
+ const alias116=req.method==='GET'&&/^\/api\/proyectos\/[^/]+\/(listado-corte|compras)$/.test(url.pathname)
+ const diseno=alias116||url.pathname.startsWith('/api/diseno/')
+ if(alias116)url.pathname='/api/diseno/'+url.pathname.slice(5)
  const op=diseno?'diseno116':ruta||url.searchParams.get('op')
  if(ruta&&url.searchParams.has('op')&&url.searchParams.get('op')!==ruta)return res.writeHead(400).end('{}')
  if(url.pathname==='/api/salud'&&req.method==='GET'&&allowed(e))return res.end(JSON.stringify({ok:true,version:'11.5',entorno:e.VERCEL_ENV}))
@@ -62,6 +65,7 @@ export default async function handler(req,res){
    const fila=await acceso().leer94()
    if(copiado116!==Number(fila.revision)){await sincronizar116(dbDiseno,JSON.parse(fila.payload).mats);copiado116=Number(fila.revision)}
    const r=await atender116(aplicacionDiseno116(dbDiseno,{id:identidad,area:activa.area}),req.method,url,req.method==='GET'?undefined:body)
+   for(const [k,v] of Object.entries(cabeceras116(r)))res.setHeader(k,v)
    res.writeHead(r.status)
    return res.end(await r.text())
   }
