@@ -1,7 +1,7 @@
 // Llamadas de las pantallas oficiales de diseño al servidor del piloto (/api/diseno/...).
 import {session,team} from './session81'
 
-const RUTAS=/^\/api\/(yo|modelos|versiones|checklists|proyectos|items)(\/|$|\?)/
+const RUTAS=/^\/api\/(yo|modelos|versiones|checklists|proyectos|items|materiales|despachos)(\/|$|\?)/
 const PANTALLAS=/^#\/(modelos|checklists|diseno|proyectos\/[^/?]+)/
 
 /** Una pantalla oficial de diseño está abierta y la llamada es de las que atiende el servidor oficial. */

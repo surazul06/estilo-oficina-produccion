@@ -20,6 +20,14 @@ const PurchasePrint=lazy(()=>import('./Supply85').then(m=>({default:m.PurchasePr
 const Modelos=lazy(()=>import('../../src/web/pages/Modelos').then(m=>({default:m.Modelos})))
 const Modelo=lazy(()=>import('../../src/web/pages/Modelo').then(m=>({default:m.Modelo})))
 const Checklists=lazy(()=>import('../../src/web/pages/Checklists').then(m=>({default:m.Checklists})))
+const DProyectos=lazy(()=>import('../../src/web/pages/Proyectos').then(m=>({default:m.Proyectos})))
+const DProyecto=lazy(()=>import('../../src/web/pages/Proyecto').then(m=>({default:m.Proyecto})))
+const DItem=lazy(()=>import('../../src/web/pages/Item').then(m=>({default:m.Item})))
+const DDespiece=lazy(()=>import('../../src/web/pages/Despiece').then(m=>({default:m.Despiece})))
+const DRequerimiento=lazy(()=>import('../../src/web/pages/Requerimiento').then(m=>({default:m.Requerimiento})))
+const DOptimizacion=lazy(()=>import('../../src/web/pages/Optimizacion').then(m=>({default:m.Optimizacion})))
+const DTrabajoArea=lazy(()=>import('../../src/web/pages/TrabajoArea').then(m=>({default:m.TrabajoArea})))
+const DEtiquetas=lazy(()=>import('../../src/web/pages/Etiquetas').then(m=>({default:m.Etiquetas})))
 const Facturas=lazy(()=>import('../../src/web/pages/Facturas').then(m=>({default:m.Facturas})))
 import {api,db,totals,key} from './api'
 import {rol} from './sesion'
@@ -73,7 +81,7 @@ function Module(){
  <Route path="/productos/:id?/:mode?" element={<Catalog/>}/>
  <Route path="/planta/:id?" element={<Plant/>}/>
  <Route path="/produccion/:id?" element={<Factory/>}/>
- <Route path="/modelos" element={<Modelos/>}/><Route path="/modelos/:id" element={<Modelo/>}/><Route path="/checklists" element={<Checklists/>}/>
+ <Route path="/modelos" element={<Modelos/>}/><Route path="/modelos/:id" element={<Modelo/>}/><Route path="/checklists" element={<Checklists/>}/><Route path="/diseno" element={<DProyectos/>}/><Route path="/proyectos/:id" element={<DProyecto/>}/><Route path="/proyectos/:id/items/:itemId" element={<DItem/>}/><Route path="/proyectos/:id/items/:itemId/despiece" element={<DDespiece/>}/><Route path="/proyectos/:id/requerimiento" element={<DRequerimiento/>}/><Route path="/proyectos/:id/optimizacion" element={<DOptimizacion/>}/><Route path="/proyectos/:id/trabajo" element={<DTrabajoArea/>}/><Route path="/proyectos/:id/etiquetas" element={<DEtiquetas/>}/>
  <Route element={<Supply/>}>
  <Route path="/compras" element={<Board/>}/><Route path="/pedidos" element={<Board/>}/>
  <Route path="/pedidos/nuevo/:mid" element={<Request/>}/><Route path="/pedidos/nuevo" element={<Request/>}/><Route path="/pedidos/:id" element={<Order/>}/>

@@ -1,7 +1,7 @@
 import {cifrar113,registrar113} from './cierre113'
 import {restaurar96} from './restore96'
 import {aplicacion112,rutas112} from './equipo112'
-import {aplicacionDiseno116,atender116} from './diseno116'
+import {aplicacionDiseno116,atender116,sincronizar116} from './diseno116'
 import {drizzle} from 'drizzle-orm/libsql/web'
 import * as esquema from '../../src/db/schema'
 import {aislar115} from './piloto100.mjs'
@@ -16,6 +16,7 @@ import {get,put,list} from '@vercel/blob'
 import {Readable} from 'node:stream'
 const e=process.env
 let client
+let copiado116=-1
 const database=()=>client??=createClient({url:e.V81_TURSO_URL,authToken:e.V81_TURSO_TOKEN})
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store')
@@ -57,7 +58,10 @@ export default async function handler(req,res){
   if(req.headers['x-eo-actor']&&req.headers['x-eo-actor']!==identidad)return res.writeHead(401).end('{}')
   if(diseno){
    if(req.method!=='GET'&&req.headers['sec-fetch-site']==='cross-site')return res.writeHead(403).end('{}')
-   const r=await atender116(aplicacionDiseno116(drizzle(database(),{schema:esquema}),{id:identidad,area:activa.area}),req.method,url,req.method==='GET'?undefined:body)
+   const dbDiseno=drizzle(database(),{schema:esquema})
+   const fila=await acceso().leer94()
+   if(copiado116!==Number(fila.revision)){await sincronizar116(dbDiseno,JSON.parse(fila.payload).mats);copiado116=Number(fila.revision)}
+   const r=await atender116(aplicacionDiseno116(dbDiseno,{id:identidad,area:activa.area}),req.method,url,req.method==='GET'?undefined:body)
    res.writeHead(r.status)
    return res.end(await r.text())
   }
