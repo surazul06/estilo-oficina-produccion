@@ -1,3 +1,4 @@
+import {HuellaClave} from './HuellaClave'
 import {replica} from './session81'
 import {AbrirReplica,Banda,Control} from './Replica92'
 import {useEffect,useState} from 'react'
@@ -153,6 +154,7 @@ export function Team(){
  const url=URL.createObjectURL(new Blob([storage.getItem(key)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='respaldo-v112.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
  }}>Descargar copia sin adjuntos</button><button className="sub" onClick={exit}>Cerrar sesión</button></div></div>:
  info?.users&&info?.sql?<form className="box vform" onSubmit={enter}><h2>Inventario compartido</h2><label>Clave privada de pruebas<input name="key" type="password" autoComplete="current-password" autoCapitalize="none" spellCheck={false} aria-describedby="key-help" required/></label><p id="key-help">Pega la clave privada que guardaste al crear tu acceso. La huella SHA-256 solo sirve para la activación.</p><button disabled={loading} className="action">Entrar al inventario compartido</button></form>:<p className="box">El acceso compartido requiere una base de prueba y usuarios configurados. Puedes seguir trabajando en este navegador.</p>}
+ {!team&&<HuellaClave/>}
  {!team&&<PersonalKey/>}
  <p role="alert">{msg}</p><Link to="/almacen">← Volver al catálogo</Link></section>
 }
