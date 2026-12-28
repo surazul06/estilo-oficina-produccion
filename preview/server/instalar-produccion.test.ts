@@ -60,3 +60,9 @@ test('la rama de ensayo usa recursos propios, nunca los de prueba ni los oficial
  expect(settings({...ensayo,TURSO_DATABASE_URL:ensayo.V81_TURSO_URL}).sql).toBe(false)
  expect(settings({...ensayo,V81_TURSO_URL:undefined,V81_TURSO_TOKEN:undefined}).sql).toBe(false)
 })
+
+test('se acepta el token con el nombre que pone Vercel, sin reemplazar uno ya puesto',async()=>{
+ const {normalizar}=await import('./entorno.mjs')
+ expect(normalizar({V81_BLOB_READ_WRITE_TOKEN:'nuevo'}).V81_BLOB_TOKEN).toBe('nuevo')
+ expect(normalizar({V81_BLOB_TOKEN:'propio',V81_BLOB_READ_WRITE_TOKEN:'nuevo'}).V81_BLOB_TOKEN).toBe('propio')
+})

@@ -16,3 +16,8 @@ export function propia(e){
 export function allowed(e){
  return e.VERCEL_ENV==='preview'&&e.VERCEL_GIT_COMMIT_REF===branch||propia(e)
 }
+// Vercel nombra el token <prefijo>_READ_WRITE_TOKEN al conectar un Blob; se acepta con el prefijo V81_BLOB.
+export function normalizar(e){
+ if(!e.V81_BLOB_TOKEN&&e.V81_BLOB_READ_WRITE_TOKEN)e.V81_BLOB_TOKEN=e.V81_BLOB_READ_WRITE_TOKEN
+ return e
+}

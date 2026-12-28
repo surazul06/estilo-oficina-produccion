@@ -6,7 +6,7 @@ import {almacen96} from './pilot96'
 import {aislar115} from './piloto100.mjs'
 import {migraciones} from './runtime92'
 import {settings} from './service.mjs'
-import {propia,ensayo} from './entorno.mjs'
+import {propia,ensayo,normalizar} from './entorno.mjs'
 
 const vacio={sample:false,mats:[],orders:[],docs:[],imports:[],pieces:[],moves:[],tools:[],pendingLengths:[],cutLog:[]}
 const marca='eo_produccion'
@@ -30,7 +30,7 @@ export async function instalarNueva(c,ahora=new Date().toISOString()){
 }
 
 if(import.meta.main){
- const e=process.env
+ const e=normalizar(process.env)
  if(!propia(e)||!settings(e).sql||!settings(e).files||!settings(e).users.length||!/^[a-f0-9]{64}$/.test(e.EO113_BACKUP_KEY||'')){
   console.error('Faltan variables del piloto (base, archivos, usuarios o clave de respaldo)')
   // El ensayo se publica igual, sin datos, hasta que estén las variables. Producción se detiene.

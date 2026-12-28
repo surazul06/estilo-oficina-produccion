@@ -1,3 +1,4 @@
+import {normalizar} from './entorno.mjs'
 import {cifrar113,registrar113} from './cierre113'
 import {restaurar96} from './restore96'
 import {aplicacion112,rutas112} from './equipo112'
@@ -14,7 +15,7 @@ import {serve} from './service.mjs'
 import {createClient} from '@libsql/client/web'
 import {get,put,list} from '@vercel/blob'
 import {Readable} from 'node:stream'
-const e=process.env
+const e=normalizar(process.env)
 let client
 let copiado116=-1
 const database=()=>client??=createClient({url:e.V81_TURSO_URL,authToken:e.V81_TURSO_TOKEN})
