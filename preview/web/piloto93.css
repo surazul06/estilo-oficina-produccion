@@ -1,0 +1,33 @@
+html body:has(.p93){padding:0;margin:0;background:#f2f6fa}body:has(.p93) #root{max-width:none;width:100%}
+.p93{color:#173349;font:15px/1.5 system-ui;min-height:100vh;background:#f2f6fa;overflow-wrap:anywhere}
+.p93 header,.p93 .top,.p93 article,.p93 footer,.p93 nav,.p93 .info{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.p93 header{background:#122e40;color:white;padding:14px max(4%,calc((100% - 1100px)/2));font-size:18px}
+.p93 header small{color:#ffae68}
+.p93 main{max-width:1100px;width:92%;margin:auto;padding:22px 0 70px}
+.p93 .top{margin:16px 0}
+.p93 h1{font-size:clamp(24px,4vw,34px);font-weight:750;letter-spacing:-1px}
+.p93 h2{font-size:19px;font-weight:700}
+.p93 small,.p93 p{font-size:13px;color:#536778;margin:5px 0}
+.p93 article small{display:block}
+.p93 .info{background:#def2ec;color:#08624f;border-radius:10px;padding:14px;font-size:13px}
+.p93 nav,.p93 footer{justify-content:flex-start;gap:7px}
+.p93 nav{margin:24px 0 16px}
+.p93 button,.p93 input,.p93 select{border:1px solid #cbd7de;background:white;min-height:43px;font-size:14px;padding:9px 14px;border-radius:9px;color:#173349;max-width:100%}
+.p93 button{font-weight:600;cursor:pointer}
+.p93 button:hover{border-color:#15806c}
+.p93 button:disabled{opacity:.55}
+.p93 button[aria-pressed=true],.p93 .prim{background:#14374c;color:white;border-color:#14374c}
+.p93 nav strong{color:#0b846a;margin-left:4px}
+.p93 [aria-pressed=true] strong{color:#ffab67}
+.p93 section,.p93 form{border:1px solid #dbe4ea;border-radius:14px;padding:12px 20px;background:white;margin-bottom:15px}
+.p93 form{max-width:580px;padding:23px}
+.p93 input[type=search]{flex:1 1 250px}
+.p93 article{padding:15px 0}
+.p93 article+article{border-top:1px solid #e5ebee}
+.p93 article>div{flex:1 1 220px}
+.p93 article>strong{min-width:145px}
+.p93 article~.vacio{display:none}
+.p93 label{display:block;margin:17px 0;font-weight:600}
+.p93 label>*{display:block;width:100%;margin-top:6px}
+.p93 [role=alert],.p93 [role=status]{padding:12px;background:#fff1dc;color:#79430e;border-radius:10px}
+@media(max-width:600px){.p93 main{padding-top:5px}.p93 section{padding:8px 14px}.p93 article>div{flex-basis:100%}.p93 button{padding:9px 10px;font-size:13px}.p93 header{font-size:15px}.p93 nav{margin:15px 0}.p93 footer{width:100%}.p93 footer button{flex:1}}

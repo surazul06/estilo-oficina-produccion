@@ -10,7 +10,7 @@ interface Movimiento {
 
 const TIPOS: Record<string, string> = {
   recepcion: "Recepción de compra", anulacion_recepcion: "Recepción anulada", ajuste_manual: "Ajuste de stock",
-  carga_csv: "Carga desde CSV", carga_excel: "Carga desde Excel",
+  carga_csv: "Carga desde CSV", carga_excel: "Carga desde Excel", conteo: "Conteo físico",
 };
 const numero = (n: number) => new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 }).format(n);
 

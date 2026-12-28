@@ -1,0 +1,41 @@
+.g98{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.g98 header,.g98 nav,.filtros98,.fin98 div,.kpis98 a{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.g98 header{margin:24px 0 18px}.g98 h1{margin:4px 0}.g98 header label{width:min(390px,44%);font-size:12px;color:var(--muted)}
+.g98 select,.filtros98 button{display:block;max-width:100%;border:1px solid var(--line);border-radius:10px;background:white;color:var(--navy);min-height:46px;padding:8px 13px;font-size:14px}
+.g98 header select{width:100%;margin-top:4px}.g98 nav{justify-content:flex-start;gap:0;border-bottom:1px solid var(--line);margin-bottom:18px}
+.g98 nav a,.atajos98 a,.mas98,.ir98{display:inline-flex;align-items:center;justify-content:center;min-height:44px;font-weight:650;color:#145870}
+.g98 nav a{padding:0 18px;border-bottom:3px solid transparent;color:var(--muted)}.g98 nav a[aria-current]{border-color:#eb8238;color:var(--navy)}
+.kpis98,.cols98,.fila98,.alerta98,.evento98{display:grid;gap:16px;align-items:center}
+.kpis98{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:16px}
+.kpis98 a,.fin98{border:1px solid var(--line);background:white;padding:18px;border-radius:15px}
+.kpis98 a{align-items:start;flex-direction:column;gap:4px;color:#435b6d;font-weight:540}
+.kpis98 b{font-size:29px;font-weight:750;color:var(--navy);letter-spacing:-1px}
+.kpis98 a:nth-child(2) b{color:#af372b}.kpis98 a:nth-child(3) b{color:#965300}
+.cols98{grid-template-columns:minmax(270px,1fr) minmax(0,2fr);align-items:start;margin-bottom:16px}
+.fin98{background:#123449;color:white;padding:22px}.g98 .fin98 h2{color:white;margin:0 0 15px}
+.fin98 div{border-top:1px solid #ffffff28;padding:15px 0;flex-wrap:wrap;color:#d7e4ee}
+.fin98 strong{font-size:18px;color:white}.g98 .fin98 p{color:#bfd3df;font-size:13px}
+.g98 .panel90{margin:0 0 16px;min-width:0}.g98 .cols98 .panel90{margin:0}
+.fila98,.alerta98,.evento98{padding:14px 0;border-top:1px solid var(--line);grid-template-columns:2fr 1fr 1fr auto}
+.fila98 progress{display:block;width:100%;height:9px;margin:6px 0;accent-color:#07806e}
+.alerta98{grid-template-columns:auto minmax(0,2fr) minmax(0,1fr) auto;gap:12px}
+.alerta98>span{font-size:12px;background:#edf3fa;color:#32587a;border-radius:7px;padding:5px 8px;font-weight:650;justify-self:start}
+.alerta98 :is([data-tipo=Retrasos],[data-tipo=Bloqueos]){color:#a43127;background:#fff0ed}
+.alerta98 [data-tipo=Faltantes]{color:#955204;background:#fff3da}
+.ir98,.atajos98 a{background:#ecf4f6;border-radius:10px;padding:0 12px}.evento98{grid-template-columns:150px 1fr auto}
+.filtros98{justify-content:flex-start}.filtros98 button[aria-pressed=true]{background:#15394d;color:white}
+.atajos98{display:flex;gap:10px;margin-bottom:16px}.atajos98 a:first-child{color:white;background:#143e53}
+@media(max-width:1190px){.cols98{grid-template-columns:1fr}.fin98{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}.fin98 h2,.fin98 p{grid-column:1/-1}}
+@media(max-width:700px){
+ .atajos98{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.atajos98 a{font-size:13px;padding:0 5px}
+ .g98 header{align-items:stretch;flex-direction:column;margin-top:14px}.g98 header label{width:100%}
+ .g98 nav{position:sticky;top:0;z-index:9;background:var(--paper);padding-top:5px}.g98 nav a{padding:0;flex:1;font-size:13px}
+ .kpis98,.fila98,.alerta98{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .kpis98 a{padding:12px;font-size:13px}.kpis98 b{font-size:24px}.fin98{display:block;padding:16px}.fin98 div{padding:10px 0}
+ .fila98>div:first-child,.fila98>.mas98,.alerta98>div:nth-child(2){grid-column:1/-1}.fila98>.mas98{background:#f2f6f9;border-radius:8px}
+ .alerta98>span{grid-column:1/-1}.alerta98 .mas98{justify-content:start}.evento98{grid-template-columns:1fr auto;gap:4px}
+ .evento98>small{grid-column:1/-1}.filtros98>*{min-width:0;flex:1}.g98 .filtros98>*{padding:6px;font-size:13px}
+ .g98 header select,.g98 input{font-size:16px}.g98 .spread90{flex-wrap:wrap}
+ .top90 .menu90,.top90 button,.top90 .person90{min-height:44px;min-width:44px;justify-content:center}.top90{gap:2px}
+ .hub90 .g98 small,.g98 small{font-size:13px}.rail90 nav a{min-height:56px}
+}

@@ -1,0 +1,43 @@
+html:has(.rail90){--navy:#102e43;--paper:#f3f6f8;--muted:#53697a;--line:#dce5eb;--shadow:0 2px 4px #17354a06,0 6px 20px #19334403}
+body:has(.rail90) :is(button,a,input,textarea,select,summary):focus-visible{outline:3px solid #ed8b40;outline-offset:3px}
+body:has(.rail90) :is(.box85,.panel90,.box,.card7,.metric90,.vcard){border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+body:has(.rail90) :is(.primary85,.vmain,.action,.go90){background:#123d55;border-radius:11px;font-weight:650;min-height:44px}
+body:has(.rail90) :is(.light90,.soft85,.sub,.pick){border-radius:10px;min-height:42px}
+body:has(.rail90) :is(.buy85,.hub90,.v6,.v5,.seven) :is(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=color]),select,textarea){border-radius:10px;border-color:#cfdbe2;min-height:42px}
+body:has(.rail90) :is(.head85,.head90){align-items:center;gap:14px;flex-wrap:wrap}
+body:has(.rail90) :is(.nav88,.nav7){scroll-padding:10px;scrollbar-width:thin;max-width:100%;overflow-x:auto}
+body:has(.rail90) :is(.nav88 button,.nav7 a){min-height:44px;flex-shrink:0}
+body:has(.rail90) .rail90{scrollbar-width:thin}
+@media(min-width:1061px){body:has(.rail90) .rail90{background:#102d41;padding-top:22px}body:has(.rail90) .rail90 :is(nav,.tools90) a{padding-block:10px}.rail90 .tools90{border-top:1px solid #ffffff21;margin-top:12px}.rail90 .label90{letter-spacing:1.5px}.rail90 a:hover{background:#26485f}}
+.top90 .campana99{position:relative;margin:0 0 0 10px;justify-content:center;background:white;border:1px solid var(--line);padding:0;min-width:42px;min-height:42px}
+.campana99 b{position:absolute;right:-5px;top:-5px;background:#bd421e;color:white;padding:1px 5px;border-radius:20px;font-size:11px}
+.bandeja99{margin:0 0 0 auto;inset:0;width:min(420px,100%);height:100dvh;max-height:100dvh;max-width:100vw;border:none;background:white;color:var(--navy);padding:24px;overflow:auto;overflow-wrap:anywhere}
+.bandeja99::backdrop{background:#0f2b4266}.top90 .bandeja99 button,.bandeja99 button,.calendario99 button{margin:0;border:1px solid var(--line);padding:9px 13px;border-radius:10px;min-height:44px;font-weight:600;color:var(--navy);background:#f1f6f8}
+.bandeja99 a{display:grid;gap:3px;padding:14px 0;border-top:1px solid var(--line);margin-top:8px}.bandeja99 summary,.proyecto99 summary{cursor:pointer;padding:13px 0;font-weight:650;color:#126252}
+.bandeja99 label{display:flex;align-items:center;gap:10px;min-height:42px}.bandeja99 input{width:18px;height:18px;accent-color:#08745f}
+.bandeja99 p,.bandeja99 small{color:#546a7d;font-size:13px;margin:12px 0}.bandeja99 h2{font-size:21px;font-weight:700}
+.aviso99{position:fixed;top:75px;right:18px;background:#123d55;color:white;padding:14px;border-radius:12px;z-index:65;pointer-events:none}
+.numeros99{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:10px;margin-top:16px}.numeros99>div{border-radius:12px;padding:14px;background:#f1f5f8;color:#455f72;font-size:13px}
+.numeros99 b{display:block;font-size:clamp(16px,1.5vw,22px);margin-top:4px;letter-spacing:-.4px;color:inherit}.numeros99 .ganancia99{background:#ddf5eb;color:#076451}.numeros99 .perdida99{background:#ffede8;color:#a43a28}
+.proyecto99 .alta94{margin-top:18px;background:#f4f7f9;padding:14px;border-radius:14px}.proyecto99 .spread90{flex-wrap:wrap}
+.mandos99,.leyenda99{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.mandos99 input,.mandos99 select{min-width:0;max-width:100%;padding:8px 11px;background:white;border:1px solid var(--line)}
+.leyenda99{gap:12px;font-size:13px;margin:16px 0}.calendario99 [data-estado]{--barra:#457abc}.calendario99 [data-estado="Bloqueada"]{--barra:#b64230}.calendario99 [data-estado="En curso"]{--barra:#6843aa}.calendario99 [data-estado="Terminada"]{--barra:#07836a}.calendario99 [data-estado="Vencida"]{--barra:#b96904}
+.leyenda99 span:before{content:'';display:inline-block;width:10px;height:10px;border-radius:4px;margin-right:6px;background:var(--barra)}
+.scroll99{overflow:auto;border-radius:12px;border:1px solid var(--line);max-height:63vh}
+.row99{display:grid;grid-template-columns:216px 1fr;border-top:1px solid var(--line);font-size:13px}.row99:first-child{border:0;background:#eff4f7;position:sticky;top:0;z-index:4}
+.row99>:first-child{padding:12px;position:sticky;left:0;background:white;border-right:1px solid var(--line);z-index:2}.row99:first-child b{background:#eff4f7}.row99:hover>div{background-color:#f5f9fc}
+.fechas99{display:flex;text-align:center;font-weight:650}.fechas99 span{flex:1;padding:12px 0;border-right:1px solid var(--line)}.fechas99 .hoy99{color:white;background:#16435d}
+.pista99{position:relative;background-image:linear-gradient(to right,transparent calc(100% - 1px),var(--line) 0)}.pista99 span{position:absolute;top:calc(50% - 12px);height:24px;border-radius:6px;background:var(--barra);min-width:4px}
+.vacio99{text-align:center;padding:32px 0}.vacio99 a{margin-left:14px}
+@media(max-width:760px){
+ .top90 button.campana99{margin:0;border:none;background:transparent}
+ body:has(.rail90) .top90{gap:0}.top90 .person90{min-width:36px}.top90 button{flex:none}
+ body:has(.rail90) :is(.v5,.v6,.seven,.buy85,.hub90) :is(input:not([type=checkbox],[type=radio]),textarea,select){font-size:16px;min-height:44px}
+ .g98 nav{overflow:auto;scrollbar-width:thin}.g98 nav a{white-space:nowrap;min-width:76px;font-size:13px}.g98 nav a:nth-child(2){min-width:92px}
+ .g98 .mandos99 select{flex:1 1 100px}.mandos99 input{flex:1 1 140px}.g98 .mandos99 select:last-child{flex-basis:100%}
+ .numeros99{grid-template-columns:1fr 1fr}.numeros99>div:last-child{grid-column:1/-1}
+ .row99{grid-template-columns:144px 1fr}.row99>:first-child{padding:9px}.row99 small{font-size:12px}
+ .atajos98{grid-template-columns:1fr 1fr}.bandeja99{padding:18px 16px calc(30px + env(safe-area-inset-bottom))}
+}
+@media(max-width:360px){body:has(.rail90) .top90>b:before{content:'Estilo';font-size:16px}}
+@media print{.campana99,.aviso99,.mandos99,.g98 nav{display:none!important}.scroll99{overflow:visible;max-height:none}}

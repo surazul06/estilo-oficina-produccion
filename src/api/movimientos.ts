@@ -3,7 +3,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "../db/cliente";
 import { movimientoStock, stock } from "../db/schema";
 
-type Tipo = "ajuste_manual" | "carga_csv" | "carga_excel";
+type Tipo = "ajuste_manual" | "carga_csv" | "carga_excel" | "conteo";
 type FilaStock = typeof stock.$inferSelect;
 
 /**

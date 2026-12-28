@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { puede } from "../../domain/permisos";
 import { normalizarTexto } from "../../domain/texto";
 import { esUnidadEntera } from "../../domain/unidades";
@@ -117,6 +117,17 @@ export function NuevoPedido() {
   const [lineas, setLineas] = useState<Linea[]>([]);
   // Cada línea lleva una clave propia: con el índice como key, quitar una del medio reutilizaría los campos de otra.
   const siguienteClave = useRef(0);
+  const [parametros] = useSearchParams();
+  const desdeFicha = parametros.get("material");
+  const agregado = useRef(false);
+  useEffect(() => {
+    if (!desdeFicha || agregado.current) return;
+    const m = materiales.datos?.find(v => v.id === desdeFicha);
+    if (!m) return;
+    agregado.current = true;
+    const clave = siguienteClave.current++;
+    setLineas(ls => [...ls, { clave, materialId:m.id, nombre:m.nombre, unidad:m.unidadCompra, color:"", cantidad:"" }]);
+  }, [desdeFicha, materiales.datos]);
   const [creandoMaterial, setCreandoMaterial] = useState(false);
   const [nota, setNota] = useState("");
   const [error, setError] = useState<string | null>(null);

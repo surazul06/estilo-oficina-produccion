@@ -9,6 +9,7 @@ import { Despiece } from "./pages/Despiece";
 import { Etiquetas } from "./pages/Etiquetas";
 import { Item } from "./pages/Item";
 import { Login } from "./pages/Login";
+import { Conteo } from "./pages/Conteo";
 import { Materiales } from "./pages/Materiales";
 import { Modelo } from "./pages/Modelo";
 import { Modelos } from "./pages/Modelos";
@@ -73,6 +74,7 @@ export function App() {
           </Route>
           <Route path="/modelos/:id" element={<Modelo />} />
           <Route path="/almacen" element={<Materiales />} />
+          <Route path="/almacen/conteo" element={<Conteo />} />
           <Route path="/materiales" element={<Navigate to="/almacen" replace />} />
           <Route path="/checklists" element={<Checklists />} />
           <Route path="*" element={<p className="text-gray-700">Esta página no existe</p>} />
