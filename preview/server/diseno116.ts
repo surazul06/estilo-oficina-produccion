@@ -54,3 +54,12 @@ export async function sincronizar116(db:any,mats:any[]){
  }
  return filas.length
 }
+
+/** Las descargas (CSV) conservan su tipo y su nombre de archivo; todo lo demás sale como JSON. */
+export function cabeceras116(r:{headers:{get:(n:string)=>string|null}}){
+ const tipo=r.headers.get('content-type')
+ const salida:Record<string,string>={'Content-Type':tipo&&/^(application\/json|text\/csv)/.test(tipo)?tipo:'application/json'}
+ const nombre=r.headers.get('content-disposition')
+ if(nombre&&/^attachment; filename="[^"\r\n]+"$/.test(nombre))salida['Content-Disposition']=nombre
+ return salida
+}

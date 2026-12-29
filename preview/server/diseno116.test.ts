@@ -1,6 +1,6 @@
 import {test,expect} from 'bun:test'
 import {crearDbMemoria} from '../../src/db/cliente'
-import {aplicacionDiseno116,atender116,sincronizar116} from './diseno116'
+import {aplicacionDiseno116,atender116,sincronizar116,cabeceras116} from './diseno116'
 
 const pedir=(app,m,ruta,cuerpo?)=>atender116(app,m,new URL('https://x/api/diseno/'+ruta),cuerpo)
 
@@ -44,4 +44,11 @@ test('V11.6 · los materiales del piloto se copian al diseño oficial sin duplic
  expect(mel.tipo).toBe('tablero')
  expect(mel.stock.map(s=>s.cantidad).sort()).toEqual([1,3])
  expect((await pedir(app,'POST','materiales',{nombre:'x'})).status).toBe(403)
+})
+
+test('V11.6 · las descargas conservan su tipo y nombre; un tipo raro sale como JSON',()=>{
+ const r=(t,d)=>({headers:{get:n=>n==='content-type'?t:n==='content-disposition'?d:null}})
+ expect(cabeceras116(r('text/csv; charset=utf-8','attachment; filename="listado.csv"'))).toEqual({'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="listado.csv"'})
+ expect(cabeceras116(r('text/html','inline'))).toEqual({'Content-Type':'application/json'})
+ expect(cabeceras116(r(null,'attachment; filename="a"\r\nX: 1'))).toEqual({'Content-Type':'application/json'})
 })

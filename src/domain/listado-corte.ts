@@ -71,3 +71,18 @@ export function aCsv(filas: FilaListado[]): string {
   const lineas = filas.map((f) => [f.cantidad, f.largoMm, f.anchoMm, f.respetarVeta ? "si" : "no", f.cantoL1 ?? "", f.cantoL2 ?? "", f.cantoA1 ?? "", f.cantoA2 ?? "", celda(f.descripcion)].join(","));
   return [cabecera, ...lineas].join("\n") + "\n";
 }
+
+/**
+ * Listado listo para pegar o importar en un optimizador de planchas (columnas habituales: name,length,width,qty,material,grain,notes).
+ * `grain` es «lock» cuando la pieza respeta la veta y «free» si se puede girar. Los cantos van en notes: L = largo, A = ancho.
+ */
+export function aCsvOptimizador(filas: FilaListado[], material: string): string {
+  const cabecera = "name,length,width,qty,material,grain,notes";
+  const lineas = filas.map((f, i) => {
+    const cantos = ([["L1", f.cantoL1], ["L2", f.cantoL2], ["A1", f.cantoA1], ["A2", f.cantoA2]] as const)
+      .filter(([, c]) => c).map(([lado, c]) => `${lado}:${c}`).join(" ");
+    const nombre = f.descripcion.split(" / ")[0] || `Pieza ${i + 1}`;
+    return [celda(nombre), f.largoMm, f.anchoMm, f.cantidad, celda(material), f.respetarVeta ? "lock" : "free", celda(cantos)].join(",");
+  });
+  return [cabecera, ...lineas].join("\n") + "\n";
+}

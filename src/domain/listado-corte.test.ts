@@ -70,3 +70,17 @@ test("una cantidad de ítem 0 o decimal lanza error", () => {
   expect(() => filas([item({ cantidad: 0 })])).toThrow();
   expect(() => filas([item({ cantidad: 2.5 })])).toThrow();
 });
+
+import { aCsvOptimizador } from "./listado-corte";
+test("CSV para optimizador: columnas habituales, veta como lock/free y cantos en notes", () => {
+  const csv = aCsvOptimizador([
+    { cantidad: 21, largoMm: 400, anchoMm: 450, respetarVeta: true, cantoL1: "grueso", cantoL2: "grueso", cantoA1: null, cantoA2: "delgado", descripcion: "Techo / Tapa" },
+    { cantidad: 3, largoMm: 363, anchoMm: 301, respetarVeta: false, cantoL1: null, cantoL2: null, cantoA1: null, cantoA2: null, descripcion: "FC, frente" },
+  ], "Melamina 18 mm panela");
+  expect(csv.split("\n")).toEqual([
+    "name,length,width,qty,material,grain,notes",
+    "Techo,400,450,21,Melamina 18 mm panela,lock,L1:grueso L2:grueso A2:delgado",
+    '"FC, frente",363,301,3,Melamina 18 mm panela,free,',
+    "",
+  ]);
+});

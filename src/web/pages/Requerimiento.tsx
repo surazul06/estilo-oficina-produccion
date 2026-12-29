@@ -144,6 +144,9 @@ export function Requerimiento() {
                     {m?.tipo === "tablero" && (
                       <a className="text-sm text-blue-700 hover:underline" href={`/api/proyectos/${id}/listado-corte?materialId=${encodeURIComponent(l.materialId)}${l.color ? `&color=${encodeURIComponent(l.color)}` : ""}&formato=csv`}>Descargar listado de piezas (CSV)</a>
                     )}
+                    {m?.tipo === "tablero" && (
+                      <a className="text-sm text-blue-700 hover:underline" href={`/api/proyectos/${id}/listado-corte?materialId=${encodeURIComponent(l.materialId)}${l.color ? `&color=${encodeURIComponent(l.color)}` : ""}&formato=optimizador`}>Descargar para un optimizador de corte (CSV)</a>
+                    )}
                   </span>
                 </Celda>
               </Fila>
