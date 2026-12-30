@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Db } from "../db/cliente";
-import { accesorioModelo, avanceEstacion, avanceItem, despacho, modelo, pieza, versionModelo } from "../db/schema";
+import { accesorioModelo, avanceEstacion, avanceItem, despacho, itemProyecto, modelo, pieza, versionModelo } from "../db/schema";
 import { areasDeItem, avanceProyecto, porcentajeItem, tiempoRestante } from "../domain/avance";
 import { resumenDespacho } from "../domain/despacho";
 import { ESTACIONES, resumenDeArea } from "../domain/estaciones";
@@ -8,7 +8,7 @@ import { necesidadesPorItem } from "../domain/explosion";
 import { avisoDeAreas, avisoDeTipo, tipoDeMueble } from "../domain/tipo-mueble";
 import type { Area } from "../domain/tipos";
 import type { AlmacenArchivos } from "./archivos";
-import { calcularRequerimiento, cargarCalculo, comprometidoDeOtros } from "./calculo";
+import { requerimientosDe, type Calculo, type calcularRequerimiento } from "./calculo";
 import { urlsDeArchivos } from "./imagenes";
 import type { Config } from "./tipos";
 
@@ -33,28 +33,40 @@ export async function unidadesListas(db: Db, it: { id: string; cantidad: number;
 export const visibleParaPlanta = (estado: string, config: Config) =>
   config.liberacionActiva ? estado === "liberado" : estado === "aprobado_tecnico" || estado === "liberado";
 
-export async function calcularAvance(db: Db, almacen: AlmacenArchivos, config: Config, proyectoId: string) {
-  const calculo = await cargarCalculo(db, proyectoId);
-  const ahora = new Date();
-  const requerimiento = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, proyectoId));
-  const itemIds = calculo.items.map((i) => i.id);
-  const filas = itemIds.length ? await db.select().from(avanceItem).where(inArray(avanceItem.itemId, itemIds)) : [];
-  const despachos = itemIds.length ? await db.select({ itemId: despacho.itemId, cantidad: despacho.cantidad }).from(despacho).where(and(inArray(despacho.itemId, itemIds), isNull(despacho.anuladoEn))) : [];
-  const estaciones = itemIds.length ? await db.select().from(avanceEstacion).where(inArray(avanceEstacion.itemId, itemIds)) : [];
-
+/** El avance de varios proyectos, con las mismas consultas que para uno. */
+export async function calcularAvances(db: Db, almacen: AlmacenArchivos, config: Config, proyectoIds: string[]) {
+  const calculados = await requerimientosDe(db, config, proyectoIds);
+  const todos = [...calculados.values()].flatMap((x) => x.calculo.items);
+  const deLosProyectos = db.select({ id: itemProyecto.id }).from(itemProyecto).where(inArray(itemProyecto.proyectoId, proyectoIds));
   // Modelo de cada ítem, para mostrar su nombre y su foto referencial.
-  const versionIds = [...new Set(calculo.items.map((i) => i.versionCongeladaId ?? i.versionModeloId).filter((v): v is string => !!v))];
-  const versiones = versionIds.length ? await db.select({ id: versionModelo.id, modeloId: versionModelo.modeloId }).from(versionModelo).where(inArray(versionModelo.id, versionIds)) : [];
-  const modelos = versiones.length ? await db.select().from(modelo).where(inArray(modelo.id, [...new Set(versiones.map((v) => v.modeloId))])) : [];
-  // Áreas del modelo de cada ítem (también de los que aún no se aprueban, que no traen componentes en el cálculo).
-  const [piezasModelo, accesoriosModelo] = versionIds.length
-    ? await Promise.all([
-      db.select({ version: pieza.versionModeloId, origen: pieza.area }).from(pieza).where(inArray(pieza.versionModeloId, versionIds)),
-      db.select({ version: accesorioModelo.versionModeloId, origen: accesorioModelo.area }).from(accesorioModelo).where(inArray(accesorioModelo.versionModeloId, versionIds)),
-    ])
-    : [[], []];
-  const urls = await urlsDeArchivos(db, almacen, [...modelos.map((m) => m.imagenArchivoId), ...calculo.materiales.map((m) => m.imagenArchivoId), ...calculo.items.flatMap((i) => [i.imagenArchivoId, i.fichaArchivoId])]);
+  const versionIds = [...new Set(todos.map((i) => i.versionCongeladaId ?? i.versionModeloId).filter((v): v is string => !!v))];
+  const [filas, despachos, estaciones, modelos, piezasModelo, accesoriosModelo] = await Promise.all([
+    db.select().from(avanceItem).where(inArray(avanceItem.itemId, deLosProyectos)),
+    db.select({ itemId: despacho.itemId, cantidad: despacho.cantidad }).from(despacho).where(and(inArray(despacho.itemId, deLosProyectos), isNull(despacho.anuladoEn))),
+    db.select().from(avanceEstacion).where(inArray(avanceEstacion.itemId, deLosProyectos)),
+    versionIds.length ? db.select({ versionId: versionModelo.id, nombre: modelo.nombre, categoria: modelo.categoria, imagenArchivoId: modelo.imagenArchivoId }).from(versionModelo).innerJoin(modelo, eq(modelo.id, versionModelo.modeloId)).where(inArray(versionModelo.id, versionIds)) : [],
+    // Áreas del modelo de cada ítem (también de los que aún no se aprueban, que no traen componentes en el cálculo).
+    versionIds.length ? db.selectDistinct({ version: pieza.versionModeloId, origen: pieza.area }).from(pieza).where(inArray(pieza.versionModeloId, versionIds)) : [],
+    versionIds.length ? db.selectDistinct({ version: accesorioModelo.versionModeloId, origen: accesorioModelo.area }).from(accesorioModelo).where(inArray(accesorioModelo.versionModeloId, versionIds)) : [],
+  ]);
+  const materiales = [...calculados.values()][0]?.calculo.materiales ?? [];
+  const urls = await urlsDeArchivos(db, almacen, [...modelos.map((m) => m.imagenArchivoId), ...materiales.map((m) => m.imagenArchivoId), ...todos.flatMap((i) => [i.imagenArchivoId, i.fichaArchivoId])]);
+  const leido = { filas, despachos, estaciones, modelos: new Map(modelos.map((m) => [m.versionId, m])), areasModelo: [...piezasModelo, ...accesoriosModelo], urls };
+  return new Map([...calculados].map(([id, x]) => [id, { ...armarAvance(config, x.calculo, x.requerimiento, leido), requerimiento: x.requerimiento }]));
+}
 
+export async function calcularAvance(db: Db, almacen: AlmacenArchivos, config: Config, proyectoId: string) {
+  const { requerimiento: _r, ...avance } = (await calcularAvances(db, almacen, config, [proyectoId])).get(proyectoId)!;
+  return avance;
+}
+
+interface Leido {
+  filas: (typeof avanceItem.$inferSelect)[]; despachos: { itemId: string; cantidad: number }[]; estaciones: (typeof avanceEstacion.$inferSelect)[];
+  modelos: Map<string, { nombre: string; categoria: string; imagenArchivoId: string | null }>; areasModelo: { version: string; origen: Area }[]; urls: Map<string, string>;
+}
+
+function armarAvance(config: Config, calculo: Calculo, requerimiento: ReturnType<typeof calcularRequerimiento>, { filas, despachos, estaciones, modelos, areasModelo: areasDeModelos, urls }: Leido) {
+  const ahora = new Date();
   const necesidades = necesidadesPorItem(calculo.itemsCalculo.filter((i) => visibleParaPlanta(i.estado, config)), requerimiento.lineas, calculo.materiales.map((m) => ({ id: m.id, nombre: m.nombre, factorConversion: m.factorConversion, merma: m.merma })));
   const material = new Map(calculo.materiales.map((m) => [m.id, m]));
 
@@ -67,8 +79,8 @@ export async function calcularAvance(db: Db, almacen: AlmacenArchivos, config: C
     const resumenes = new Map(areas.map((ar) => [ar, resumenDeArea(ar, Object.fromEntries(estaciones.filter((e) => e.itemId === it.id && e.area === ar).map((e) => [e.estacion, e.terminadas])), it.cantidad)]));
     const terminadas = Object.fromEntries(areas.map((ar) => [ar, resumenes.get(ar)!.equivalente])) as Partial<Record<Area, number>>;
     const versionDelItem = it.versionCongeladaId ?? it.versionModeloId;
-    const areasModelo = areasDeItem([...piezasModelo, ...accesoriosModelo].filter((x) => x.version === versionDelItem));
-    const mod = modelos.find((m) => m.id === versiones.find((v) => v.id === (it.versionCongeladaId ?? it.versionModeloId))?.modeloId);
+    const areasModelo = areasDeItem(areasDeModelos.filter((x) => x.version === versionDelItem));
+    const mod = versionDelItem ? modelos.get(versionDelItem) : undefined;
     // Si el modelo es de otro tipo de mueble (un anaquel con el modelo de una mesa), su foto no sirve para este ítem.
     const avisoTipo = mod ? avisoDeTipo(it.descripcion, mod) : null;
     return {

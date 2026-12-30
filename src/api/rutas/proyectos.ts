@@ -10,7 +10,9 @@ import { avisoDeTipo } from "../../domain/tipo-mueble";
 import { guardia, requiereSesion } from "../auth-middleware";
 import type { Db } from "../../db/cliente";
 import type { Deps, VariablesApp } from "../tipos";
-import { verificarImagen } from "../imagenes";
+import { calcularAvances } from "../avance";
+import { resumenDeMateriales } from "../calculo";
+import { verificarImagenes } from "../imagenes";
 import { leerCuerpo } from "../validar";
 
 const ProyectoNuevo = z.object({
@@ -44,30 +46,39 @@ const ImportarProyecto = z.object({
 });
 export const ItemCambio = ItemBase.partial();
 
+interface VersionConModelo { id: string; numero: number; estado: string; codigo: string; categoria: string; nombre: string }
+/** Todas las versiones con su modelo: se leen una vez y sirven para enlazar y comprobar muchos ítems. */
+const versionesConModelo = (db: Db): Promise<VersionConModelo[]> =>
+  db.select({ id: versionModelo.id, numero: versionModelo.numero, estado: versionModelo.estado, codigo: modelo.codigo, categoria: modelo.categoria, nombre: modelo.nombre })
+    .from(versionModelo).innerJoin(modelo, eq(modelo.id, versionModelo.modeloId));
+
 /** La versión validada más reciente del modelo cuyo código es el dado (sin distinguir mayúsculas ni espacios), o null si no hay. */
-export async function versionPorCodigo(db: Db, codigo: string | null | undefined, descripcion?: string): Promise<string | null> {
+function versionDeCodigo(versiones: VersionConModelo[], codigo: string | null | undefined, descripcion?: string): string | null {
   const limpio = (codigo ?? "").trim().toLowerCase();
   if (limpio === "") return null;
-  const filas = await db.select({ id: versionModelo.id, numero: versionModelo.numero, estado: versionModelo.estado, codigo: modelo.codigo })
-    .from(versionModelo).innerJoin(modelo, eq(modelo.id, versionModelo.modeloId));
-  const id = filas.filter((v) => v.estado === "validada" && v.codigo.trim().toLowerCase() === limpio).sort((a, b) => b.numero - a.numero)[0]?.id ?? null;
-  if (!id) return null;
+  const v = versiones.filter((x) => x.estado === "validada" && x.codigo.trim().toLowerCase() === limpio).sort((a, b) => b.numero - a.numero)[0];
   // Si el modelo de ese código es de otro tipo de mueble que el ítem, no se enlaza solo: mejor sin despiece que con uno equivocado.
-  try { await verificarVersion(db, id, descripcion); } catch { return null; }
-  return id;
+  return v && !(descripcion && avisoDeTipo(descripcion, v)) ? v.id : null;
 }
+export const versionPorCodigo = async (db: Db, codigo: string | null | undefined, descripcion?: string): Promise<string | null> =>
+  (codigo ?? "").trim() === "" ? null : versionDeCodigo(await versionesConModelo(db), codigo, descripcion);
 
 /** La versión debe existir y, si se da la descripción del ítem, su modelo debe ser del mismo tipo de mueble (un anaquel no lleva el modelo de una mesa). */
-export async function verificarVersion(db: Db, versionModeloId: string | null | undefined, descripcion?: string): Promise<void> {
-  if (!versionModeloId) return;
-  const [v] = await db.select({ categoria: modelo.categoria, nombre: modelo.nombre }).from(versionModelo)
-    .innerJoin(modelo, eq(modelo.id, versionModelo.modeloId)).where(eq(versionModelo.id, versionModeloId));
+function comprobarVersion(v: { categoria: string; nombre: string } | undefined, descripcion?: string): void {
   if (!v) throw new ErrorDominio("La versión de modelo no existe");
   const aviso = descripcion ? avisoDeTipo(descripcion, v) : null;
   if (aviso) throw new ErrorDominio(aviso, "conflicto");
 }
+export async function verificarVersion(db: Db, versionModeloId: string | null | undefined, descripcion?: string): Promise<void> {
+  if (!versionModeloId) return;
+  const [v] = await db.select({ categoria: modelo.categoria, nombre: modelo.nombre }).from(versionModelo)
+    .innerJoin(modelo, eq(modelo.id, versionModelo.modeloId)).where(eq(versionModelo.id, versionModeloId));
+  comprobarVersion(v, descripcion);
+}
 
-export function rutasProyectos({ db, almacen }: Deps) {
+const estadoDeLista = (c: Context) => (c.req.query("estado") === "archivado" ? "archivado" : "activo");
+
+export function rutasProyectos({ db, almacen, config }: Deps) {
   const r = new Hono<{ Variables: VariablesApp }>();
 
   r.post("/", guardia("proyecto.crear"), async (c) => {
@@ -77,30 +88,36 @@ export function rutasProyectos({ db, almacen }: Deps) {
 
   // Por defecto solo los activos; con ?estado=archivado, los archivados. Archivar no borra nada: se puede restaurar.
   r.get("/", requiereSesion, async (c) =>
-    c.json(await db.select().from(proyecto).where(eq(proyecto.estado, c.req.query("estado") === "archivado" ? "archivado" : "activo"))));
+    c.json(await db.select().from(proyecto).where(eq(proyecto.estado, estadoDeLista(c)))));
+
+  // Lo que la lista muestra de cada proyecto (avance, días que faltan y materiales), de todos en un solo pedido.
+  r.get("/resumenes", requiereSesion, async (c) => {
+    const ids = (await db.select({ id: proyecto.id }).from(proyecto).where(eq(proyecto.estado, estadoDeLista(c)))).map((p) => p.id);
+    return c.json([...await calcularAvances(db, almacen, config, ids)].map(([id, a]) => ({ id, general: a.general, diasRestantes: a.tiempo.diasRestantes, ...resumenDeMateriales(a.requerimiento.lineas) })));
+  });
 
   // Crea el proyecto y todos sus ítems de una vez (por ejemplo, leídos de una Orden de Pedido). Todo o nada.
   r.post("/importar", guardia("proyecto.crear"), async (c) => {
     const cuerpo = await leerCuerpo(c, ImportarProyecto);
     const { proyecto: datos, archivoFuenteId } = cuerpo;
     // Un ítem sin modelo elegido se enlaza solo con el modelo que tenga su mismo código.
-    const items = await Promise.all(cuerpo.items.map(async (i) => ({ ...i, versionModeloId: i.versionModeloId ?? (await versionPorCodigo(db, i.codigo, i.descripcion)) })));
+    const conocidas = cuerpo.items.some((i) => i.versionModeloId || i.codigo) ? await versionesConModelo(db) : [];
+    const items = cuerpo.items.map((i) => ({ ...i, versionModeloId: i.versionModeloId ?? versionDeCodigo(conocidas, i.codigo, i.descripcion) }));
     if (datos.codigoOp) {
       const [igual] = await db.select({ id: proyecto.id }).from(proyecto).where(eq(proyecto.codigoOp, datos.codigoOp));
       if (igual) throw new ErrorDominio(`Ya existe un proyecto con la OP ${datos.codigoOp}`, "conflicto");
     }
     const versiones = [...new Set(items.map((i) => i.versionModeloId).filter((v): v is string => !!v))];
     if (versiones.length > 0) {
-      const existen = await db.select({ id: versionModelo.id }).from(versionModelo).where(inArray(versionModelo.id, versiones));
-      const faltan = versiones.filter((v) => !existen.some((e) => e.id === v));
-      if (faltan.length > 0) throw new ErrorDominio("Una de las versiones de modelo no existe");
-      for (const i of items) if (i.versionModeloId) await verificarVersion(db, i.versionModeloId, i.descripcion);
+      const porId = new Map(conocidas.map((v) => [v.id, v]));
+      if (versiones.some((v) => !porId.has(v))) throw new ErrorDominio("Una de las versiones de modelo no existe");
+      for (const i of items) if (i.versionModeloId) comprobarVersion(porId.get(i.versionModeloId), i.descripcion);
     }
     if (archivoFuenteId) {
       const [a] = await db.select({ id: archivo.id }).from(archivo).where(eq(archivo.id, archivoFuenteId));
       if (!a) throw new ErrorDominio("El archivo de la OP no existe: súbelo primero");
     }
-    for (const id of new Set(items.flatMap((i) => [i.imagenArchivoId, i.fichaArchivoId]).filter((x): x is string => !!x))) await verificarImagen(db, id);
+    await verificarImagenes(db, items.flatMap((i) => [i.imagenArchivoId, i.fichaArchivoId]).filter((x): x is string => !!x));
     // La biblioteca se llena sola: si el modelo enlazado aún no tenía foto, usa la de este ítem (no pisa una existente).
     // Se resuelve antes y se escribe dentro del mismo lote: o se guarda todo, o nada (nunca «falló» con el proyecto ya creado).
     const dueños = versiones.length > 0 ? await db.select({ id: versionModelo.id, modeloId: versionModelo.modeloId }).from(versionModelo).where(inArray(versionModelo.id, versiones)) : [];
@@ -170,11 +187,9 @@ export function rutasProyectos({ db, almacen }: Deps) {
         [optimizado.archivoId, optimizado], [modelo.imagenArchivoId, modelo], [versionModelo.planoArchivoId, versionModelo], [material.imagenArchivoId, material],
       ] as const) marcar(await db.select({ a: columna }).from(tabla as never).where(inArray(columna, candidatos)));
       const sueltos = (await db.select().from(archivo).where(inArray(archivo.id, candidatos))).filter((a) => !enUso.has(a.id));
-      for (const a of sueltos) {
-        await db.delete(archivo).where(eq(archivo.id, a.id));
-        await almacen.borrar?.(a.clave, a.url).catch(() => {});
-        borrados += 1;
-      }
+      if (sueltos.length) await db.delete(archivo).where(inArray(archivo.id, sueltos.map((a) => a.id)));
+      await Promise.all(sueltos.map((a) => almacen.borrar?.(a.clave, a.url).catch(() => {})));
+      borrados = sueltos.length;
     }
     return c.json({ eliminado: proyectoId, items: itemIds.length, archivos: borrados });
   });

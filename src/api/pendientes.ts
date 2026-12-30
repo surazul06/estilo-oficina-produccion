@@ -4,8 +4,8 @@ import { compra, lineaPedido, pedido, proyecto, recepcion } from "../db/schema";
 import { pendientesDe, type HechosPedido, type HechosProyecto } from "../domain/pendientes";
 import type { RolSesion } from "../domain/tipos";
 import type { AlmacenArchivos } from "./archivos";
-import { calcularAvance } from "./avance";
-import { calcularRequerimiento, cargarCalculo, comprometidoDeOtros } from "./calculo";
+import { calcularAvances } from "./avance";
+import { resumenDeMateriales } from "./calculo";
 import type { Config } from "./tipos";
 
 /** Los pedidos de materiales con el estado de cada línea: lo pedido, lo comprado y lo recibido (sin anuladas). `proyectoActivo` es false si su proyecto está archivado. */
@@ -25,16 +25,14 @@ async function cargarPedidos(db: Db): Promise<HechosPedido[]> {
 /** Lo que hay pendiente para un rol en todos los proyectos activos. */
 export async function cargarPendientes(db: Db, almacen: AlmacenArchivos, config: Config, rol: RolSesion) {
   const activos = await db.select().from(proyecto).where(eq(proyecto.estado, "activo"));
-  const hechos: HechosProyecto[] = [];
-  for (const p of activos) {
-    const avance = await calcularAvance(db, almacen, config, p.id);
-    const { lineas } = calcularRequerimiento(await cargarCalculo(db, p.id), config, await comprometidoDeOtros(db, config, p.id));
-    hechos.push({
+  const [avances, pedidos] = await Promise.all([calcularAvances(db, almacen, config, activos.map((p) => p.id)), cargarPedidos(db)]);
+  const hechos = activos.map((p): HechosProyecto => {
+    const avance = avances.get(p.id)!;
+    return {
       id: p.id, nombre: p.nombre, codigoOp: p.codigoOp, diasRestantes: avance.tiempo.diasRestantes, despachoCompleto: avance.despacho.completo,
-      materialesConFaltante: lineas.filter((l) => (l.faltante ?? 0) > 0).length,
-      materialesSinDatoStock: lineas.filter((l) => l.stock === null || l.stockDesactualizado).length,
+      ...resumenDeMateriales(avance.requerimiento.lineas),
       items: avance.items.map((i) => ({ id: i.itemId, estado: i.estado, porcentaje: i.porcentaje, cantidad: i.cantidad, despachadas: i.despachadas })),
-    });
-  }
-  return pendientesDe(rol, hechos, config, await cargarPedidos(db));
+    };
+  });
+  return pendientesDe(rol, hechos, config, pedidos);
 }

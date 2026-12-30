@@ -78,3 +78,14 @@ test("quien solo puede mirar no ve los botones de archivar", async () => {
   await screen.findByRole("heading", { name: "Cajoneras" });
   expect(screen.queryByRole("button", { name: "Archivar proyecto" })).toBeNull();
 });
+
+test("la lista pide los datos de todos los proyectos de una vez, no uno por uno", async () => {
+  await conProyectos();
+  const pedidos: string[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = ((e: RequestInfo | URL, i?: RequestInit) => { pedidos.push(String(e)); return real(e, i); }) as typeof fetch;
+  montar("/proyectos");
+  await screen.findByText("Cajoneras");
+  await screen.findAllByText("0 de 0"); // ya llegó el resumen
+  expect(pedidos.filter((p) => p.startsWith("/api/proyectos")).sort()).toEqual(["/api/proyectos", "/api/proyectos/resumenes"]);
+});
