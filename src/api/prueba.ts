@@ -37,3 +37,16 @@ export async function contarConsultas(db: Deps["db"], f: () => Promise<unknown>)
   try { await f(); } finally { cliente.execute = original; }
   return n;
 }
+
+/** Cuántas consultas llega a haber en vuelo a la vez durante `f`. Con 1, la ruta espera cada una antes de lanzar la siguiente. */
+export async function consultasALaVez(db: Deps["db"], f: () => Promise<unknown>): Promise<number> {
+  const cliente = (db as unknown as { $client: { execute: (...a: unknown[]) => Promise<unknown> } }).$client;
+  const original = cliente.execute;
+  let ahora = 0, mayor = 0;
+  cliente.execute = async function (this: unknown, ...a: unknown[]) {
+    mayor = Math.max(mayor, ++ahora);
+    try { return await original.apply(this, a); } finally { ahora--; }
+  };
+  try { await f(); } finally { cliente.execute = original; }
+  return mayor;
+}

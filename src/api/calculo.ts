@@ -1,6 +1,7 @@
 import { and, eq, inArray, or } from "drizzle-orm";
 import type { Db } from "../db/cliente";
 import { accesorioModelo, cambioEstadoItem, itemProyecto, material, modelo, optimizado, pieza, proyecto, stock, versionModelo } from "../db/schema";
+import { agrupar } from "../domain/agrupar";
 import { ErrorDominio } from "../domain/errores";
 import type { ItemCorte } from "../domain/listado-corte";
 import {
@@ -12,12 +13,6 @@ import { avisoDeTipo } from "../domain/tipo-mueble";
 import type { Config } from "./tipos";
 
 const aprobado = (estado: string) => estado === "aprobado_tecnico" || estado === "liberado";
-
-const agrupar = <T>(filas: T[], clave: (f: T) => string): Map<string, T[]> => {
-  const grupos = new Map<string, T[]>();
-  for (const f of filas) { const g = grupos.get(clave(f)); if (g) g.push(f); else grupos.set(clave(f), [f]); }
-  return grupos;
-};
 
 /** Carga de la base de datos lo que necesitan las funciones puras del dominio, de varios proyectos con las mismas consultas que para uno. */
 export async function cargarCalculos(db: Db, proyectoIds: string[]) {

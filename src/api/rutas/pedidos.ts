@@ -48,12 +48,14 @@ export function rutasPedidos({ db }: Deps) {
 
   /** Lo pedido, lo comprado y lo recibido (sin recepciones anuladas) de las líneas de los pedidos dados, en dos consultas agrupadas. */
   const totales = async (pedidoIds: string[]) => {
-    const compradas = await db.select({ lineaId: compra.lineaId, total: sql<number>`coalesce(sum(${compra.cantidad}), 0)` })
-      .from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
-      .where(and(inArray(lineaPedido.pedidoId, pedidoIds), isNull(compra.anuladaEn))).groupBy(compra.lineaId);
-    const recibidas = await db.select({ compraId: recepcion.compraId, total: sql<number>`coalesce(sum(${recepcion.cantidad}), 0)` })
-      .from(recepcion).innerJoin(compra, eq(recepcion.compraId, compra.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
-      .where(and(inArray(lineaPedido.pedidoId, pedidoIds), isNull(recepcion.anuladaEn), isNull(compra.anuladaEn))).groupBy(recepcion.compraId);
+    const [compradas, recibidas] = await Promise.all([
+      db.select({ lineaId: compra.lineaId, total: sql<number>`coalesce(sum(${compra.cantidad}), 0)` })
+        .from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
+        .where(and(inArray(lineaPedido.pedidoId, pedidoIds), isNull(compra.anuladaEn))).groupBy(compra.lineaId),
+      db.select({ compraId: recepcion.compraId, total: sql<number>`coalesce(sum(${recepcion.cantidad}), 0)` })
+        .from(recepcion).innerJoin(compra, eq(recepcion.compraId, compra.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
+        .where(and(inArray(lineaPedido.pedidoId, pedidoIds), isNull(recepcion.anuladaEn), isNull(compra.anuladaEn))).groupBy(recepcion.compraId),
+    ]);
     return { compradas: new Map(compradas.map((f) => [f.lineaId, Number(f.total)])), recibidas: new Map(recibidas.map((f) => [f.compraId, Number(f.total)])) };
   };
 
@@ -97,9 +99,12 @@ export function rutasPedidos({ db }: Deps) {
       .orderBy(desc(pedido.creadoEn), desc(sql`pedido.rowid`));
     if (filas.length === 0) return c.json([]);
     const ids = filas.map((p) => p.id);
-    const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(and(inArray(lineaPedido.pedidoId, ids), isNull(lineaPedido.anuladoEn)));
-    const compras = await db.select({ id: compra.id, lineaId: compra.lineaId }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(and(inArray(lineaPedido.pedidoId, ids), isNull(compra.anuladaEn)));
-    const { compradas, recibidas } = await totales(ids);
+    const [lineas, compras, sumas] = await Promise.all([
+      db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(and(inArray(lineaPedido.pedidoId, ids), isNull(lineaPedido.anuladoEn))),
+      db.select({ id: compra.id, lineaId: compra.lineaId }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(and(inArray(lineaPedido.pedidoId, ids), isNull(compra.anuladaEn))),
+      totales(ids),
+    ]);
+    const { compradas, recibidas } = sumas;
     const recibidoDeLinea = new Map<string, number>();
     for (const k of compras) recibidoDeLinea.set(k.lineaId, (recibidoDeLinea.get(k.lineaId) ?? 0) + (recibidas.get(k.id) ?? 0));
     const estados = new Map<string, ReturnType<typeof estadoLinea>[]>();
@@ -114,30 +119,31 @@ export function rutasPedidos({ db }: Deps) {
       id: pedido.id, solicitante: usuario.nombre, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, itemId: pedido.itemId, nota: pedido.nota, creadoEn: pedido.creadoEn, anuladoEn: pedido.anuladoEn,
     }).from(pedido).innerJoin(usuario, eq(pedido.solicitadoPor, usuario.id)).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)).where(eq(pedido.id, c.req.param("id")));
     if (!p) throw new ErrorDominio("Pedido no encontrado", "no_encontrado");
-    const lineas = await db.select({
-      id: lineaPedido.id, materialId: material.id, material: material.nombre, unidad: material.unidadCompra, color: lineaPedido.color, cantidad: lineaPedido.cantidad, nota: lineaPedido.nota,
-    }).from(lineaPedido).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(and(eq(lineaPedido.pedidoId, p.id), isNull(lineaPedido.anuladoEn))).orderBy(sql`linea_pedido.rowid`);
-    const compras = await db.select({
-      id: compra.id, lineaId: compra.lineaId, proveedorId: proveedor.id, proveedor: proveedor.nombre, cantidad: compra.cantidad, precioUnitario: compra.precioUnitario, incluyeIgv: compra.incluyeIgv, fecha: compra.fecha, anuladaEn: compra.anuladaEn,
-    }).from(compra).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
-      .where(eq(lineaPedido.pedidoId, p.id)).orderBy(sql`compra.rowid`);
-    const { recibidas } = await totales([p.id]);
-    // Cotizaciones vigentes de las líneas (solo para quien ve precios; las demás ni viajan).
-    const cotizaciones = verPrecios && lineas.length > 0 ? await db.select({
-      id: cotizacion.id, lineaId: cotizacion.lineaId, proveedor: proveedor.nombre, precioUnitario: cotizacion.precioUnitario, incluyeIgv: cotizacion.incluyeIgv,
-      cantidadDisponible: cotizacion.cantidadDisponible, plazoDias: cotizacion.plazoDias, referencia: cotizacion.referencia, fecha: cotizacion.fecha,
-    }).from(cotizacion).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id))
-      .where(and(eq(lineaPedido.pedidoId, p.id), isNull(cotizacion.anuladaEn))).orderBy(sql`cotizacion.rowid`) : [];
-    // Todas las recepciones (también las anuladas, marcadas) para poder anular una; solo viajan dentro de `compras`.
-    const recepciones = compras.length === 0 ? [] : await db.select({ id: recepcion.id, compraId: recepcion.compraId, cantidad: recepcion.cantidad, fecha: recepcion.fecha, anuladaEn: recepcion.anuladaEn })
-      .from(recepcion).where(inArray(recepcion.compraId, compras.map((k) => k.id))).orderBy(sql`recepcion.rowid`);
-
-    // Pagos y comprobantes vigentes de las compras (solo viajan a quien ve precios).
-    const idsCompra = compras.map((k) => k.id);
-    const pagos = verPrecios && idsCompra.length > 0 ? await db.select({ id: pago.id, compraId: pago.compraId, monto: pago.monto, fecha: pago.fecha, medio: pago.medio, nota: pago.nota })
-      .from(pago).where(and(inArray(pago.compraId, idsCompra), isNull(pago.anuladoEn))).orderBy(sql`pago.rowid`) : [];
-    const comprobantes = verPrecios && idsCompra.length > 0 ? await db.select({ compraId: comprobanteCompra.compraId, id: comprobante.id, tipo: comprobante.tipo, numero: comprobante.numero, monto: comprobante.monto, estado: comprobante.estado, archivoId: comprobante.archivoId })
-      .from(comprobanteCompra).innerJoin(comprobante, eq(comprobanteCompra.comprobanteId, comprobante.id)).where(and(inArray(comprobanteCompra.compraId, idsCompra), isNull(comprobante.anuladoEn))) : [];
+    // Todo lo del pedido se lee a la vez. Cotizaciones, pagos y comprobantes son solo para quien ve precios: a los demás ni se les consultan.
+    // Las recepciones vienen todas (también las anuladas, marcadas) para poder anular una; solo viajan dentro de `compras`.
+    const comprasDelPedido = db.select({ id: compra.id }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(eq(lineaPedido.pedidoId, p.id));
+    const [lineas, compras, sumas, cotizaciones, recepciones, pagos, comprobantes] = await Promise.all([
+      db.select({
+        id: lineaPedido.id, materialId: material.id, material: material.nombre, unidad: material.unidadCompra, color: lineaPedido.color, cantidad: lineaPedido.cantidad, nota: lineaPedido.nota,
+      }).from(lineaPedido).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(and(eq(lineaPedido.pedidoId, p.id), isNull(lineaPedido.anuladoEn))).orderBy(sql`linea_pedido.rowid`),
+      db.select({
+        id: compra.id, lineaId: compra.lineaId, proveedorId: proveedor.id, proveedor: proveedor.nombre, cantidad: compra.cantidad, precioUnitario: compra.precioUnitario, incluyeIgv: compra.incluyeIgv, fecha: compra.fecha, anuladaEn: compra.anuladaEn,
+      }).from(compra).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
+        .where(eq(lineaPedido.pedidoId, p.id)).orderBy(sql`compra.rowid`),
+      totales([p.id]),
+      (!verPrecios ? [] : db.select({
+        id: cotizacion.id, lineaId: cotizacion.lineaId, proveedor: proveedor.nombre, precioUnitario: cotizacion.precioUnitario, incluyeIgv: cotizacion.incluyeIgv,
+        cantidadDisponible: cotizacion.cantidadDisponible, plazoDias: cotizacion.plazoDias, referencia: cotizacion.referencia, fecha: cotizacion.fecha,
+      }).from(cotizacion).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id))
+        .where(and(eq(lineaPedido.pedidoId, p.id), isNull(cotizacion.anuladaEn))).orderBy(sql`cotizacion.rowid`)),
+      db.select({ id: recepcion.id, compraId: recepcion.compraId, cantidad: recepcion.cantidad, fecha: recepcion.fecha, anuladaEn: recepcion.anuladaEn })
+        .from(recepcion).where(inArray(recepcion.compraId, comprasDelPedido)).orderBy(sql`recepcion.rowid`),
+      (!verPrecios ? [] : db.select({ id: pago.id, compraId: pago.compraId, monto: pago.monto, fecha: pago.fecha, medio: pago.medio, nota: pago.nota })
+        .from(pago).where(and(inArray(pago.compraId, comprasDelPedido), isNull(pago.anuladoEn))).orderBy(sql`pago.rowid`)),
+      (!verPrecios ? [] : db.select({ compraId: comprobanteCompra.compraId, id: comprobante.id, tipo: comprobante.tipo, numero: comprobante.numero, monto: comprobante.monto, estado: comprobante.estado, archivoId: comprobante.archivoId })
+        .from(comprobanteCompra).innerJoin(comprobante, eq(comprobanteCompra.comprobanteId, comprobante.id)).where(and(inArray(comprobanteCompra.compraId, comprasDelPedido), isNull(comprobante.anuladoEn)))),
+    ]);
+    const { recibidas } = sumas;
 
     const salida = lineas.map((l) => {
       const suyas = compras.filter((k) => k.lineaId === l.id);

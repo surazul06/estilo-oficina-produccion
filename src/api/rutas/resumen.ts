@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { compra, comprobante, comprobanteCompra, lineaPedido, pago, pedido, proveedor, proyecto, recepcion } from "../../db/schema";
 import { estadoPago, redondear2, totalCompra } from "../../domain/pagos";
+import { agrupar } from "../../domain/agrupar";
 import { estadoLinea, estadoPedido } from "../../domain/pedidos";
 import { guardia } from "../auth-middleware";
 import type { Deps, VariablesApp } from "../tipos";
@@ -11,21 +12,27 @@ export function rutasResumen({ db }: Deps) {
   const r = new Hono<{ Variables: VariablesApp }>();
 
   r.get("/resumen-compras", guardia("resumen.ver"), async (c) => {
-    const pedidos = await db.select({ id: pedido.id, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, anuladoEn: pedido.anuladoEn })
-      .from(pedido).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id));
-    const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(isNull(lineaPedido.anuladoEn));
-    const compras = await db.select({ id: compra.id, lineaId: compra.lineaId, pedidoId: lineaPedido.pedidoId, proveedor: proveedor.nombre, cantidad: compra.cantidad, precio: compra.precioUnitario, igv: compra.incluyeIgv })
-      .from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).where(isNull(compra.anuladaEn));
-    const recibidas = new Map((await db.select({ compraId: recepcion.compraId, total: sql<number>`sum(${recepcion.cantidad})` }).from(recepcion).where(isNull(recepcion.anuladaEn)).groupBy(recepcion.compraId)).map((f) => [f.compraId, Number(f.total)]));
-    const pagadas = new Map((await db.select({ compraId: pago.compraId, total: sql<number>`sum(${pago.monto})` }).from(pago).where(isNull(pago.anuladoEn)).groupBy(pago.compraId)).map((f) => [f.compraId, Number(f.total)]));
-    const conComprobante = new Set((await db.select({ compraId: comprobanteCompra.compraId }).from(comprobanteCompra).innerJoin(comprobante, eq(comprobanteCompra.comprobanteId, comprobante.id)).where(isNull(comprobante.anuladoEn))).map((f) => f.compraId));
-    const porEstado = await db.select({ estado: comprobante.estado, n: sql<number>`count(*)` }).from(comprobante).where(isNull(comprobante.anuladoEn)).groupBy(comprobante.estado);
+    const [pedidos, lineas, compras, filasRecibidas, filasPagadas, filasConComprobante, porEstado] = await Promise.all([
+      db.select({ id: pedido.id, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, anuladoEn: pedido.anuladoEn })
+        .from(pedido).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)),
+      db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(isNull(lineaPedido.anuladoEn)),
+      db.select({ id: compra.id, lineaId: compra.lineaId, pedidoId: lineaPedido.pedidoId, proveedor: proveedor.nombre, cantidad: compra.cantidad, precio: compra.precioUnitario, igv: compra.incluyeIgv })
+        .from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).where(isNull(compra.anuladaEn)),
+      db.select({ compraId: recepcion.compraId, total: sql<number>`sum(${recepcion.cantidad})` }).from(recepcion).where(isNull(recepcion.anuladaEn)).groupBy(recepcion.compraId),
+      db.select({ compraId: pago.compraId, total: sql<number>`sum(${pago.monto})` }).from(pago).where(isNull(pago.anuladoEn)).groupBy(pago.compraId),
+      db.select({ compraId: comprobanteCompra.compraId }).from(comprobanteCompra).innerJoin(comprobante, eq(comprobanteCompra.comprobanteId, comprobante.id)).where(isNull(comprobante.anuladoEn)),
+      db.select({ estado: comprobante.estado, n: sql<number>`count(*)` }).from(comprobante).where(isNull(comprobante.anuladoEn)).groupBy(comprobante.estado),
+    ]);
+    const recibidas = new Map(filasRecibidas.map((f) => [f.compraId, Number(f.total)]));
+    const pagadas = new Map(filasPagadas.map((f) => [f.compraId, Number(f.total)]));
+    const conComprobante = new Set(filasConComprobante.map((f) => f.compraId));
 
     // Estado de cada pedido (el mismo cálculo que el listado).
     const pedidoDe = new Map(pedidos.map((p) => [p.id, p]));
     const estadosLinea = new Map<string, ReturnType<typeof estadoLinea>[]>();
+    const comprasDeLinea = agrupar(compras, (k) => k.lineaId);
     for (const l of lineas) {
-      const suyas = compras.filter((k) => k.lineaId === l.id);
+      const suyas = comprasDeLinea.get(l.id) ?? [];
       const comprado = suyas.reduce((s, k) => s + k.cantidad, 0);
       const recibido = suyas.reduce((s, k) => s + (recibidas.get(k.id) ?? 0), 0);
       estadosLinea.set(l.pedidoId, [...(estadosLinea.get(l.pedidoId) ?? []), estadoLinea(l.cantidad, comprado, recibido)]);

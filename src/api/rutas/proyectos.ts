@@ -195,9 +195,13 @@ export function rutasProyectos({ db, almacen, config }: Deps) {
   });
 
   r.get("/:id", requiereSesion, async (c) => {
-    const [p] = await db.select().from(proyecto).where(eq(proyecto.id, c.req.param("id")));
+    const id = c.req.param("id");
+    const [[p], items] = await Promise.all([
+      db.select().from(proyecto).where(eq(proyecto.id, id)),
+      db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, id)).orderBy(asc(itemProyecto.descripcion)),
+    ]);
     if (!p) throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
-    return c.json({ ...p, items: await db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, p.id)).orderBy(asc(itemProyecto.descripcion)) });
+    return c.json({ ...p, items });
   });
 
   r.post("/:id/items", guardia("item.cargar"), async (c) => {

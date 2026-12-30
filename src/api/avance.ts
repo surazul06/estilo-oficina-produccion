@@ -15,16 +15,17 @@ import type { Config } from "./tipos";
 /** Áreas de producción de un ítem: las que traen las piezas y accesorios de su versión congelada. */
 export async function areasDelItem(db: Db, it: { versionCongeladaId: string | null }): Promise<Area[]> {
   if (!it.versionCongeladaId) return [];
-  const piezas = await db.select({ origen: pieza.area }).from(pieza).where(eq(pieza.versionModeloId, it.versionCongeladaId));
-  const accesorios = await db.select({ origen: accesorioModelo.area }).from(accesorioModelo).where(eq(accesorioModelo.versionModeloId, it.versionCongeladaId));
+  const [piezas, accesorios] = await Promise.all([
+    db.select({ origen: pieza.area }).from(pieza).where(eq(pieza.versionModeloId, it.versionCongeladaId)),
+    db.select({ origen: accesorioModelo.area }).from(accesorioModelo).where(eq(accesorioModelo.versionModeloId, it.versionCongeladaId)),
+  ]);
   return areasDeItem([...piezas, ...accesorios]);
 }
 
 /** Unidades del ítem que ya pasaron la última estación de TODAS sus áreas (las que se pueden despachar); null si no tiene áreas. */
 export async function unidadesListas(db: Db, it: { id: string; cantidad: number; versionCongeladaId: string | null }): Promise<number | null> {
-  const areas = await areasDelItem(db, it);
+  const [areas, filas] = await Promise.all([areasDelItem(db, it), db.select().from(avanceEstacion).where(eq(avanceEstacion.itemId, it.id))]);
   if (areas.length === 0) return null;
-  const filas = await db.select().from(avanceEstacion).where(eq(avanceEstacion.itemId, it.id));
   const ultima = (a: Area) => filas.find((f) => f.area === a && f.estacion === ESTACIONES[a].at(-1))?.terminadas ?? 0;
   return Math.min(it.cantidad, ...areas.map(ultima));
 }

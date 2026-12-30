@@ -30,10 +30,13 @@ export function rutasDespachos({ db, config }: Deps) {
 
   r.get("/items/:id/despachos", requiereSesion, async (c) => {
     const it = await cargarItem(c.req.param("id"));
-    const filas = await db.select().from(despacho).where(eq(despacho.itemId, it.id)).orderBy(asc(despacho.fecha), sql`rowid`);
+    const [filas, listas] = await Promise.all([
+      db.select().from(despacho).where(eq(despacho.itemId, it.id)).orderBy(asc(despacho.fecha), sql`rowid`),
+      unidadesListas(db, it),
+    ]);
     return c.json({
       despachos: filas.map((d) => ({ id: d.id, cantidad: d.cantidad, documento: d.documento, nota: d.nota, fecha: d.fecha, anulado: d.anuladoEn !== null })),
-      resumen: { ...resumenDespacho(it.cantidad, filas.filter((d) => d.anuladoEn === null)), listas: await unidadesListas(db, it) },
+      resumen: { ...resumenDespacho(it.cantidad, filas.filter((d) => d.anuladoEn === null)), listas },
     });
   });
 

@@ -1,4 +1,4 @@
-// huella: c442af10d918b4a0
+// huella: 1037a0bc0f3d4047
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -63010,6 +63010,19 @@ var pago = sqliteTable("pago", {
   creadoEn: creadoEn()
 }, (t) => [check("pago_monto_positivo", sql`${t.monto} > 0`), index("pago_compra").on(t.compraId)]);
 
+// src/domain/agrupar.ts
+function agrupar(filas, clave) {
+  const grupos = new Map;
+  for (const f of filas) {
+    const g = grupos.get(clave(f));
+    if (g)
+      g.push(f);
+    else
+      grupos.set(clave(f), [f]);
+  }
+  return grupos;
+}
+
 // src/domain/pedidos.ts
 var TOLERANCIA = 0.000000001;
 function estadoLinea(pedido, comprado, recibido) {
@@ -63403,17 +63416,6 @@ function avisoDeTipo(descripcion, modelo) {
 
 // src/api/calculo.ts
 var aprobado = (estado) => estado === "aprobado_tecnico" || estado === "liberado";
-var agrupar = (filas, clave) => {
-  const grupos = new Map;
-  for (const f of filas) {
-    const g = grupos.get(clave(f));
-    if (g)
-      g.push(f);
-    else
-      grupos.set(clave(f), [f]);
-  }
-  return grupos;
-};
 async function cargarCalculos(db, proyectoIds) {
   const deLosProyectos = inArray(itemProyecto.proyectoId, proyectoIds);
   const versiones = db.select({ id: itemProyecto.versionCongeladaId }).from(itemProyecto).where(and(deLosProyectos, inArray(itemProyecto.estado, ["aprobado_tecnico", "liberado"])));
@@ -63612,15 +63614,16 @@ async function verificarImagenes(db, archivoIds) {
 async function areasDelItem(db, it) {
   if (!it.versionCongeladaId)
     return [];
-  const piezas = await db.select({ origen: pieza.area }).from(pieza).where(eq(pieza.versionModeloId, it.versionCongeladaId));
-  const accesorios = await db.select({ origen: accesorioModelo.area }).from(accesorioModelo).where(eq(accesorioModelo.versionModeloId, it.versionCongeladaId));
+  const [piezas, accesorios] = await Promise.all([
+    db.select({ origen: pieza.area }).from(pieza).where(eq(pieza.versionModeloId, it.versionCongeladaId)),
+    db.select({ origen: accesorioModelo.area }).from(accesorioModelo).where(eq(accesorioModelo.versionModeloId, it.versionCongeladaId))
+  ]);
   return areasDeItem([...piezas, ...accesorios]);
 }
 async function unidadesListas(db, it) {
-  const areas = await areasDelItem(db, it);
+  const [areas, filas] = await Promise.all([areasDelItem(db, it), db.select().from(avanceEstacion).where(eq(avanceEstacion.itemId, it.id))]);
   if (areas.length === 0)
     return null;
-  const filas = await db.select().from(avanceEstacion).where(eq(avanceEstacion.itemId, it.id));
   const ultima = (a) => filas.find((f) => f.area === a && f.estacion === ESTACIONES[a].at(-1))?.terminadas ?? 0;
   return Math.min(it.cantidad, ...areas.map(ultima));
 }
@@ -63702,17 +63705,21 @@ function armarAvance(config, calculo, requerimiento, { filas, despachos, estacio
 
 // src/api/pendientes.ts
 async function cargarPedidos(db) {
-  const filas = await db.select({ id: pedido.id, rol: pedido.rolSolicitante, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, estadoProyecto: proyecto.estado }).from(pedido).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)).where(isNull(pedido.anuladoEn)).orderBy(pedido.creadoEn, pedido.id);
-  const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(isNull(lineaPedido.anuladoEn));
-  const compradas = new Map((await db.select({ lineaId: compra.lineaId, total: sql`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).where(isNull(compra.anuladaEn)).groupBy(compra.lineaId)).map((f) => [f.lineaId, Number(f.total)]));
-  const recibidas = new Map((await db.select({ lineaId: compra.lineaId, total: sql`coalesce(sum(${recepcion.cantidad}), 0)` }).from(recepcion).innerJoin(compra, eq(recepcion.compraId, compra.id)).where(and(isNull(recepcion.anuladaEn), isNull(compra.anuladaEn))).groupBy(compra.lineaId)).map((f) => [f.lineaId, Number(f.total)]));
+  const [filas, lineas, compradas, recibidas] = await Promise.all([
+    db.select({ id: pedido.id, rol: pedido.rolSolicitante, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, estadoProyecto: proyecto.estado }).from(pedido).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)).where(isNull(pedido.anuladoEn)).orderBy(pedido.creadoEn, pedido.id),
+    db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(isNull(lineaPedido.anuladoEn)),
+    db.select({ lineaId: compra.lineaId, total: sql`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).where(isNull(compra.anuladaEn)).groupBy(compra.lineaId),
+    db.select({ lineaId: compra.lineaId, total: sql`coalesce(sum(${recepcion.cantidad}), 0)` }).from(recepcion).innerJoin(compra, eq(recepcion.compraId, compra.id)).where(and(isNull(recepcion.anuladaEn), isNull(compra.anuladaEn))).groupBy(compra.lineaId)
+  ]);
+  const lineasDe = agrupar(lineas, (l) => l.pedidoId);
+  const [comprado, recibido] = [compradas, recibidas].map((x) => new Map(x.map((f) => [f.lineaId, Number(f.total)])));
   return filas.map((f) => ({
     id: f.id,
     proyectoId: f.proyectoId,
     proyecto: f.proyecto,
     proyectoActivo: f.proyectoId === null || f.estadoProyecto === "activo",
     rolSolicitante: f.rol,
-    lineas: lineas.filter((l) => l.pedidoId === f.id).map((l) => ({ pedido: l.cantidad, comprado: compradas.get(l.id) ?? 0, recibido: recibidas.get(l.id) ?? 0 }))
+    lineas: (lineasDe.get(f.id) ?? []).map((l) => ({ pedido: l.cantidad, comprado: comprado.get(l.id) ?? 0, recibido: recibido.get(l.id) ?? 0 }))
   }));
 }
 async function cargarPendientes(db, almacen, config, rol) {
@@ -65886,10 +65893,13 @@ function rutasDespachos({ db, config }) {
   const vigentes = (itemId) => and(eq(despacho.itemId, itemId), isNull(despacho.anuladoEn));
   r.get("/items/:id/despachos", requiereSesion, async (c) => {
     const it = await cargarItem(c.req.param("id"));
-    const filas = await db.select().from(despacho).where(eq(despacho.itemId, it.id)).orderBy(asc(despacho.fecha), sql`rowid`);
+    const [filas, listas] = await Promise.all([
+      db.select().from(despacho).where(eq(despacho.itemId, it.id)).orderBy(asc(despacho.fecha), sql`rowid`),
+      unidadesListas(db, it)
+    ]);
     return c.json({
       despachos: filas.map((d) => ({ id: d.id, cantidad: d.cantidad, documento: d.documento, nota: d.nota, fecha: d.fecha, anulado: d.anuladoEn !== null })),
-      resumen: { ...resumenDespacho(it.cantidad, filas.filter((d) => d.anuladoEn === null)), listas: await unidadesListas(db, it) }
+      resumen: { ...resumenDespacho(it.cantidad, filas.filter((d) => d.anuladoEn === null)), listas }
     });
   });
   r.post("/items/:id/despachos", guardia("despacho.registrar"), async (c) => {
@@ -66114,10 +66124,14 @@ function rutasProyectos({ db, almacen, config }) {
     return c.json({ eliminado: proyectoId, items: itemIds.length, archivos: borrados });
   });
   r.get("/:id", requiereSesion, async (c) => {
-    const [p] = await db.select().from(proyecto).where(eq(proyecto.id, c.req.param("id")));
+    const id = c.req.param("id");
+    const [[p], items] = await Promise.all([
+      db.select().from(proyecto).where(eq(proyecto.id, id)),
+      db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, id)).orderBy(asc(itemProyecto.descripcion))
+    ]);
     if (!p)
       throw new ErrorDominio("Proyecto no encontrado", "no_encontrado");
-    return c.json({ ...p, items: await db.select().from(itemProyecto).where(eq(itemProyecto.proyectoId, p.id)).orderBy(asc(itemProyecto.descripcion)) });
+    return c.json({ ...p, items });
   });
   r.post("/:id/items", guardia("item.cargar"), async (c) => {
     const proyectoId = c.req.param("id");
@@ -66832,8 +66846,10 @@ var Filtros = object({ estado: _enum(ESTADOS).optional(), proyectoId: string2().
 function rutasPedidos({ db }) {
   const r = new Hono2;
   const totales = async (pedidoIds) => {
-    const compradas = await db.select({ lineaId: compra.lineaId, total: sql`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(and(inArray(lineaPedido.pedidoId, pedidoIds), isNull(compra.anuladaEn))).groupBy(compra.lineaId);
-    const recibidas = await db.select({ compraId: recepcion.compraId, total: sql`coalesce(sum(${recepcion.cantidad}), 0)` }).from(recepcion).innerJoin(compra, eq(recepcion.compraId, compra.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(and(inArray(lineaPedido.pedidoId, pedidoIds), isNull(recepcion.anuladaEn), isNull(compra.anuladaEn))).groupBy(recepcion.compraId);
+    const [compradas, recibidas] = await Promise.all([
+      db.select({ lineaId: compra.lineaId, total: sql`coalesce(sum(${compra.cantidad}), 0)` }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(and(inArray(lineaPedido.pedidoId, pedidoIds), isNull(compra.anuladaEn))).groupBy(compra.lineaId),
+      db.select({ compraId: recepcion.compraId, total: sql`coalesce(sum(${recepcion.cantidad}), 0)` }).from(recepcion).innerJoin(compra, eq(recepcion.compraId, compra.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(and(inArray(lineaPedido.pedidoId, pedidoIds), isNull(recepcion.anuladaEn), isNull(compra.anuladaEn))).groupBy(recepcion.compraId)
+    ]);
     return { compradas: new Map(compradas.map((f) => [f.lineaId, Number(f.total)])), recibidas: new Map(recibidas.map((f) => [f.compraId, Number(f.total)])) };
   };
   r.post("/pedidos", guardia("pedido.crear"), async (c) => {
@@ -66884,9 +66900,12 @@ function rutasPedidos({ db }) {
     if (filas.length === 0)
       return c.json([]);
     const ids = filas.map((p) => p.id);
-    const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(and(inArray(lineaPedido.pedidoId, ids), isNull(lineaPedido.anuladoEn)));
-    const compras = await db.select({ id: compra.id, lineaId: compra.lineaId }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(and(inArray(lineaPedido.pedidoId, ids), isNull(compra.anuladaEn)));
-    const { compradas, recibidas } = await totales(ids);
+    const [lineas, compras, sumas] = await Promise.all([
+      db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(and(inArray(lineaPedido.pedidoId, ids), isNull(lineaPedido.anuladoEn))),
+      db.select({ id: compra.id, lineaId: compra.lineaId }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(and(inArray(lineaPedido.pedidoId, ids), isNull(compra.anuladaEn))),
+      totales(ids)
+    ]);
+    const { compradas, recibidas } = sumas;
     const recibidoDeLinea = new Map;
     for (const k of compras)
       recibidoDeLinea.set(k.lineaId, (recibidoDeLinea.get(k.lineaId) ?? 0) + (recibidas.get(k.id) ?? 0));
@@ -66910,42 +66929,45 @@ function rutasPedidos({ db }) {
     }).from(pedido).innerJoin(usuario, eq(pedido.solicitadoPor, usuario.id)).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)).where(eq(pedido.id, c.req.param("id")));
     if (!p)
       throw new ErrorDominio("Pedido no encontrado", "no_encontrado");
-    const lineas = await db.select({
-      id: lineaPedido.id,
-      materialId: material.id,
-      material: material.nombre,
-      unidad: material.unidadCompra,
-      color: lineaPedido.color,
-      cantidad: lineaPedido.cantidad,
-      nota: lineaPedido.nota
-    }).from(lineaPedido).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(and(eq(lineaPedido.pedidoId, p.id), isNull(lineaPedido.anuladoEn))).orderBy(sql`linea_pedido.rowid`);
-    const compras = await db.select({
-      id: compra.id,
-      lineaId: compra.lineaId,
-      proveedorId: proveedor.id,
-      proveedor: proveedor.nombre,
-      cantidad: compra.cantidad,
-      precioUnitario: compra.precioUnitario,
-      incluyeIgv: compra.incluyeIgv,
-      fecha: compra.fecha,
-      anuladaEn: compra.anuladaEn
-    }).from(compra).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(eq(lineaPedido.pedidoId, p.id)).orderBy(sql`compra.rowid`);
-    const { recibidas } = await totales([p.id]);
-    const cotizaciones = verPrecios && lineas.length > 0 ? await db.select({
-      id: cotizacion.id,
-      lineaId: cotizacion.lineaId,
-      proveedor: proveedor.nombre,
-      precioUnitario: cotizacion.precioUnitario,
-      incluyeIgv: cotizacion.incluyeIgv,
-      cantidadDisponible: cotizacion.cantidadDisponible,
-      plazoDias: cotizacion.plazoDias,
-      referencia: cotizacion.referencia,
-      fecha: cotizacion.fecha
-    }).from(cotizacion).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id)).where(and(eq(lineaPedido.pedidoId, p.id), isNull(cotizacion.anuladaEn))).orderBy(sql`cotizacion.rowid`) : [];
-    const recepciones = compras.length === 0 ? [] : await db.select({ id: recepcion.id, compraId: recepcion.compraId, cantidad: recepcion.cantidad, fecha: recepcion.fecha, anuladaEn: recepcion.anuladaEn }).from(recepcion).where(inArray(recepcion.compraId, compras.map((k) => k.id))).orderBy(sql`recepcion.rowid`);
-    const idsCompra = compras.map((k) => k.id);
-    const pagos = verPrecios && idsCompra.length > 0 ? await db.select({ id: pago.id, compraId: pago.compraId, monto: pago.monto, fecha: pago.fecha, medio: pago.medio, nota: pago.nota }).from(pago).where(and(inArray(pago.compraId, idsCompra), isNull(pago.anuladoEn))).orderBy(sql`pago.rowid`) : [];
-    const comprobantes = verPrecios && idsCompra.length > 0 ? await db.select({ compraId: comprobanteCompra.compraId, id: comprobante.id, tipo: comprobante.tipo, numero: comprobante.numero, monto: comprobante.monto, estado: comprobante.estado, archivoId: comprobante.archivoId }).from(comprobanteCompra).innerJoin(comprobante, eq(comprobanteCompra.comprobanteId, comprobante.id)).where(and(inArray(comprobanteCompra.compraId, idsCompra), isNull(comprobante.anuladoEn))) : [];
+    const comprasDelPedido = db.select({ id: compra.id }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(eq(lineaPedido.pedidoId, p.id));
+    const [lineas, compras, sumas, cotizaciones, recepciones, pagos, comprobantes] = await Promise.all([
+      db.select({
+        id: lineaPedido.id,
+        materialId: material.id,
+        material: material.nombre,
+        unidad: material.unidadCompra,
+        color: lineaPedido.color,
+        cantidad: lineaPedido.cantidad,
+        nota: lineaPedido.nota
+      }).from(lineaPedido).innerJoin(material, eq(lineaPedido.materialId, material.id)).where(and(eq(lineaPedido.pedidoId, p.id), isNull(lineaPedido.anuladoEn))).orderBy(sql`linea_pedido.rowid`),
+      db.select({
+        id: compra.id,
+        lineaId: compra.lineaId,
+        proveedorId: proveedor.id,
+        proveedor: proveedor.nombre,
+        cantidad: compra.cantidad,
+        precioUnitario: compra.precioUnitario,
+        incluyeIgv: compra.incluyeIgv,
+        fecha: compra.fecha,
+        anuladaEn: compra.anuladaEn
+      }).from(compra).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(eq(lineaPedido.pedidoId, p.id)).orderBy(sql`compra.rowid`),
+      totales([p.id]),
+      !verPrecios ? [] : db.select({
+        id: cotizacion.id,
+        lineaId: cotizacion.lineaId,
+        proveedor: proveedor.nombre,
+        precioUnitario: cotizacion.precioUnitario,
+        incluyeIgv: cotizacion.incluyeIgv,
+        cantidadDisponible: cotizacion.cantidadDisponible,
+        plazoDias: cotizacion.plazoDias,
+        referencia: cotizacion.referencia,
+        fecha: cotizacion.fecha
+      }).from(cotizacion).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id)).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id)).where(and(eq(lineaPedido.pedidoId, p.id), isNull(cotizacion.anuladaEn))).orderBy(sql`cotizacion.rowid`),
+      db.select({ id: recepcion.id, compraId: recepcion.compraId, cantidad: recepcion.cantidad, fecha: recepcion.fecha, anuladaEn: recepcion.anuladaEn }).from(recepcion).where(inArray(recepcion.compraId, comprasDelPedido)).orderBy(sql`recepcion.rowid`),
+      !verPrecios ? [] : db.select({ id: pago.id, compraId: pago.compraId, monto: pago.monto, fecha: pago.fecha, medio: pago.medio, nota: pago.nota }).from(pago).where(and(inArray(pago.compraId, comprasDelPedido), isNull(pago.anuladoEn))).orderBy(sql`pago.rowid`),
+      !verPrecios ? [] : db.select({ compraId: comprobanteCompra.compraId, id: comprobante.id, tipo: comprobante.tipo, numero: comprobante.numero, monto: comprobante.monto, estado: comprobante.estado, archivoId: comprobante.archivoId }).from(comprobanteCompra).innerJoin(comprobante, eq(comprobanteCompra.comprobanteId, comprobante.id)).where(and(inArray(comprobanteCompra.compraId, comprasDelPedido), isNull(comprobante.anuladoEn)))
+    ]);
+    const { recibidas } = sumas;
     const salida = lineas.map((l) => {
       const suyas = compras.filter((k) => k.lineaId === l.id);
       const vigentes = suyas.filter((k) => k.anuladaEn === null);
@@ -71499,17 +71521,23 @@ function rutasStock({ db }) {
 function rutasResumen({ db }) {
   const r = new Hono2;
   r.get("/resumen-compras", guardia("resumen.ver"), async (c) => {
-    const pedidos = await db.select({ id: pedido.id, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, anuladoEn: pedido.anuladoEn }).from(pedido).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id));
-    const lineas = await db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(isNull(lineaPedido.anuladoEn));
-    const compras = await db.select({ id: compra.id, lineaId: compra.lineaId, pedidoId: lineaPedido.pedidoId, proveedor: proveedor.nombre, cantidad: compra.cantidad, precio: compra.precioUnitario, igv: compra.incluyeIgv }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).where(isNull(compra.anuladaEn));
-    const recibidas = new Map((await db.select({ compraId: recepcion.compraId, total: sql`sum(${recepcion.cantidad})` }).from(recepcion).where(isNull(recepcion.anuladaEn)).groupBy(recepcion.compraId)).map((f) => [f.compraId, Number(f.total)]));
-    const pagadas = new Map((await db.select({ compraId: pago.compraId, total: sql`sum(${pago.monto})` }).from(pago).where(isNull(pago.anuladoEn)).groupBy(pago.compraId)).map((f) => [f.compraId, Number(f.total)]));
-    const conComprobante = new Set((await db.select({ compraId: comprobanteCompra.compraId }).from(comprobanteCompra).innerJoin(comprobante, eq(comprobanteCompra.comprobanteId, comprobante.id)).where(isNull(comprobante.anuladoEn))).map((f) => f.compraId));
-    const porEstado = await db.select({ estado: comprobante.estado, n: sql`count(*)` }).from(comprobante).where(isNull(comprobante.anuladoEn)).groupBy(comprobante.estado);
+    const [pedidos, lineas, compras, filasRecibidas, filasPagadas, filasConComprobante, porEstado] = await Promise.all([
+      db.select({ id: pedido.id, proyectoId: pedido.proyectoId, proyecto: proyecto.nombre, anuladoEn: pedido.anuladoEn }).from(pedido).leftJoin(proyecto, eq(pedido.proyectoId, proyecto.id)),
+      db.select({ id: lineaPedido.id, pedidoId: lineaPedido.pedidoId, cantidad: lineaPedido.cantidad }).from(lineaPedido).where(isNull(lineaPedido.anuladoEn)),
+      db.select({ id: compra.id, lineaId: compra.lineaId, pedidoId: lineaPedido.pedidoId, proveedor: proveedor.nombre, cantidad: compra.cantidad, precio: compra.precioUnitario, igv: compra.incluyeIgv }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).where(isNull(compra.anuladaEn)),
+      db.select({ compraId: recepcion.compraId, total: sql`sum(${recepcion.cantidad})` }).from(recepcion).where(isNull(recepcion.anuladaEn)).groupBy(recepcion.compraId),
+      db.select({ compraId: pago.compraId, total: sql`sum(${pago.monto})` }).from(pago).where(isNull(pago.anuladoEn)).groupBy(pago.compraId),
+      db.select({ compraId: comprobanteCompra.compraId }).from(comprobanteCompra).innerJoin(comprobante, eq(comprobanteCompra.comprobanteId, comprobante.id)).where(isNull(comprobante.anuladoEn)),
+      db.select({ estado: comprobante.estado, n: sql`count(*)` }).from(comprobante).where(isNull(comprobante.anuladoEn)).groupBy(comprobante.estado)
+    ]);
+    const recibidas = new Map(filasRecibidas.map((f) => [f.compraId, Number(f.total)]));
+    const pagadas = new Map(filasPagadas.map((f) => [f.compraId, Number(f.total)]));
+    const conComprobante = new Set(filasConComprobante.map((f) => f.compraId));
     const pedidoDe = new Map(pedidos.map((p) => [p.id, p]));
     const estadosLinea = new Map;
+    const comprasDeLinea = agrupar(compras, (k) => k.lineaId);
     for (const l of lineas) {
-      const suyas = compras.filter((k) => k.lineaId === l.id);
+      const suyas = comprasDeLinea.get(l.id) ?? [];
       const comprado = suyas.reduce((s, k) => s + k.cantidad, 0);
       const recibido = suyas.reduce((s, k) => s + (recibidas.get(k.id) ?? 0), 0);
       estadosLinea.set(l.pedidoId, [...estadosLinea.get(l.pedidoId) ?? [], estadoLinea(l.cantidad, comprado, recibido)]);
@@ -71618,36 +71646,38 @@ function rutasPrecios({ db }) {
     const [m] = await db.select({ id: material.id, nombre: material.nombre, unidad: material.unidadCompra }).from(material).where(eq(material.id, c.req.param("id")));
     if (!m)
       throw new ErrorDominio("Material no encontrado", "no_encontrado");
-    const compras = await db.select({
-      id: compra.id,
-      proveedorId: proveedor.id,
-      proveedor: proveedor.nombre,
-      contacto: proveedor.contacto,
-      telefono: proveedor.telefono,
-      enlace: proveedor.enlace,
-      precioUnitario: compra.precioUnitario,
-      incluyeIgv: compra.incluyeIgv,
-      cantidad: compra.cantidad,
-      fecha: compra.fecha,
-      color: lineaPedido.color,
-      pedidoId: lineaPedido.pedidoId
-    }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).where(and(eq(lineaPedido.materialId, m.id), isNull(compra.anuladaEn)));
-    const cotizadas = await db.select({
-      id: cotizacion.id,
-      proveedorId: proveedor.id,
-      proveedor: proveedor.nombre,
-      contacto: proveedor.contacto,
-      telefono: proveedor.telefono,
-      enlace: proveedor.enlace,
-      precioUnitario: cotizacion.precioUnitario,
-      incluyeIgv: cotizacion.incluyeIgv,
-      cantidad: cotizacion.cantidadDisponible,
-      fecha: cotizacion.fecha,
-      referencia: cotizacion.referencia,
-      plazoDias: cotizacion.plazoDias,
-      color: lineaPedido.color,
-      pedidoId: lineaPedido.pedidoId
-    }).from(cotizacion).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id)).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id)).where(and(eq(lineaPedido.materialId, m.id), isNull(cotizacion.anuladaEn)));
+    const [compras, cotizadas] = await Promise.all([
+      db.select({
+        id: compra.id,
+        proveedorId: proveedor.id,
+        proveedor: proveedor.nombre,
+        contacto: proveedor.contacto,
+        telefono: proveedor.telefono,
+        enlace: proveedor.enlace,
+        precioUnitario: compra.precioUnitario,
+        incluyeIgv: compra.incluyeIgv,
+        cantidad: compra.cantidad,
+        fecha: compra.fecha,
+        color: lineaPedido.color,
+        pedidoId: lineaPedido.pedidoId
+      }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).where(and(eq(lineaPedido.materialId, m.id), isNull(compra.anuladaEn))),
+      db.select({
+        id: cotizacion.id,
+        proveedorId: proveedor.id,
+        proveedor: proveedor.nombre,
+        contacto: proveedor.contacto,
+        telefono: proveedor.telefono,
+        enlace: proveedor.enlace,
+        precioUnitario: cotizacion.precioUnitario,
+        incluyeIgv: cotizacion.incluyeIgv,
+        cantidad: cotizacion.cantidadDisponible,
+        fecha: cotizacion.fecha,
+        referencia: cotizacion.referencia,
+        plazoDias: cotizacion.plazoDias,
+        color: lineaPedido.color,
+        pedidoId: lineaPedido.pedidoId
+      }).from(cotizacion).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id)).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id)).where(and(eq(lineaPedido.materialId, m.id), isNull(cotizacion.anuladaEn)))
+    ]);
     const filas = [
       ...compras.map((x) => ({ ...x, tipo: "compra", referencia: null, plazoDias: null })),
       ...cotizadas.map((x) => ({ ...x, tipo: "cotizacion" }))
@@ -71657,8 +71687,10 @@ function rutasPrecios({ db }) {
   r.get("/materiales-precios", requiereSesion, async (c) => {
     verPrecios2(c);
     const base = { materialId: material.id, material: material.nombre, unidad: material.unidadCompra, proveedorId: proveedor.id, proveedor: proveedor.nombre };
-    const compras = await db.select({ ...base, precio: compra.precioUnitario, igv: compra.incluyeIgv, fecha: compra.fecha }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).where(isNull(compra.anuladaEn));
-    const cotizadas = await db.select({ ...base, precio: cotizacion.precioUnitario, igv: cotizacion.incluyeIgv, fecha: cotizacion.fecha }).from(cotizacion).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id)).where(isNull(cotizacion.anuladaEn));
+    const [compras, cotizadas] = await Promise.all([
+      db.select({ ...base, precio: compra.precioUnitario, igv: compra.incluyeIgv, fecha: compra.fecha }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).where(isNull(compra.anuladaEn)),
+      db.select({ ...base, precio: cotizacion.precioUnitario, igv: cotizacion.incluyeIgv, fecha: cotizacion.fecha }).from(cotizacion).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id)).where(isNull(cotizacion.anuladaEn))
+    ]);
     const porMaterial = new Map;
     for (const x of [...compras, ...cotizadas].sort((a, b) => a.fecha.getTime() - b.fecha.getTime())) {
       const precio = precioConIgv(x.precio, x.igv);
