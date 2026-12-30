@@ -134,6 +134,13 @@
       "when": 1798040044714,
       "tag": "0018_movimientos_y_clave_recepcion",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1798608150772,
+      "tag": "0019_indices_de_consulta",
+      "breakpoints": true
     }
   ]
 }

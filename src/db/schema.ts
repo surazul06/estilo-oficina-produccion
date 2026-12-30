@@ -105,7 +105,7 @@ export const pieza = sqliteTable("pieza", {
   cantoA2: text("canto_a2", { enum: CANTOS }),
   ranuras: text("ranuras", { mode: "json" }),
   notas: text("notas"),
-});
+}, (t) => [index("pieza_version").on(t.versionModeloId)]);
 
 export const accesorioModelo = sqliteTable("accesorio_modelo", {
   id: id(),
@@ -114,7 +114,7 @@ export const accesorioModelo = sqliteTable("accesorio_modelo", {
   cantidadPorUnidad: real("cantidad_por_unidad").notNull(),
   area: text("area", { enum: ["melamina", "metal"] }).notNull(),
   claveColor: text("clave_color", { enum: CLAVES_COLOR }),
-});
+}, (t) => [index("accesorio_modelo_version").on(t.versionModeloId)]);
 
 export const proyecto = sqliteTable("proyecto", {
   id: id(),
@@ -150,7 +150,7 @@ export const itemProyecto = sqliteTable("item_proyecto", {
   imagenArchivoId: text("imagen_archivo_id").references(() => archivo.id),
   /** Imagen de la ficha técnica de este ítem (la página de la OP que le corresponde). */
   fichaArchivoId: text("ficha_archivo_id").references(() => archivo.id),
-}, (t) => [check("item_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+}, (t) => [check("item_cantidad_positiva", sql`${t.cantidad} > 0`), index("item_proyecto_proyecto").on(t.proyectoId)]);
 
 export const cambioEstadoItem = sqliteTable("cambio_estado_item", {
   id: id(),
@@ -160,7 +160,7 @@ export const cambioEstadoItem = sqliteTable("cambio_estado_item", {
   usuarioId: text("usuario_id").notNull().references(() => usuario.id),
   motivo: text("motivo"),
   creadoEn: creadoEn(),
-});
+}, (t) => [index("cambio_estado_item_item").on(t.itemId)]);
 
 export const checklistNorma = sqliteTable("checklist_norma", {
   id: id(),
@@ -188,7 +188,7 @@ export const revision = sqliteTable("revision", {
   /** Versión del checklist de la norma con la que se hizo la revisión; null en las revisiones anteriores a este dato. */
   checklistVersion: integer("checklist_version"),
   creadoEn: creadoEn(),
-});
+}, (t) => [index("revision_item").on(t.itemId)]);
 
 // Único (proyectoId, materialId, color) con color null tratado como "sin color": ver la migración de índices únicos.
 export const optimizado = sqliteTable("optimizado", {
@@ -285,7 +285,7 @@ export const despacho = sqliteTable("despacho", {
   anuladoEn: fecha("anulado_en"),
   anuladoPor: text("anulado_por").references(() => usuario.id),
   creadoEn: creadoEn(),
-}, (t) => [check("despacho_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+}, (t) => [check("despacho_cantidad_positiva", sql`${t.cantidad} > 0`), index("despacho_item").on(t.itemId)]);
 
 /** Proveedores de Compras. El nombre es único sin distinguir mayúsculas ni tildes (nombreNormalizado = normalizarTexto(nombre)). */
 export const proveedor = sqliteTable("proveedor", {
@@ -311,7 +311,7 @@ export const pedido = sqliteTable("pedido", {
   anuladoEn: fecha("anulado_en"),
   anuladoPor: text("anulado_por").references(() => usuario.id),
   creadoEn: creadoEn(),
-});
+}, (t) => [index("pedido_proyecto").on(t.proyectoId)]);
 
 /** Una línea de pedido, en unidad de compra del material. */
 export const lineaPedido = sqliteTable("linea_pedido", {
@@ -323,7 +323,7 @@ export const lineaPedido = sqliteTable("linea_pedido", {
   nota: text("nota"),
   anuladoEn: fecha("anulado_en"),
   anuladoPor: text("anulado_por").references(() => usuario.id),
-}, (t) => [check("linea_pedido_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+}, (t) => [check("linea_pedido_cantidad_positiva", sql`${t.cantidad} > 0`), index("linea_pedido_pedido").on(t.pedidoId), index("linea_pedido_material").on(t.materialId)]);
 
 /** Compra de (parte de) una línea a un proveedor. Precio en soles tal como lo da el proveedor. */
 export const compra = sqliteTable("compra", {
@@ -341,6 +341,8 @@ export const compra = sqliteTable("compra", {
 }, (t) => [
   check("compra_cantidad_positiva", sql`${t.cantidad} > 0`),
   check("compra_precio_no_negativo", sql`${t.precioUnitario} >= 0`),
+  index("compra_linea").on(t.lineaId),
+  index("compra_proveedor").on(t.proveedorId),
 ]);
 
 /** Cotización de una línea de pedido: sirve para comparar proveedores sin comprar. Se anula, no se borra. */
@@ -363,6 +365,7 @@ export const cotizacion = sqliteTable("cotizacion", {
 }, (t) => [
   check("cotizacion_precio_no_negativo", sql`${t.precioUnitario} >= 0`),
   check("cotizacion_disponible_positiva", sql`${t.cantidadDisponible} is null or ${t.cantidadDisponible} > 0`),
+  index("cotizacion_linea").on(t.lineaId),
 ]);
 
 /** Lo que Almacén recibió de una compra. Una recepción equivocada se anula, no se borra. */
@@ -380,6 +383,7 @@ export const recepcion = sqliteTable("recepcion", {
 }, (t) => [
   check("recepcion_cantidad_positiva", sql`${t.cantidad} > 0`),
   uniqueIndex("recepcion_compra_clave").on(t.compraId, t.clave).where(sql`${t.clave} is not null`),
+  index("recepcion_compra").on(t.compraId),
 ]);
 
 export const TIPOS_MOVIMIENTO_STOCK = ["recepcion", "anulacion_recepcion", "ajuste_manual", "carga_csv", "carga_excel"] as const;
@@ -421,7 +425,7 @@ export const comprobante = sqliteTable("comprobante", {
 export const comprobanteCompra = sqliteTable("comprobante_compra", {
   comprobanteId: text("comprobante_id").notNull().references(() => comprobante.id),
   compraId: text("compra_id").notNull().references(() => compra.id),
-}, (t) => [primaryKey({ columns: [t.comprobanteId, t.compraId] })]);
+}, (t) => [primaryKey({ columns: [t.comprobanteId, t.compraId] }), index("comprobante_compra_compra").on(t.compraId)]);
 
 /** Pago registrado por Compras contra una compra (no se emite ningún pago). Se anula, no se borra. */
 export const pago = sqliteTable("pago", {
@@ -435,4 +439,4 @@ export const pago = sqliteTable("pago", {
   anuladoEn: fecha("anulado_en"),
   anuladoPor: text("anulado_por").references(() => usuario.id),
   creadoEn: creadoEn(),
-}, (t) => [check("pago_monto_positivo", sql`${t.monto} > 0`)]);
+}, (t) => [check("pago_monto_positivo", sql`${t.monto} > 0`), index("pago_compra").on(t.compraId)]);

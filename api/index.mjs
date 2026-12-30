@@ -1,4 +1,4 @@
-// huella: a3ca8986bb04ac88
+// huella: c442af10d918b4a0
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -62727,7 +62727,7 @@ var pieza = sqliteTable("pieza", {
   cantoA2: text("canto_a2", { enum: CANTOS }),
   ranuras: text("ranuras", { mode: "json" }),
   notas: text("notas")
-});
+}, (t) => [index("pieza_version").on(t.versionModeloId)]);
 var accesorioModelo = sqliteTable("accesorio_modelo", {
   id: id(),
   versionModeloId: text("version_modelo_id").notNull().references(() => versionModelo.id),
@@ -62735,7 +62735,7 @@ var accesorioModelo = sqliteTable("accesorio_modelo", {
   cantidadPorUnidad: real("cantidad_por_unidad").notNull(),
   area: text("area", { enum: ["melamina", "metal"] }).notNull(),
   claveColor: text("clave_color", { enum: CLAVES_COLOR })
-});
+}, (t) => [index("accesorio_modelo_version").on(t.versionModeloId)]);
 var proyecto = sqliteTable("proyecto", {
   id: id(),
   nombre: text("nombre").notNull(),
@@ -62765,7 +62765,7 @@ var itemProyecto = sqliteTable("item_proyecto", {
   paginaFuente: integer("pagina_fuente"),
   imagenArchivoId: text("imagen_archivo_id").references(() => archivo.id),
   fichaArchivoId: text("ficha_archivo_id").references(() => archivo.id)
-}, (t) => [check("item_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+}, (t) => [check("item_cantidad_positiva", sql`${t.cantidad} > 0`), index("item_proyecto_proyecto").on(t.proyectoId)]);
 var cambioEstadoItem = sqliteTable("cambio_estado_item", {
   id: id(),
   itemId: text("item_id").notNull().references(() => itemProyecto.id),
@@ -62774,7 +62774,7 @@ var cambioEstadoItem = sqliteTable("cambio_estado_item", {
   usuarioId: text("usuario_id").notNull().references(() => usuario.id),
   motivo: text("motivo"),
   creadoEn: creadoEn()
-});
+}, (t) => [index("cambio_estado_item_item").on(t.itemId)]);
 var checklistNorma = sqliteTable("checklist_norma", {
   id: id(),
   norma: text("norma", { enum: ["minedu_ebr", "expediente"] }).notNull(),
@@ -62798,7 +62798,7 @@ var revision = sqliteTable("revision", {
   puntosMarcados: text("puntos_marcados", { mode: "json" }).notNull().$type().default(sql`'[]'`),
   checklistVersion: integer("checklist_version"),
   creadoEn: creadoEn()
-});
+}, (t) => [index("revision_item").on(t.itemId)]);
 var optimizado = sqliteTable("optimizado", {
   id: id(),
   proyectoId: text("proyecto_id").notNull().references(() => proyecto.id),
@@ -62879,7 +62879,7 @@ var despacho = sqliteTable("despacho", {
   anuladoEn: fecha("anulado_en"),
   anuladoPor: text("anulado_por").references(() => usuario.id),
   creadoEn: creadoEn()
-}, (t) => [check("despacho_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+}, (t) => [check("despacho_cantidad_positiva", sql`${t.cantidad} > 0`), index("despacho_item").on(t.itemId)]);
 var proveedor = sqliteTable("proveedor", {
   id: id(),
   nombre: text("nombre").notNull(),
@@ -62900,7 +62900,7 @@ var pedido = sqliteTable("pedido", {
   anuladoEn: fecha("anulado_en"),
   anuladoPor: text("anulado_por").references(() => usuario.id),
   creadoEn: creadoEn()
-});
+}, (t) => [index("pedido_proyecto").on(t.proyectoId)]);
 var lineaPedido = sqliteTable("linea_pedido", {
   id: id(),
   pedidoId: text("pedido_id").notNull().references(() => pedido.id),
@@ -62910,7 +62910,7 @@ var lineaPedido = sqliteTable("linea_pedido", {
   nota: text("nota"),
   anuladoEn: fecha("anulado_en"),
   anuladoPor: text("anulado_por").references(() => usuario.id)
-}, (t) => [check("linea_pedido_cantidad_positiva", sql`${t.cantidad} > 0`)]);
+}, (t) => [check("linea_pedido_cantidad_positiva", sql`${t.cantidad} > 0`), index("linea_pedido_pedido").on(t.pedidoId), index("linea_pedido_material").on(t.materialId)]);
 var compra = sqliteTable("compra", {
   id: id(),
   lineaId: text("linea_id").notNull().references(() => lineaPedido.id),
@@ -62925,7 +62925,9 @@ var compra = sqliteTable("compra", {
   creadoEn: creadoEn()
 }, (t) => [
   check("compra_cantidad_positiva", sql`${t.cantidad} > 0`),
-  check("compra_precio_no_negativo", sql`${t.precioUnitario} >= 0`)
+  check("compra_precio_no_negativo", sql`${t.precioUnitario} >= 0`),
+  index("compra_linea").on(t.lineaId),
+  index("compra_proveedor").on(t.proveedorId)
 ]);
 var cotizacion = sqliteTable("cotizacion", {
   id: id(),
@@ -62943,7 +62945,8 @@ var cotizacion = sqliteTable("cotizacion", {
   creadoEn: creadoEn()
 }, (t) => [
   check("cotizacion_precio_no_negativo", sql`${t.precioUnitario} >= 0`),
-  check("cotizacion_disponible_positiva", sql`${t.cantidadDisponible} is null or ${t.cantidadDisponible} > 0`)
+  check("cotizacion_disponible_positiva", sql`${t.cantidadDisponible} is null or ${t.cantidadDisponible} > 0`),
+  index("cotizacion_linea").on(t.lineaId)
 ]);
 var recepcion = sqliteTable("recepcion", {
   id: id(),
@@ -62957,7 +62960,8 @@ var recepcion = sqliteTable("recepcion", {
   clave: text("clave")
 }, (t) => [
   check("recepcion_cantidad_positiva", sql`${t.cantidad} > 0`),
-  uniqueIndex("recepcion_compra_clave").on(t.compraId, t.clave).where(sql`${t.clave} is not null`)
+  uniqueIndex("recepcion_compra_clave").on(t.compraId, t.clave).where(sql`${t.clave} is not null`),
+  index("recepcion_compra").on(t.compraId)
 ]);
 var TIPOS_MOVIMIENTO_STOCK = ["recepcion", "anulacion_recepcion", "ajuste_manual", "carga_csv", "carga_excel"];
 var movimientoStock = sqliteTable("movimiento_stock", {
@@ -62992,7 +62996,7 @@ var comprobante = sqliteTable("comprobante", {
 var comprobanteCompra = sqliteTable("comprobante_compra", {
   comprobanteId: text("comprobante_id").notNull().references(() => comprobante.id),
   compraId: text("compra_id").notNull().references(() => compra.id)
-}, (t) => [primaryKey({ columns: [t.comprobanteId, t.compraId] })]);
+}, (t) => [primaryKey({ columns: [t.comprobanteId, t.compraId] }), index("comprobante_compra_compra").on(t.compraId)]);
 var pago = sqliteTable("pago", {
   id: id(),
   compraId: text("compra_id").notNull().references(() => compra.id),
@@ -63004,7 +63008,7 @@ var pago = sqliteTable("pago", {
   anuladoEn: fecha("anulado_en"),
   anuladoPor: text("anulado_por").references(() => usuario.id),
   creadoEn: creadoEn()
-}, (t) => [check("pago_monto_positivo", sql`${t.monto} > 0`)]);
+}, (t) => [check("pago_monto_positivo", sql`${t.monto} > 0`), index("pago_compra").on(t.compraId)]);
 
 // src/domain/pedidos.ts
 var TOLERANCIA = 0.000000001;

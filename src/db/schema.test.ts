@@ -73,3 +73,15 @@ test("rechaza un ítem con cantidad 0", async () => {
 test("rechaza un material con factor de conversión 0", async () => {
   await falla(db.insert(s.material).values({ nombre: "Malo", tipo: "tubo", unidadCompra: "barra", unidadConsumo: "m", factorConversion: 0 }));
 });
+
+test("las búsquedas por obra, ítem, modelo, pedido y compra usan un índice (no recorren la tabla entera)", async () => {
+  const cliente = (db as unknown as { $client: { execute: (q: string) => Promise<{ rows: Record<string, unknown>[] }> } }).$client;
+  for (const [tabla, columna] of [
+    ["item_proyecto", "proyecto_id"], ["pieza", "version_modelo_id"], ["accesorio_modelo", "version_modelo_id"], ["cambio_estado_item", "item_id"], ["revision", "item_id"], ["despacho", "item_id"],
+    ["pedido", "proyecto_id"], ["linea_pedido", "pedido_id"], ["linea_pedido", "material_id"], ["compra", "linea_id"], ["compra", "proveedor_id"], ["cotizacion", "linea_id"],
+    ["recepcion", "compra_id"], ["pago", "compra_id"], ["comprobante_compra", "compra_id"],
+  ]) {
+    const plan = (await cliente.execute(`explain query plan select * from ${tabla} where ${columna} = 'x'`)).rows.map((f) => String(f.detail)).join(" ");
+    expect(`${tabla}.${columna}: ${plan}`).toContain("USING INDEX");
+  }
+});
