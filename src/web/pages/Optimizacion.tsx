@@ -41,7 +41,7 @@ export function Optimizacion() {
   const { usuario } = useSesion();
   const proyecto = useCarga<ProyectoFila>(`/api/proyectos/${id}`);
   const datos = useCarga<{ lineas: LineaOptimizacion[] }>(`/api/proyectos/${id}/optimizacion`);
-  const materiales = useCarga<MaterialDato[]>("/api/materiales");
+  const materiales = useCarga<MaterialDato[]>("/api/materiales?vista=breve");
   const avance = useCarga<AvanceProyecto>(`/api/proyectos/${id}/avance`);
   const itemsConMateriales = (avance.datos?.items ?? []).filter((i) => i.aprobado && i.necesidades.length > 0);
   const [formulario, setFormulario] = useState<{ materialId: string; color: string } | null>(null);

@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
+import { etag } from "hono/etag";
 import { ErrorDominio } from "../domain/errores";
 import { autenticar, requiereSesion } from "./auth-middleware";
 import { cargarPendientes } from "./pendientes";
@@ -19,6 +21,15 @@ import type { Deps, VariablesApp } from "./tipos";
 
 export type { Deps, Config, Usuario } from "./tipos";
 
+const conEtiqueta = etag();
+/** Las consultas llevan una huella de su contenido: el navegador siempre pregunta, y si nada cambió recibe un 304 vacío en vez de todos los datos otra vez. */
+const revalidar = createMiddleware(async (c, next) => {
+  if (c.req.method !== "GET" || c.req.path.startsWith("/api/archivos/")) return next();
+  const r = await conEtiqueta(c, next);
+  if (c.res.ok || c.res.status === 304) c.header("cache-control", "private, no-cache");
+  return r;
+});
+
 export function crearApp(deps: Deps): Hono<{ Variables: VariablesApp }> {
   const app = new Hono<{ Variables: VariablesApp }>();
 
@@ -38,6 +49,7 @@ export function crearApp(deps: Deps): Hono<{ Variables: VariablesApp }> {
   if (auth) app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
   // Desde aquí, todo conoce al usuario de la sesión.
+  app.use("/api/*", revalidar);
   app.use("/api/*", autenticar(deps.resolverUsuario, deps.config.accesoAbierto));
   app.get("/api/yo", requiereSesion, (c) => c.json(c.get("usuario")));
   app.get("/api/pendientes", requiereSesion, async (c) => c.json(await cargarPendientes(deps.db, deps.almacen, deps.config, c.get("usuario")!.rol)));

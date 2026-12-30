@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import type { Pendiente } from "../../domain/pendientes";
+import { usePendientes } from "../pendientes";
 import { Etiqueta, Tarjeta, type Tono } from "../ui";
-import { useCarga } from "../useApi";
 
 const TONO: Record<Pendiente["severidad"], Tono> = { error: "error", aviso: "aviso", info: "info" };
 const ETIQUETA: Record<Pendiente["severidad"], string> = { error: "Urgente", aviso: "Atender", info: "En curso" };
@@ -11,7 +11,7 @@ export const enlaceDe = (p: Pendiente): string =>
   p.pedidoId ? `/pedidos/${p.pedidoId}` : p.tipo === "producir" ? `/proyectos/${p.proyectoId}/trabajo` : p.tipo === "materiales" ? `/proyectos/${p.proyectoId}/requerimiento` : `/proyectos/${p.proyectoId}`;
 
 export function Pendientes({ soloPedidos = false }: { soloPedidos?: boolean } = {}) {
-  const carga = useCarga<Pendiente[]>("/api/pendientes");
+  const carga = usePendientes();
   const { error, cargando } = carga;
   // En Compras solo interesan los pedidos (incluido el grupo «Stock»); en Pendientes sale todo lo que le toca al rol.
   const datos = soloPedidos ? carga.datos?.filter((p) => p.pedidoId) : carga.datos;

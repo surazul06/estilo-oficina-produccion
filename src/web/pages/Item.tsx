@@ -13,7 +13,7 @@ import { ETIQUETA_AREA, ETIQUETA_ESTADO_AVANCE, ETIQUETA_ESTADO_ITEM, fechaCorta
 import { useSesion } from "../sesion";
 import { Boton, Campo, Dato, EstadoGrande, Etiqueta, Mensaje, rellenoDe, Selector, Tarjeta, Ubicacion } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
-import { Barra, type AvanceProyecto } from "./Proyecto";
+import { Barra, type AvanceSinMateriales } from "./Proyecto";
 import type { ProyectoFila } from "./Proyectos";
 
 interface ItemDato {
@@ -71,7 +71,7 @@ export function Item() {
   const { usuario } = useSesion();
   const item = useCarga<ItemDato>(`/api/items/${itemId}`);
   const proyecto = useCarga<ProyectoFila>(`/api/proyectos/${id}`);
-  const avance = useCarga<AvanceProyecto>(`/api/proyectos/${id}/avance`);
+  const avance = useCarga<AvanceSinMateriales>(`/api/proyectos/${id}/avance?materiales=no&item=${itemId}`);
   const historial = useCarga<Historial>(`/api/items/${itemId}/historial`);
   const despachos = useCarga<ListaDespachos>(`/api/items/${itemId}/despachos`);
   const [errorDespacho, setErrorDespacho] = useState<string | null>(null);

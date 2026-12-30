@@ -1,4 +1,4 @@
-// huella: 1037a0bc0f3d4047
+// huella: a3d5294a1be01a9a
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -58693,6 +58693,131 @@ var Hono2 = class extends Hono {
   }
 };
 
+// node_modules/hono/dist/helper/factory/index.js
+var createMiddleware = (middleware) => middleware;
+
+// node_modules/hono/dist/middleware/etag/digest.js
+var mergeBuffers = (buffer1, buffer2) => {
+  if (!buffer1)
+    return buffer2;
+  const merged = new Uint8Array(new ArrayBuffer(buffer1.byteLength + buffer2.byteLength));
+  merged.set(new Uint8Array(buffer1), 0);
+  merged.set(buffer2, buffer1.byteLength);
+  return merged;
+};
+var CHUNK_SIZE = 262144;
+var generateDigest = async (stream, generator) => {
+  if (!stream)
+    return null;
+  let result = undefined;
+  let chunk;
+  let chunkLength = 0;
+  const digest = async (body) => {
+    result = await generator(mergeBuffers(result, body));
+  };
+  const reader = stream.getReader();
+  for (;; ) {
+    const { value, done } = await reader.read();
+    if (done)
+      break;
+    let offset = 0;
+    while (offset < value.byteLength) {
+      const remaining = value.byteLength - offset;
+      if (chunkLength === 0 && remaining >= CHUNK_SIZE) {
+        await digest(value.subarray(offset, offset + CHUNK_SIZE));
+        offset += CHUNK_SIZE;
+        continue;
+      }
+      const requiredLength = chunkLength + remaining;
+      if (requiredLength < CHUNK_SIZE) {
+        if (!chunk)
+          chunk = value.slice(offset);
+        else {
+          if (chunk.byteLength < requiredLength) {
+            const nextChunk = new Uint8Array(new ArrayBuffer(Math.min(CHUNK_SIZE, Math.max(requiredLength, chunk.byteLength * 2))));
+            nextChunk.set(chunk.subarray(0, chunkLength));
+            chunk = nextChunk;
+          }
+          chunk.set(value.subarray(offset), chunkLength);
+        }
+        chunkLength = requiredLength;
+        break;
+      }
+      const length = CHUNK_SIZE - chunkLength;
+      if (chunk?.byteLength !== CHUNK_SIZE) {
+        const nextChunk = new Uint8Array(/* @__PURE__ */ new ArrayBuffer(CHUNK_SIZE));
+        if (chunk)
+          nextChunk.set(chunk.subarray(0, chunkLength));
+        chunk = nextChunk;
+      }
+      chunk.set(value.subarray(offset, offset + length), chunkLength);
+      await digest(chunk);
+      chunkLength = 0;
+      offset += length;
+    }
+  }
+  if (chunk && chunkLength > 0)
+    await digest(chunk.subarray(0, chunkLength));
+  if (!result)
+    return null;
+  return Array.prototype.map.call(new Uint8Array(result), (x) => x.toString(16).padStart(2, "0")).join("");
+};
+
+// node_modules/hono/dist/middleware/etag/index.js
+var RETAINED_304_HEADERS = [
+  "cache-control",
+  "content-location",
+  "date",
+  "etag",
+  "expires",
+  "vary"
+];
+var stripWeak = (tag) => tag.replace(/^W\//, "");
+function etagMatches(etag, ifNoneMatch) {
+  const expected = stripWeak(etag);
+  return ifNoneMatch?.match(/"[^"]*"/g)?.some((tag) => tag === expected) ?? false;
+}
+function initializeGenerator(generator) {
+  if (!generator) {
+    if (crypto && crypto.subtle)
+      generator = (body) => crypto.subtle.digest({ name: "SHA-1" }, body);
+  }
+  return generator;
+}
+var etag = (options) => {
+  const retainedHeaders = new Set((options?.retainedHeaders ?? RETAINED_304_HEADERS).map((header) => header.toLowerCase()));
+  const weak = options?.weak ?? false;
+  const generator = initializeGenerator(options?.generateDigest);
+  return async function etag(c, next) {
+    const ifNoneMatch = c.req.header("If-None-Match") ?? null;
+    await next();
+    if (!(c.req.method === "GET" || c.req.method === "HEAD" || c.req.method === "QUERY") || !c.res.ok)
+      return;
+    const res = c.res;
+    let etag = res.headers.get("ETag");
+    if (!etag) {
+      if (!generator)
+        return;
+      const hash = await generateDigest(res.clone().body, generator);
+      if (hash === null)
+        return;
+      etag = weak ? `W/"${hash}"` : `"${hash}"`;
+    }
+    if (ifNoneMatch === "*" || etagMatches(etag, ifNoneMatch)) {
+      await res.body?.cancel();
+      c.res = new Response(null, {
+        status: 304,
+        statusText: "Not Modified",
+        headers: { ETag: etag }
+      });
+      for (const key of Array.from(c.res.headers.keys()))
+        if (!retainedHeaders.has(key.toLowerCase()))
+          c.res.headers.delete(key);
+    } else
+      c.res.headers.set("ETag", etag);
+  };
+};
+
 // src/domain/errores.ts
 class ErrorDominio extends Error {
   codigo;
@@ -64212,7 +64337,7 @@ function isNetworkError(error) {
 }
 var hasFetch = typeof $fetch === "function";
 var hasFetchWithUploadProgress = hasFetch && supportsRequestStreams;
-var CHUNK_SIZE = 64 * 1024;
+var CHUNK_SIZE2 = 64 * 1024;
 var blobFetch = async ({
   input,
   init,
@@ -64224,7 +64349,7 @@ var blobFetch = async ({
     if (onUploadProgress) {
       const stream = await toReadableStream(init.body);
       let loaded = 0;
-      const chunkTransformStream = createChunkTransformStream(CHUNK_SIZE, (newLoaded) => {
+      const chunkTransformStream = createChunkTransformStream(CHUNK_SIZE2, (newLoaded) => {
         loaded += newLoaded;
         onUploadProgress(loaded);
       });
@@ -66441,12 +66566,15 @@ var StockSchema = object({
 function rutasMateriales({ db, almacen, fotos = buscadorOpenverse() }) {
   const r = new Hono2;
   r.get("/", requiereSesion, async (c) => {
+    if (c.req.query("vista") === "breve")
+      return c.json(await db.select({ id: material.id, nombre: material.nombre, unidadCompra: material.unidadCompra }).from(material));
     const [materiales, stocks] = await Promise.all([db.select().from(material), db.select().from(stock)]);
     const urls = await urlsDeArchivos(db, almacen, materiales.map((m) => m.imagenArchivoId));
+    const stockDe = agrupar(stocks, (s) => s.materialId);
     return c.json(materiales.map((m) => ({
       ...m,
       imagenUrl: m.imagenArchivoId ? urls.get(m.imagenArchivoId) ?? null : null,
-      stock: stocks.filter((s) => s.materialId === m.id).map(({ color, cantidad, actualizadoEn, revision }) => ({ color, cantidad, actualizadoEn, revision }))
+      stock: (stockDe.get(m.id) ?? []).map(({ color, cantidad, actualizadoEn, revision }) => ({ color, cantidad, actualizadoEn, revision }))
     })));
   });
   r.post("/", guardia("stock.editar"), async (c) => {
@@ -67279,8 +67407,9 @@ function rutasPagos({ db }) {
     if (filas.length === 0)
       return c.json([]);
     const enlaces = await db.select({ comprobanteId: comprobanteCompra.comprobanteId, cantidad: compra.cantidad, precio: compra.precioUnitario, igv: compra.incluyeIgv, pedidoId: lineaPedido.pedidoId }).from(comprobanteCompra).innerJoin(compra, eq(comprobanteCompra.compraId, compra.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).where(inArray(comprobanteCompra.comprobanteId, filas.map((f) => f.id)));
+    const enlacesDe = agrupar(enlaces, (e) => e.comprobanteId);
     return c.json(filas.map((f) => {
-      const suyas = enlaces.filter((e) => e.comprobanteId === f.id);
+      const suyas = enlacesDe.get(f.id) ?? [];
       return { ...f, esperado: redondear2(suyas.reduce((s, e) => s + totalCompra(e.cantidad, e.precio, e.igv), 0)), pedidos: [...new Set(suyas.map((e) => e.pedidoId))] };
     }));
   });
@@ -71872,7 +72001,12 @@ var Optimizado = object({
 var redondear4 = (n) => String(Math.round(n * 100) / 100);
 function rutasRequerimiento({ db, config, almacen }) {
   const r = new Hono2;
-  r.get("/:id/avance", requiereSesion, async (c) => c.json(await calcularAvance(db, almacen, config, c.req.param("id"))));
+  r.get("/:id/avance", requiereSesion, async (c) => {
+    const avance = await calcularAvance(db, almacen, config, c.req.param("id"));
+    const { materiales, item } = c.req.query();
+    const items = item ? avance.items.filter((i) => i.itemId === item) : avance.items;
+    return c.json({ ...avance, items: materiales === "no" ? items.map(({ necesidades: _n, ...i }) => i) : items });
+  });
   r.get("/:id/requerimiento", requiereSesion, async (c) => c.json((await requerimientoDe(db, config, c.req.param("id"))).requerimiento));
   r.get("/:id/optimizacion", requiereSesion, async (c) => {
     const { calculo, requerimiento: { lineas } } = await requerimientoDe(db, config, c.req.param("id"));
@@ -71993,6 +72127,15 @@ function rutasRequerimiento({ db, config, almacen }) {
 }
 
 // src/api/app.ts
+var conEtiqueta = etag();
+var revalidar = createMiddleware(async (c, next) => {
+  if (c.req.method !== "GET" || c.req.path.startsWith("/api/archivos/"))
+    return next();
+  const r = await conEtiqueta(c, next);
+  if (c.res.ok || c.res.status === 304)
+    c.header("cache-control", "private, no-cache");
+  return r;
+});
 function crearApp(deps) {
   const app = new Hono2;
   app.onError((e, c) => {
@@ -72007,6 +72150,7 @@ function crearApp(deps) {
   const auth = deps.autenticacion;
   if (auth)
     app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+  app.use("/api/*", revalidar);
   app.use("/api/*", autenticar(deps.resolverUsuario, deps.config.accesoAbierto));
   app.get("/api/yo", requiereSesion, (c) => c.json(c.get("usuario")));
   app.get("/api/pendientes", requiereSesion, async (c) => c.json(await cargarPendientes(deps.db, deps.almacen, deps.config, c.get("usuario").rol)));
@@ -73505,7 +73649,7 @@ init_error();
 
 // node_modules/better-call/dist/middleware.mjs
 init_error();
-function createMiddleware(optionsOrHandler, handler) {
+function createMiddleware2(optionsOrHandler, handler) {
   const internalHandler = async (inputCtx) => {
     const context = inputCtx;
     const _handler = typeof optionsOrHandler === "function" ? optionsOrHandler : handler;
@@ -73537,13 +73681,13 @@ function createMiddleware(optionsOrHandler, handler) {
   internalHandler.options = typeof optionsOrHandler === "function" ? {} : optionsOrHandler;
   return internalHandler;
 }
-createMiddleware.create = (opts) => {
+createMiddleware2.create = (opts) => {
   function fn(optionsOrHandler, handler) {
     if (typeof optionsOrHandler === "function")
-      return createMiddleware({ use: opts?.use }, optionsOrHandler);
+      return createMiddleware2({ use: opts?.use }, optionsOrHandler);
     if (!handler)
       throw new Error("Middleware handler is required");
-    return createMiddleware({
+    return createMiddleware2({
       ...optionsOrHandler,
       method: "*",
       use: [...opts?.use || [], ...optionsOrHandler.use || []]
@@ -74463,10 +74607,10 @@ function attachResponseHeadersToAPIError(responseHeaders, e) {
     writable: false
   });
 }
-var optionsMiddleware = createMiddleware(async () => {
+var optionsMiddleware = createMiddleware2(async () => {
   return {};
 });
-var createAuthMiddleware = createMiddleware.create({ use: [optionsMiddleware, createMiddleware(async () => {
+var createAuthMiddleware = createMiddleware2.create({ use: [optionsMiddleware, createMiddleware2(async () => {
   return {};
 })] });
 var createEndpointWithAuthContext = createEndpoint.create({ use: [optionsMiddleware] });

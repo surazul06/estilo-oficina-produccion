@@ -5,6 +5,7 @@ import { z } from "zod";
 import { material, movimientoStock, stock, usuario, compra, lineaPedido } from "../../db/schema";
 import { cambioDeSaldo } from "../movimientos";
 import { MaterialCambioSchema, MaterialNuevoSchema, parsearCsvMateriales } from "../../domain/csv-materiales";
+import { agrupar } from "../../domain/agrupar";
 import { ErrorDominio } from "../../domain/errores";
 import { normalizarTexto } from "../../domain/texto";
 import { esUnidadEntera } from "../../domain/unidades";
@@ -27,12 +28,15 @@ export function rutasMateriales({ db, almacen, fotos = buscadorOpenverse() }: De
   const r = new Hono<{ Variables: VariablesApp }>();
 
   r.get("/", requiereSesion, async (c) => {
+    // Para los desplegables y los nombres basta con esto: sin stock, foto ni medidas.
+    if (c.req.query("vista") === "breve") return c.json(await db.select({ id: material.id, nombre: material.nombre, unidadCompra: material.unidadCompra }).from(material));
     const [materiales, stocks] = await Promise.all([db.select().from(material), db.select().from(stock)]);
     const urls = await urlsDeArchivos(db, almacen, materiales.map((m) => m.imagenArchivoId));
+    const stockDe = agrupar(stocks, (s) => s.materialId);
     return c.json(materiales.map((m) => ({
       ...m,
       imagenUrl: m.imagenArchivoId ? urls.get(m.imagenArchivoId) ?? null : null,
-      stock: stocks.filter((s) => s.materialId === m.id).map(({ color, cantidad, actualizadoEn, revision }) => ({ color, cantidad, actualizadoEn, revision })),
+      stock: (stockDe.get(m.id) ?? []).map(({ color, cantidad, actualizadoEn, revision }) => ({ color, cantidad, actualizadoEn, revision })),
     })));
   });
 

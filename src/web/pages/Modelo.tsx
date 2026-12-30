@@ -162,7 +162,7 @@ export function Modelo() {
   const { id } = useParams();
   const { usuario } = useSesion();
   const modelo = useCarga<ModeloDetalle>(`/api/modelos/${id}`);
-  const materiales = useCarga<MaterialMin[]>("/api/materiales");
+  const materiales = useCarga<MaterialMin[]>("/api/materiales?vista=breve");
   const [elegida, setElegida] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const irA = useNavigate();

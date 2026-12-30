@@ -5,7 +5,7 @@ import { VisorPlano } from "../componentes/VisorPlano";
 import { ETIQUETA_AREA } from "../formato";
 import { Celda, Dato, Fila, Mensaje, Tabla, Ubicacion } from "../ui";
 import { useCarga } from "../useApi";
-import type { AvanceProyecto } from "./Proyecto";
+import type { AvanceSinMateriales } from "./Proyecto";
 
 interface ItemDato { id: string; proyectoId: string; descripcion: string; cantidad: number; versionModeloId: string | null; versionCongeladaId: string | null; colores: Record<string, string> }
 type Canto = "delgado" | "grueso" | null;
@@ -37,8 +37,8 @@ export function Despiece() {
   const item = useCarga<ItemDato>(`/api/items/${itemId}`);
   const versionId = item.datos ? item.datos.versionCongeladaId ?? item.datos.versionModeloId : null;
   const version = useCarga<VersionDato>(versionId ? `/api/versiones/${versionId}` : null);
-  const materiales = useCarga<MaterialMin[]>("/api/materiales");
-  const avance = useCarga<AvanceProyecto>(`/api/proyectos/${id}/avance`);
+  const materiales = useCarga<MaterialMin[]>("/api/materiales?vista=breve");
+  const avance = useCarga<AvanceSinMateriales>(`/api/proyectos/${id}/avance?materiales=no&item=${itemId}`);
 
   if (item.error) return <div className="flex flex-col gap-3"><Mensaje>{item.error}</Mensaje><Link className="underline" to={`/proyectos/${id}`}>← Proyecto</Link></div>;
   if (!item.datos) return <p className="text-gray-600">Cargando…</p>;

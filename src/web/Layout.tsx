@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import type { Pendiente } from "../domain/pendientes";
 import type { Rol } from "../domain/tipos";
 import { Boton, Mensaje } from "./ui";
 import { enCompras } from "./pages/Compras";
 import { ICONOS, MODULOS } from "./modulos";
+import { ContextoPendientes } from "./pendientes";
 import { useSesion } from "./sesion";
 import { useCarga } from "./useApi";
 
@@ -17,8 +19,13 @@ export function Layout() {
   const lugar = useLocation();
   const [errorSalida, setErrorSalida] = useState<string | null>(null);
   // El número del menú se vuelve a pedir al cambiar de pantalla, para que no quede viejo después de resolver algo.
-  const pendientes = useCarga<unknown[]>(usuario ? "/api/pendientes" : null);
-  useEffect(() => { pendientes.recargar(); }, [lugar.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pendientes = useCarga<Pendiente[]>(usuario ? "/api/pendientes" : null);
+  const vistos = useRef(lugar.pathname);
+  useEffect(() => {
+    if (vistos.current === lugar.pathname) return; // al abrir la página ya se están pidiendo
+    vistos.current = lugar.pathname;
+    pendientes.recargar();
+  }, [lugar.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!usuario) return null;
   const cuantos = pendientes.datos?.length ?? 0;
   const enlaces = [
@@ -55,7 +62,7 @@ export function Layout() {
         </div>
       </header>
       {errorSalida && <div className="mx-auto max-w-7xl px-4 pt-4"><Mensaje>{errorSalida}</Mensaje></div>}
-      <main className="mx-auto max-w-7xl px-4 py-6 print:max-w-none print:p-0"><Outlet /></main>
+      <main className="mx-auto max-w-7xl px-4 py-6 print:max-w-none print:p-0"><ContextoPendientes value={pendientes}><Outlet /></ContextoPendientes></main>
     </div>
   );
 }

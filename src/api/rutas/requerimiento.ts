@@ -28,7 +28,13 @@ const redondear = (n: number) => String(Math.round(n * 100) / 100);
 export function rutasRequerimiento({ db, config, almacen }: Deps) {
   const r = new Hono<{ Variables: VariablesApp }>();
 
-  r.get("/:id/avance", requiereSesion, async (c) => c.json(await calcularAvance(db, almacen, config, c.req.param("id"))));
+  /** `materiales=no` quita lo que necesita cada ítem e `item=<id>` deja solo ese: así cada pantalla recibe lo que muestra. */
+  r.get("/:id/avance", requiereSesion, async (c) => {
+    const avance = await calcularAvance(db, almacen, config, c.req.param("id"));
+    const { materiales, item } = c.req.query();
+    const items = item ? avance.items.filter((i) => i.itemId === item) : avance.items;
+    return c.json({ ...avance, items: materiales === "no" ? items.map(({ necesidades: _n, ...i }) => i) : items });
+  });
 
   r.get("/:id/requerimiento", requiereSesion, async (c) =>
     c.json((await requerimientoDe(db, config, c.req.param("id"))).requerimiento));
