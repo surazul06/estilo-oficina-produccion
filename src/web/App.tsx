@@ -1,36 +1,42 @@
+import { Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Layout } from "./Layout";
 import { SesionProvider, useSesion } from "./sesion";
-import { Checklists } from "./pages/Checklists";
-import { Facturas } from "./pages/Facturas";
+import { pantalla } from "./pantalla";
 import { ComprasInicio, ComprasLayout } from "./pages/Compras";
-import { ComprasPrecios } from "./pages/ComprasPrecios";
-import { Despiece } from "./pages/Despiece";
-import { Etiquetas } from "./pages/Etiquetas";
-import { Item } from "./pages/Item";
-import { Login } from "./pages/Login";
-import { Materiales } from "./pages/Materiales";
-import { Modelo } from "./pages/Modelo";
-import { Modelos } from "./pages/Modelos";
-import { NuevoPedido } from "./pages/NuevoPedido";
-import { Optimizacion } from "./pages/Optimizacion";
-import { Pedido } from "./pages/Pedido";
-import { Pedidos } from "./pages/Pedidos";
-import { PreciosMaterial } from "./pages/PreciosMaterial";
-import { Pendientes } from "./pages/Pendientes";
-import { Proveedores } from "./pages/Proveedores";
-import { Proyecto } from "./pages/Proyecto";
-import { Proyectos } from "./pages/Proyectos";
-import { ResumenCompras } from "./pages/Resumen";
-import { ObrasLayout } from "./pages/Obras";
 import { Inicio } from "./pages/Inicio";
-import { Requerimiento } from "./pages/Requerimiento";
-import { TrabajoArea } from "./pages/TrabajoArea";
+import { ObrasLayout } from "./pages/Obras";
+
+// Cada pantalla se descarga la primera vez que se abre; al inicio solo viaja el marco y la pantalla de entrada.
+const Checklists = pantalla(() => import("./pages/Checklists").then((m) => m.Checklists));
+const Facturas = pantalla(() => import("./pages/Facturas").then((m) => m.Facturas));
+const ComprasPrecios = pantalla(() => import("./pages/ComprasPrecios").then((m) => m.ComprasPrecios));
+const Despiece = pantalla(() => import("./pages/Despiece").then((m) => m.Despiece));
+const Etiquetas = pantalla(() => import("./pages/Etiquetas").then((m) => m.Etiquetas));
+const Item = pantalla(() => import("./pages/Item").then((m) => m.Item));
+const Login = pantalla(() => import("./pages/Login").then((m) => m.Login));
+const Materiales = pantalla(() => import("./pages/Materiales").then((m) => m.Materiales));
+const Modelo = pantalla(() => import("./pages/Modelo").then((m) => m.Modelo));
+const Modelos = pantalla(() => import("./pages/Modelos").then((m) => m.Modelos));
+const NuevoPedido = pantalla(() => import("./pages/NuevoPedido").then((m) => m.NuevoPedido));
+const Optimizacion = pantalla(() => import("./pages/Optimizacion").then((m) => m.Optimizacion));
+const Pedido = pantalla(() => import("./pages/Pedido").then((m) => m.Pedido));
+const Pedidos = pantalla(() => import("./pages/Pedidos").then((m) => m.Pedidos));
+const PreciosMaterial = pantalla(() => import("./pages/PreciosMaterial").then((m) => m.PreciosMaterial));
+const Pendientes = pantalla<{ soloPedidos?: boolean }>(() => import("./pages/Pendientes").then((m) => m.Pendientes));
+const Proveedores = pantalla(() => import("./pages/Proveedores").then((m) => m.Proveedores));
+const Proyecto = pantalla(() => import("./pages/Proyecto").then((m) => m.Proyecto));
+const Proyectos = pantalla(() => import("./pages/Proyectos").then((m) => m.Proyectos));
+const ResumenCompras = pantalla(() => import("./pages/Resumen").then((m) => m.ResumenCompras));
+const Requerimiento = pantalla(() => import("./pages/Requerimiento").then((m) => m.Requerimiento));
+const TrabajoArea = pantalla(() => import("./pages/TrabajoArea").then((m) => m.TrabajoArea));
+
+const Cargando = () => <p className="p-6 text-gray-600">Cargando…</p>;
 
 function Protegida() {
   const { usuario, cargando } = useSesion();
   const lugar = useLocation();
-  if (cargando) return <p className="p-6 text-gray-600">Cargando…</p>;
+  if (cargando) return <Cargando />;
   if (!usuario) {
     // Se recuerda a dónde iba para volver ahí después de entrar (también con un enlace de WhatsApp).
     sessionStorage.setItem("destino", lugar.pathname + lugar.search);
@@ -43,7 +49,7 @@ export function App() {
   return (
     <SesionProvider>
       <Routes>
-        <Route path="/entrar" element={<Login />} />
+        <Route path="/entrar" element={<Suspense fallback={<Cargando />}><Login /></Suspense>} />
         <Route element={<Protegida />}>
           <Route path="/" element={<Inicio />} />
           <Route path="/pendientes" element={<Pendientes />} />

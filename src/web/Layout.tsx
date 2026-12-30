@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import type { Pendiente } from "../domain/pendientes";
 import type { Rol } from "../domain/tipos";
@@ -62,7 +62,7 @@ export function Layout() {
         </div>
       </header>
       {errorSalida && <div className="mx-auto max-w-7xl px-4 pt-4"><Mensaje>{errorSalida}</Mensaje></div>}
-      <main className="mx-auto max-w-7xl px-4 py-6 print:max-w-none print:p-0"><ContextoPendientes value={pendientes}><Outlet /></ContextoPendientes></main>
+      <main className="mx-auto max-w-7xl px-4 py-6 print:max-w-none print:p-0"><ContextoPendientes value={pendientes}><Suspense fallback={<p className="text-gray-600">Cargando…</p>}><Outlet /></Suspense></ContextoPendientes></main>
     </div>
   );
 }

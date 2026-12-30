@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 
 /** Proyectos y el catálogo de modelos juntos: cada ficha trae el código de un modelo, así que se trabajan en el mismo módulo. */
@@ -10,7 +11,7 @@ export function ObrasLayout() {
           <NavLink key={t.a} to={t.a} className={({ isActive }) => `shrink-0 rounded-md px-4 py-2 text-sm font-semibold ${isActive ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-gray-100 hover:text-gray-900"}`}>{t.texto}</NavLink>
         ))}
       </nav>
-      <Outlet />
+      <Suspense fallback={<p className="text-gray-600">Cargando…</p>}><Outlet /></Suspense>
     </div>
   );
 }

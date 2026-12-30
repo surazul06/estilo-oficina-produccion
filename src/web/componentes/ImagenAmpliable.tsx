@@ -13,7 +13,7 @@ export function ImagenAmpliable({ src, alt, className }: { src: string; alt: str
   return (
     <>
       <button type="button" aria-label={`Ampliar ${alt}`} onClick={() => setAbierta(true)} className="cursor-zoom-in rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-        <img src={src} alt={alt} className={className} />
+        <img loading="lazy" decoding="async" src={src} alt={alt} className={className} />
       </button>
       {abierta && (
         <div role="dialog" aria-modal="true" aria-label={alt} data-testid="fondo-imagen" onClick={() => setAbierta(false)}

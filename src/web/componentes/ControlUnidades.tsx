@@ -12,6 +12,8 @@ export function ControlUnidades({ terminadas: guardadas, cantidad, nombre, puede
   // El número se actualiza al tocar, sin esperar al servidor: así varios toques seguidos de «+1» se acumulan en vez de pisarse.
   const [terminadas, setTerminadas] = useState(guardadas);
   const pendientes = useRef(0);
+  // Los guardados salen de uno en uno: si dos viajaran a la vez, el servidor podría escribirlos al revés y se perdería un toque.
+  const cola = useRef<Promise<void>>(Promise.resolve());
   const fallo = useRef(false);
   const servidor = useRef(guardadas);
   servidor.current = guardadas;
@@ -22,7 +24,7 @@ export function ControlUnidades({ terminadas: guardadas, cantidad, nombre, puede
     setTerminadas(valor);
     pendientes.current++;
     // Si el servidor rechaza el cambio, el número vuelve a lo que tiene guardado (no se queda mostrando algo que no se guardó).
-    void Promise.resolve(alCambiar(valor)).catch(() => { fallo.current = true; }).finally(() => {
+    cola.current = cola.current.then(() => alCambiar(valor)).catch(() => { fallo.current = true; }).finally(() => {
       pendientes.current--;
       if (pendientes.current === 0 && fallo.current) { fallo.current = false; setTerminadas(servidor.current); }
     });
