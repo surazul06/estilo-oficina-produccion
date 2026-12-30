@@ -1,8 +1,14 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Switch } from "@/components/liquid-glass/controls/Switch";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { Navigate } from "react-router-dom";
 import { Boton, Campo, Mensaje, Tarjeta } from "../ui";
 import { useSesion } from "../sesion";
+
+interface Interruptor { label: string; checked: boolean; onChange: (v: boolean) => void; size?: "sm" }
+/** Casilla sencilla: sirve desde el primer momento, mientras se descarga el interruptor (o si no se pudo descargar). */
+const Casilla = ({ label, checked, onChange }: Interruptor) => (
+  <label className="flex min-h-[22px] items-center gap-2 text-sm text-gray-900"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.currentTarget.checked)} />{label}</label>
+);
+const Switch = lazy(() => import("@/components/liquid-glass/controls/Switch").then((m) => ({ default: m.Switch as typeof Casilla }), () => ({ default: Casilla })));
 
 export function Login() {
   const { usuario, conSesion, entrar } = useSesion();
@@ -37,7 +43,9 @@ export function Login() {
         <form onSubmit={enviar} className="flex flex-col gap-3">
           <Campo etiqueta="Correo" id="correo" name="correo" type="email" autoComplete="username" required />
           <Campo etiqueta="Contraseña" id="clave" name="clave" type={verClave ? "text" : "password"} autoComplete="current-password" required />
-          <Switch label="Mostrar contraseña" size="sm" checked={verClave} onChange={setVerClave} />
+          <Suspense fallback={<Casilla label="Mostrar contraseña" checked={verClave} onChange={setVerClave} />}>
+            <Switch label="Mostrar contraseña" size="sm" checked={verClave} onChange={setVerClave} />
+          </Suspense>
           {error && <Mensaje>{error}</Mensaje>}
           <Boton type="submit" disabled={enviando}>{enviando ? "Entrando…" : "Entrar"}</Boton>
         </form>

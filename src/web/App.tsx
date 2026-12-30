@@ -1,10 +1,10 @@
-import { Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Layout } from "./Layout";
 import { SesionProvider, useSesion } from "./sesion";
 import { pantalla } from "./pantalla";
 import { ComprasInicio, ComprasLayout } from "./pages/Compras";
 import { Inicio } from "./pages/Inicio";
+import { Login } from "./pages/Login";
 import { ObrasLayout } from "./pages/Obras";
 
 // Cada pantalla se descarga la primera vez que se abre; al inicio solo viaja el marco y la pantalla de entrada.
@@ -14,7 +14,6 @@ const ComprasPrecios = pantalla(() => import("./pages/ComprasPrecios").then((m) 
 const Despiece = pantalla(() => import("./pages/Despiece").then((m) => m.Despiece));
 const Etiquetas = pantalla(() => import("./pages/Etiquetas").then((m) => m.Etiquetas));
 const Item = pantalla(() => import("./pages/Item").then((m) => m.Item));
-const Login = pantalla(() => import("./pages/Login").then((m) => m.Login));
 const Materiales = pantalla(() => import("./pages/Materiales").then((m) => m.Materiales));
 const Modelo = pantalla(() => import("./pages/Modelo").then((m) => m.Modelo));
 const Modelos = pantalla(() => import("./pages/Modelos").then((m) => m.Modelos));
@@ -49,7 +48,7 @@ export function App() {
   return (
     <SesionProvider>
       <Routes>
-        <Route path="/entrar" element={<Suspense fallback={<Cargando />}><Login /></Suspense>} />
+        <Route path="/entrar" element={<Login />} />
         <Route element={<Protegida />}>
           <Route path="/" element={<Inicio />} />
           <Route path="/pendientes" element={<Pendientes />} />
