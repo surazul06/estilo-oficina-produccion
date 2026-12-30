@@ -138,3 +138,21 @@ test("si el servidor no cierra la sesión, se avisa y no se finge que se salió"
   await screen.findByText(/No se pudo cerrar la sesión/);
   expect(screen.getByRole("button", { name: "Salir" })).toBeTruthy();
 });
+
+test("los pendientes se piden una sola vez al abrir y una al cambiar de pantalla, aunque los usen el menú y la página", async () => {
+  await entornoWeb("compras");
+  const normal = globalThis.fetch;
+  let pedidos = 0;
+  globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url) === "/api/pendientes") pedidos++;
+    return normal(url, init);
+  }) as typeof fetch;
+  montar("/");
+  await screen.findByRole("heading", { name: "Inicio" });
+  await new Promise((r) => setTimeout(r, 50));
+  expect(pedidos).toBe(1);
+  fireEvent.click(screen.getAllByRole("link", { name: /^Pendientes/ })[0]!);
+  await screen.findByText("No tienes nada pendiente. Todo al día.");
+  await new Promise((r) => setTimeout(r, 50));
+  expect(pedidos).toBe(2);
+});

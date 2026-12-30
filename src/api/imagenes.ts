@@ -19,8 +19,14 @@ export async function urlsDeArchivos(db: Db, almacen: AlmacenArchivos, ids: (str
 }
 
 /** La foto de un modelo o material tiene que ser un archivo ya subido y de tipo imagen (no un PDF). */
-export async function verificarImagen(db: Db, archivoId: string): Promise<void> {
-  const [a] = await db.select({ tipo: archivo.tipo }).from(archivo).where(eq(archivo.id, archivoId));
-  if (!a) throw new ErrorDominio("El archivo no existe: sube la imagen primero");
-  if (!a.tipo.startsWith("image/")) throw new ErrorDominio("La foto debe ser una imagen JPEG, PNG o WebP, no un PDF");
+export const verificarImagen = (db: Db, archivoId: string): Promise<void> => verificarImagenes(db, [archivoId]);
+
+export async function verificarImagenes(db: Db, archivoIds: string[]): Promise<void> {
+  if (archivoIds.length === 0) return;
+  const tipos = new Map((await db.select({ id: archivo.id, tipo: archivo.tipo }).from(archivo).where(inArray(archivo.id, archivoIds))).map((a) => [a.id, a.tipo]));
+  for (const id of archivoIds) {
+    const tipo = tipos.get(id);
+    if (!tipo) throw new ErrorDominio("El archivo no existe: sube la imagen primero");
+    if (!tipo.startsWith("image/")) throw new ErrorDominio("La foto debe ser una imagen JPEG, PNG o WebP, no un PDF");
+  }
 }

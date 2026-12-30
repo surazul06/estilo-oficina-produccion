@@ -15,22 +15,20 @@ export interface ProyectoFila {
   normaAplicable: "minedu_ebr" | "expediente"; estado: string;
 }
 
-interface ResumenFaltantes { materialesConFaltante: number; materialesSinDatoDeStock: number }
+/** Avance, entrega y materiales de un proyecto de la lista. Llegan de todos los proyectos en un solo pedido. */
+interface ResumenProyecto { id: string; general: AvanceProyecto["general"]; diasRestantes: number | null; materialesConFaltante: number; materialesSinDatoStock: number }
 
-/** Una fila de la lista con su avance, entrega y estado de materiales (cada fila pide sus propios datos). */
-function FilaProyecto({ p }: { p: ProyectoFila }) {
-  const avance = useCarga<AvanceProyecto>(`/api/proyectos/${p.id}/avance`);
-  const resumen = useCarga<ResumenFaltantes>(`/api/proyectos/${p.id}/resumen`);
-  const g = avance.datos?.general;
+function FilaProyecto({ p, resumen }: { p: ProyectoFila; resumen: ResumenProyecto | undefined }) {
+  const g = resumen?.general;
   const prod = produccionDe(g ? g.porcentaje : null);
   const aprobados = g ? g.itemsContados : 0;
   const total = g ? g.itemsContados + g.itemsSinAprobar : 0;
-  const dias = avance.datos?.tiempo.diasRestantes ?? null;
+  const dias = resumen?.diasRestantes ?? null;
   const tonoFecha = tonoEntrega(dias);
-  const materiales = !resumen.datos || aprobados === 0
+  const materiales = !resumen || aprobados === 0
     ? { texto: "—", tono: "neutro" as const }
-    : resumen.datos.materialesConFaltante > 0 ? { texto: `Falta: ${resumen.datos.materialesConFaltante}`, tono: "error" as const }
-    : resumen.datos.materialesSinDatoDeStock > 0 ? { texto: "Sin dato de stock", tono: "aviso" as const }
+    : resumen.materialesConFaltante > 0 ? { texto: `Falta: ${resumen.materialesConFaltante}`, tono: "error" as const }
+    : resumen.materialesSinDatoStock > 0 ? { texto: "Sin dato de stock", tono: "aviso" as const }
     : { texto: "Hay todo", tono: "ok" as const };
   return (
     <Fila borde={prod.tono}>
@@ -40,7 +38,7 @@ function FilaProyecto({ p }: { p: ProyectoFila }) {
       <Celda etiqueta="Entrega">
         <span className="flex flex-col">
           <span className={tonoFecha === "error" ? "font-semibold text-red-600" : tonoFecha === "aviso" ? "font-semibold text-amber-700" : ""}>{fechaCorta(p.fechaDespacho)}</span>
-          {p.fechaDespacho && avance.datos && <span className="text-xs text-gray-500">{textoDias(dias)}</span>}
+          {p.fechaDespacho && resumen && <span className="text-xs text-gray-500">{textoDias(dias)}</span>}
         </span>
       </Celda>
       <Celda etiqueta="Ítems aprobados">{g ? `${aprobados} de ${total}` : "…"}</Celda>
@@ -56,6 +54,8 @@ export function Proyectos() {
   const navegar = useNavigate();
   const [archivados, setArchivados] = useState(false);
   const { datos, error, cargando, recargar } = useCarga<ProyectoFila[]>(archivados ? "/api/proyectos?estado=archivado" : "/api/proyectos");
+  const resumenes = useCarga<ResumenProyecto[]>(archivados ? "/api/proyectos/resumenes?estado=archivado" : "/api/proyectos/resumenes");
+  const resumenDe = new Map((resumenes.datos ?? []).map((x) => [x.id, x]));
   const [creando, setCreando] = useState(false);
   const [errorForm, setErrorForm] = useState<string | null>(null);
   const editor = usuario ? puede(usuario.rol, "proyecto.crear") : false;
@@ -74,7 +74,7 @@ export function Proyectos() {
         }),
       });
       setCreando(false);
-      recargar();
+      recargar(); resumenes.recargar();
     } catch (err) {
       setErrorForm(mensajeDe(err));
     }
@@ -117,7 +117,7 @@ export function Proyectos() {
       {datos && datos.length === 0 && (archivados ? <p className="text-gray-600">No hay proyectos archivados.</p> : <p className="text-gray-600">Todavía no hay proyectos.{editor ? " Crea el primero con «Nuevo proyecto»." : ""}</p>)}
       {datos && datos.length > 0 && (
         <Tabla columnas={["OP", "Proyecto", "Cliente", "Entrega", "Ítems aprobados", "Avance", "Producción", "Materiales"]}>
-          {datos.map((p) => <FilaProyecto key={p.id} p={p} />)}
+          {datos.map((p) => <FilaProyecto key={p.id} p={p} resumen={resumenDe.get(p.id)} />)}
         </Tabla>
       )}
     </div>

@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { archivo, compra, comprobante, comprobanteCompra, lineaPedido, pago, proveedor, usuario } from "../../db/schema";
+import { agrupar } from "../../domain/agrupar";
 import { ErrorDominio } from "../../domain/errores";
 import { puedeVerPrecios } from "../../domain/permisos";
 import { estadoInicialComprobante, redondear2, TOLERANCIA_SOLES, totalCompra } from "../../domain/pagos";
@@ -76,8 +77,9 @@ export function rutasPagos({ db }: Deps) {
     const enlaces = await db.select({ comprobanteId: comprobanteCompra.comprobanteId, cantidad: compra.cantidad, precio: compra.precioUnitario, igv: compra.incluyeIgv, pedidoId: lineaPedido.pedidoId })
       .from(comprobanteCompra).innerJoin(compra, eq(comprobanteCompra.compraId, compra.id)).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id))
       .where(inArray(comprobanteCompra.comprobanteId, filas.map((f) => f.id)));
+    const enlacesDe = agrupar(enlaces, (e) => e.comprobanteId);
     return c.json(filas.map((f) => {
-      const suyas = enlaces.filter((e) => e.comprobanteId === f.id);
+      const suyas = enlacesDe.get(f.id) ?? [];
       return { ...f, esperado: redondear2(suyas.reduce((s, e) => s + totalCompra(e.cantidad, e.precio, e.igv), 0)), pedidos: [...new Set(suyas.map((e) => e.pedidoId))] };
     }));
   });

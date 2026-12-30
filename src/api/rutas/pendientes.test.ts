@@ -1,8 +1,8 @@
 import { test, expect } from "bun:test";
 import { crearApp } from "../app";
-import { depsDePrueba, json } from "../prueba";
+import { contarConsultas, depsDePrueba, json } from "../prueba";
 import { eq } from "drizzle-orm";
-import { compra, material } from "../../db/schema";
+import { compra, material, stock } from "../../db/schema";
 
 type App = ReturnType<typeof crearApp>;
 const llamar = (app: App, ruta: string, rol: string | null, cuerpo?: unknown, metodo = "POST") => app.request(ruta, json(rol, cuerpo, metodo));
@@ -113,4 +113,36 @@ test("pedidos de Compras: reposición bajo Stock, de proyecto bajo su proyecto; 
   expect((await pendientes(e.app, "compras")).filter((x) => x.pedidoId === deProyecto)).toEqual([]);
   expect((await pendientes(e.app, "planta")).filter((x) => x.pedidoId === deProyecto)).toEqual([]);
   expect((await pendientes(e.app, "almacen")).filter((x) => x.pedidoId === deProyecto).map((x) => [x.tipo, x.proyecto, x.texto])).toEqual([["recibir", "Colegio", "1 línea por recibir"]]);
+});
+
+test("con más proyectos no se hacen más consultas a la base (ni en pendientes ni en el requerimiento)", async () => {
+  const e = await entorno();
+  const crear = async (n: number) => { const p = await e.proyecto(`Colegio ${n}`, new Date(Date.UTC(2027, 0, n))); await e.item(p, 5, true); return p; };
+  await crear(1);
+  let ultimo = await crear(2);
+  const contar = async () => [await contarConsultas(e.deps.db, () => pendientes(e.app, "gerencia")), await contarConsultas(e.deps.db, async () => e.app.request(`/api/proyectos/${ultimo}/requerimiento`, { headers: { "x-rol": "gerencia" } }))];
+  const conDos = await contar();
+  for (let n = 3; n <= 6; n++) ultimo = await crear(n);
+  expect(await contar()).toEqual(conDos);
+  expect(conDos[0]).toBeGreaterThan(0);
+});
+
+test("el resumen de la lista de proyectos dice lo mismo que el avance y el resumen de cada uno", async () => {
+  const e = await entorno();
+  const a = await e.proyecto("Primero", new Date(Date.UTC(2027, 0, 1)));
+  const b = await e.proyecto("Segundo", new Date(Date.UTC(2027, 1, 1)));
+  await e.item(a, 5, true); await e.item(b, 7, true); await e.item(b, 2, false);
+  await e.proyecto("Vacío");
+  await e.deps.db.insert(stock).values({ materialId: e.mel, color: "Haya", cantidad: 0.4 }); // alcanza solo para el que va delante
+  const ver = async <T>(ruta: string) => (await (await e.app.request(ruta, { headers: { "x-rol": "ventas" } })).json()) as T;
+  const lista = await ver<{ id: string }[]>("/api/proyectos/resumenes");
+  expect(lista).toHaveLength(3);
+  for (const r of lista) {
+    const avance = await ver<{ general: object; tiempo: { diasRestantes: number | null } }>(`/api/proyectos/${r.id}/avance`);
+    const resumen = await ver<{ materialesConFaltante: number; materialesSinDatoDeStock: number }>(`/api/proyectos/${r.id}/resumen`);
+    expect(r).toEqual({ id: r.id, general: avance.general, diasRestantes: avance.tiempo.diasRestantes, materialesConFaltante: resumen.materialesConFaltante, materialesSinDatoStock: resumen.materialesSinDatoDeStock } as never);
+  }
+  await llamar(e.app, `/api/proyectos/${a}/archivar`, "gerencia");
+  expect((await ver<{ id: string }[]>("/api/proyectos/resumenes?estado=archivado")).map((r) => r.id)).toEqual([a]);
+  expect((await e.app.request("/api/proyectos/resumenes")).status).toBe(401);
 });

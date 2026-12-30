@@ -107,7 +107,7 @@ function MaterialNuevo({ nombreInicial, alCrear, alCerrar }: { nombreInicial: st
 export function NuevoPedido() {
   const { usuario } = useSesion();
   const irA = useNavigate();
-  const materiales = useCarga<MaterialLista[]>("/api/materiales");
+  const materiales = useCarga<MaterialLista[]>("/api/materiales?vista=breve");
   const proyectos = useCarga<ProyectoFila[]>("/api/proyectos");
   const [motivo, setMotivo] = useState<"stock" | "proyecto">("stock");
   const [proyectoId, setProyectoId] = useState("");

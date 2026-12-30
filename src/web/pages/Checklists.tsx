@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "../api";
 import { useSesion } from "../sesion";
 import { puede } from "../../domain/permisos";
-import { GlassTabs } from "@/components/liquid-glass";
+import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { Boton, Mensaje, Tarjeta } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
 

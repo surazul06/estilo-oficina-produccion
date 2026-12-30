@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { eq } from "drizzle-orm";
 import { crearApp } from "../app";
-import { depsDePrueba, json } from "../prueba";
+import { contarConsultas, depsDePrueba, json } from "../prueba";
 import { archivo, itemProyecto, modelo, proyecto, versionModelo } from "../../db/schema";
 
 async function entorno() {
@@ -157,4 +157,14 @@ test("al escribir el código de un ítem ya cargado, se enlaza con el modelo de 
   const r = await app.request(`/api/items/${esc.id}`, json("ventas", { codigo: "ESC-DOC", tubo: 'Redondo Ø 1"x1.2 mm' }, "PATCH"));
   expect(r.status).toBe(200);
   expect(await r.json()).toMatchObject({ codigo: "ESC-DOC", versionModeloId: versionId, tubo: 'Redondo Ø 1"x1.2 mm' });
+});
+
+test("importar muchos ítems hace las mismas consultas que importar pocos", async () => {
+  const deps = await depsDePrueba();
+  const app = crearApp(deps);
+  const importar = (n: number) => contarConsultas(deps.db, async () => {
+    const r = await app.request("/api/proyectos/importar", json("ventas", { proyecto: { nombre: `OP de ${n}`, cliente: "C", normaAplicable: "expediente" }, items: Array.from({ length: n }, (_, i) => ({ descripcion: `Mesa ${i}`, cantidad: 1, codigo: `M-${i}` })) }));
+    expect(r.status).toBe(201);
+  });
+  expect(await importar(40)).toBe(await importar(2));
 });

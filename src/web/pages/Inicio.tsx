@@ -1,13 +1,13 @@
 import { Link } from "react-router-dom";
 import { ETIQUETA_ROL } from "../Layout";
 import { MODULOS } from "../modulos";
+import { usePendientes } from "../pendientes";
 import { useSesion } from "../sesion";
-import { useCarga } from "../useApi";
 
 /** Pantalla de entrada: un acceso grande y claro a cada módulo que le sirve al rol, con lo pendiente a la vista. */
 export function Inicio() {
   const { usuario } = useSesion();
-  const pendientes = useCarga<unknown[]>(usuario ? "/api/pendientes" : null);
+  const pendientes = usePendientes();
   if (!usuario) return null;
   const cuantos = pendientes.datos?.length ?? 0;
   return (

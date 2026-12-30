@@ -9,7 +9,7 @@ import { ETIQUETA_AREA, ETIQUETA_ESTACION, TONO_AVANCE } from "../formato";
 import { useSesion } from "../sesion";
 import { Celda, Fila, Mensaje, Pestanas, Tabla, Ubicacion } from "../ui";
 import { mensajeDe, useCarga } from "../useApi";
-import { Barra, type AvanceProyecto } from "./Proyecto";
+import { Barra, type AvanceSinMateriales } from "./Proyecto";
 
 interface LineaTrabajo { itemId: string; materialId: string | null; descripcion: string; cantidadTotal: number; itemDescripcion: string }
 const numero = (n: number) => new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 }).format(n);
@@ -19,7 +19,7 @@ export function TrabajoArea() {
   const { usuario } = useSesion();
   const [area, setArea] = useState<"melamina" | "metal">("melamina");
   const trabajo = useCarga<LineaTrabajo[]>(`/api/proyectos/${id}/trabajo?area=${area}`);
-  const avance = useCarga<AvanceProyecto>(`/api/proyectos/${id}/avance`);
+  const avance = useCarga<AvanceSinMateriales>(`/api/proyectos/${id}/avance?materiales=no`);
   const [error, setError] = useState<string | null>(null);
   const puedeAvance = usuario ? puede(usuario.rol, "avance.registrar") : false;
 

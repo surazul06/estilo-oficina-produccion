@@ -74,17 +74,19 @@ export function rutasPrecios({ db }: Deps) {
     verPrecios(c);
     const [m] = await db.select({ id: material.id, nombre: material.nombre, unidad: material.unidadCompra }).from(material).where(eq(material.id, c.req.param("id")));
     if (!m) throw new ErrorDominio("Material no encontrado", "no_encontrado");
-    const compras = await db.select({
-      id: compra.id, proveedorId: proveedor.id, proveedor: proveedor.nombre, contacto: proveedor.contacto, telefono: proveedor.telefono, enlace: proveedor.enlace,
-      precioUnitario: compra.precioUnitario, incluyeIgv: compra.incluyeIgv, cantidad: compra.cantidad, fecha: compra.fecha, color: lineaPedido.color, pedidoId: lineaPedido.pedidoId,
-    }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id))
-      .where(and(eq(lineaPedido.materialId, m.id), isNull(compra.anuladaEn)));
-    const cotizadas = await db.select({
-      id: cotizacion.id, proveedorId: proveedor.id, proveedor: proveedor.nombre, contacto: proveedor.contacto, telefono: proveedor.telefono, enlace: proveedor.enlace,
-      precioUnitario: cotizacion.precioUnitario, incluyeIgv: cotizacion.incluyeIgv, cantidad: cotizacion.cantidadDisponible, fecha: cotizacion.fecha, referencia: cotizacion.referencia,
-      plazoDias: cotizacion.plazoDias, color: lineaPedido.color, pedidoId: lineaPedido.pedidoId,
-    }).from(cotizacion).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id)).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id))
-      .where(and(eq(lineaPedido.materialId, m.id), isNull(cotizacion.anuladaEn)));
+    const [compras, cotizadas] = await Promise.all([
+      db.select({
+        id: compra.id, proveedorId: proveedor.id, proveedor: proveedor.nombre, contacto: proveedor.contacto, telefono: proveedor.telefono, enlace: proveedor.enlace,
+        precioUnitario: compra.precioUnitario, incluyeIgv: compra.incluyeIgv, cantidad: compra.cantidad, fecha: compra.fecha, color: lineaPedido.color, pedidoId: lineaPedido.pedidoId,
+      }).from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id))
+        .where(and(eq(lineaPedido.materialId, m.id), isNull(compra.anuladaEn))),
+      db.select({
+        id: cotizacion.id, proveedorId: proveedor.id, proveedor: proveedor.nombre, contacto: proveedor.contacto, telefono: proveedor.telefono, enlace: proveedor.enlace,
+        precioUnitario: cotizacion.precioUnitario, incluyeIgv: cotizacion.incluyeIgv, cantidad: cotizacion.cantidadDisponible, fecha: cotizacion.fecha, referencia: cotizacion.referencia,
+        plazoDias: cotizacion.plazoDias, color: lineaPedido.color, pedidoId: lineaPedido.pedidoId,
+      }).from(cotizacion).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id)).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id))
+        .where(and(eq(lineaPedido.materialId, m.id), isNull(cotizacion.anuladaEn))),
+    ]);
     const filas = [
       ...compras.map((x) => ({ ...x, tipo: "compra" as const, referencia: null as string | null, plazoDias: null as number | null })),
       ...cotizadas.map((x) => ({ ...x, tipo: "cotizacion" as const })),
@@ -96,10 +98,12 @@ export function rutasPrecios({ db }: Deps) {
   r.get("/materiales-precios", requiereSesion, async (c) => {
     verPrecios(c);
     const base = { materialId: material.id, material: material.nombre, unidad: material.unidadCompra, proveedorId: proveedor.id, proveedor: proveedor.nombre };
-    const compras = await db.select({ ...base, precio: compra.precioUnitario, igv: compra.incluyeIgv, fecha: compra.fecha })
-      .from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).where(isNull(compra.anuladaEn));
-    const cotizadas = await db.select({ ...base, precio: cotizacion.precioUnitario, igv: cotizacion.incluyeIgv, fecha: cotizacion.fecha })
-      .from(cotizacion).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id)).where(isNull(cotizacion.anuladaEn));
+    const [compras, cotizadas] = await Promise.all([
+      db.select({ ...base, precio: compra.precioUnitario, igv: compra.incluyeIgv, fecha: compra.fecha })
+        .from(compra).innerJoin(lineaPedido, eq(compra.lineaId, lineaPedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).innerJoin(proveedor, eq(compra.proveedorId, proveedor.id)).where(isNull(compra.anuladaEn)),
+      db.select({ ...base, precio: cotizacion.precioUnitario, igv: cotizacion.incluyeIgv, fecha: cotizacion.fecha })
+        .from(cotizacion).innerJoin(lineaPedido, eq(cotizacion.lineaId, lineaPedido.id)).innerJoin(material, eq(lineaPedido.materialId, material.id)).innerJoin(proveedor, eq(cotizacion.proveedorId, proveedor.id)).where(isNull(cotizacion.anuladaEn)),
+    ]);
     const porMaterial = new Map<string, { materialId: string; material: string; unidad: string; ultimo: { precio: number; proveedor: string; fecha: Date }; masBajo: { precio: number; proveedor: string }; proveedores: Set<string>; registros: number }>();
     for (const x of [...compras, ...cotizadas].sort((a, b) => a.fecha.getTime() - b.fecha.getTime())) {
       const precio = precioConIgv(x.precio, x.igv);

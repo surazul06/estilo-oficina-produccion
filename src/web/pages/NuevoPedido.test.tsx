@@ -32,8 +32,12 @@ test("un pedido para un proyecto lleva el proyecto y el ítem elegidos", async (
   montar("/pedidos/nuevo");
   await screen.findByRole("heading", { name: "Nuevo pedido" });
   fireEvent.change(screen.getByLabelText("¿Para qué es el pedido?"), { target: { value: "proyecto" } });
-  fireEvent.change(await screen.findByLabelText("Proyecto"), { target: { value: f.proyectoId } });
-  fireEvent.change(await screen.findByLabelText("Ítem (opcional)"), { target: { value: f.aprobado } });
+  // La opción tiene que haber cargado antes de elegirla, como le pasa a una persona.
+  const conOpcion = (id: string) => waitFor(() => expect(document.querySelector(`option[value="${id}"]`)).not.toBeNull());
+  await conOpcion(f.proyectoId);
+  fireEvent.change(screen.getByLabelText("Proyecto"), { target: { value: f.proyectoId } });
+  await conOpcion(f.aprobado);
+  fireEvent.change(screen.getByLabelText("Ítem (opcional)"), { target: { value: f.aprobado } });
   fireEvent.input(screen.getByLabelText("Buscar material"), { target: { value: "tubo" } });
   fireEvent.click(await screen.findByRole("button", { name: /Agregar Tubo 1 pulgada/ }));
   fireEvent.input(screen.getByLabelText("Cantidad de Tubo 1 pulgada"), { target: { value: "2" } });

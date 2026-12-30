@@ -10,7 +10,7 @@ import { etiquetasDeItem } from "../../domain/etiquetas";
 import { aCsvCompras, listaDeCompras, textoCompras } from "../../domain/compras";
 import { enlaceWhatsApp, resumenWhatsApp } from "../../domain/whatsapp";
 import { calcularAvance } from "../avance";
-import { avisoDe, calcularRequerimiento, cargarCalculo, comprometidoDeOtros, detalleOptimizado } from "../calculo";
+import { avisoDe, cargarCalculo, detalleOptimizado, requerimientoDe } from "../calculo";
 import { urlDeArchivo } from "../imagenes";
 import { guardia, requiereSesion } from "../auth-middleware";
 import type { Deps, VariablesApp } from "../tipos";
@@ -28,19 +28,24 @@ const redondear = (n: number) => String(Math.round(n * 100) / 100);
 export function rutasRequerimiento({ db, config, almacen }: Deps) {
   const r = new Hono<{ Variables: VariablesApp }>();
 
-  r.get("/:id/avance", requiereSesion, async (c) => c.json(await calcularAvance(db, almacen, config, c.req.param("id"))));
+  /** `materiales=no` quita lo que necesita cada ítem e `item=<id>` deja solo ese: así cada pantalla recibe lo que muestra. */
+  r.get("/:id/avance", requiereSesion, async (c) => {
+    const avance = await calcularAvance(db, almacen, config, c.req.param("id"));
+    const { materiales, item } = c.req.query();
+    const items = item ? avance.items.filter((i) => i.itemId === item) : avance.items;
+    return c.json({ ...avance, items: materiales === "no" ? items.map(({ necesidades: _n, ...i }) => i) : items });
+  });
 
   r.get("/:id/requerimiento", requiereSesion, async (c) =>
-    c.json(calcularRequerimiento(await cargarCalculo(db, c.req.param("id")), config, await comprometidoDeOtros(db, config, c.req.param("id")))));
+    c.json((await requerimientoDe(db, config, c.req.param("id"))).requerimiento));
 
   // Todo lo de la optimización en un solo lugar: lo estimado, lo optimizado, quién y cuándo lo registró, el archivo del resultado y el chequeo contra el área de piezas.
   r.get("/:id/optimizacion", requiereSesion, async (c) => {
-    const calculo = await cargarCalculo(db, c.req.param("id"));
-    const lineas = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, calculo.proyecto.id)).lineas;
+    const { calculo, requerimiento: { lineas } } = await requerimientoDe(db, config, c.req.param("id"));
     const registros = await db.select({ o: optimizado, quien: usuario.nombre, a: archivo })
       .from(optimizado).leftJoin(usuario, eq(usuario.id, optimizado.registradoPor)).leftJoin(archivo, eq(archivo.id, optimizado.archivoId))
       .where(eq(optimizado.proyectoId, calculo.proyecto.id));
-    const unidades = new Map((await db.select({ id: material.id, unidadCompra: material.unidadCompra }).from(material)).map((m) => [m.id, m.unidadCompra]));
+    const unidades = new Map(calculo.materiales.map((m) => [m.id, m.unidadCompra]));
     return c.json({
       lineas: await Promise.all(lineas.map(async (l) => {
         const reg = registros.find((x) => x.o.materialId === l.materialId && normalizarTexto(x.o.color ?? "") === normalizarTexto(l.color ?? ""));
@@ -99,8 +104,7 @@ export function rutasRequerimiento({ db, config, almacen }: Deps) {
 
   // Qué comprar (en unidades enteras) y qué confirmar con Almacén, con el texto listo para WhatsApp o el CSV para el proveedor.
   r.get("/:id/compras", requiereSesion, async (c) => {
-    const calculo = await cargarCalculo(db, c.req.param("id"));
-    const { lineas } = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, c.req.param("id")));
+    const { calculo, requerimiento: { lineas } } = await requerimientoDe(db, config, c.req.param("id"));
     const unidad = new Map(calculo.materiales.map((m) => [m.id, m.unidadCompra]));
     const lista = listaDeCompras(lineas.map((l) => ({
       materialNombre: l.materialNombre, color: l.color, unidad: unidad.get(l.materialId) ?? "", requerido: l.requerido,
@@ -128,8 +132,7 @@ export function rutasRequerimiento({ db, config, almacen }: Deps) {
   });
 
   r.get("/:id/resumen", requiereSesion, async (c) => {
-    const calculo = await cargarCalculo(db, c.req.param("id"));
-    const { lineas } = calcularRequerimiento(calculo, config, await comprometidoDeOtros(db, config, c.req.param("id")));
+    const { calculo, requerimiento: { lineas } } = await requerimientoDe(db, config, c.req.param("id"));
     const etiqueta = (l: { materialNombre: string; color: string | null }) => `${l.materialNombre}${l.color ? ` (${l.color})` : ""}`;
     const faltantes = lineas.filter((l) => (l.faltante ?? 0) > 0).map((l) => `${etiqueta(l)}: ${redondear(l.faltante!)}`);
     // Sin stock cargado o con stock viejo no se puede afirmar que no falte nada.

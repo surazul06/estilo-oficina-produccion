@@ -74,6 +74,7 @@ test("Planta suma unidades en una estación, el tablero se actualiza y queda gua
   const mel = (await AVANCE(proyectoId)).find((x) => x.area === "melamina")!;
   expect(mel.estaciones.find((e) => e.estacion === "corte")!.terminadas).toBe(2);
   expect(mel.estado).toBe("en_proceso");
+  await screen.findByText("2 de 10 terminadas"); // el control también muestra ya lo guardado
   fireEvent.click(screen.getByRole("button", { name: `Quitar una unidad terminada de ${ITEM} · Corte` }));
   await waitFor(() => expect(tablero.getByText("1/10")).toBeTruthy());
 });

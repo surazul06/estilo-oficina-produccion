@@ -98,7 +98,8 @@ export function almacenLocal(dir: string): AlmacenArchivos {
     if (!(await lstat(ruta).catch(() => null))?.isFile()) throw noEncontrado();
     const bytes = await readFile(ruta).catch(() => { throw noEncontrado(); });
     const tipo = Object.entries(EXTENSION_POR_TIPO).find(([, ext]) => clave.endsWith(`.${ext}`))![0];
-    return new Response(bytes, { headers: { "content-type": tipo } });
+    // Una clave nunca se sobrescribe, así que el navegador puede guardar el archivo y no volver a pedirlo.
+    return new Response(bytes, { headers: { "content-type": tipo, "cache-control": "private, max-age=31536000, immutable" } });
   });
 
   return {

@@ -11,7 +11,7 @@ export function useCarga<T>(ruta: string | null) {
   useEffect(() => {
     if (ruta === null) return;
     let vigente = true;
-    setEstado((e) => ({ ...e, cargando: true, error: undefined }));
+    setEstado((e) => (e.cargando && !e.error ? e : { ...e, cargando: true, error: undefined })); // si ya decía «cargando» no se vuelve a dibujar
     api<T>(ruta).then(
       (datos) => { if (vigente) setEstado({ datos, cargando: false }); },
       (e: unknown) => { if (vigente) setEstado({ error: mensajeDe(e), cargando: false }); },

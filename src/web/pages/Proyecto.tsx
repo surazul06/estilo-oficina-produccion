@@ -31,6 +31,8 @@ export interface AvanceProyecto {
   tiempo: { fechaEntrega: string | null; diasRestantes: number | null; horasRestantes: number | null; areasSinEstimar: number };
   items: AvanceItemDato[];
 }
+/** Lo que devuelve el avance pedido con `materiales=no`. */
+export type AvanceSinMateriales = Omit<AvanceProyecto, "items"> & { items: Omit<AvanceItemDato, "necesidades">[] };
 interface ModeloLista { id: string; codigo: string; nombre: string; versiones: { id: string; numero: number; estado: string }[] }
 
 const COLORES: Record<(typeof CLAVES_COLOR)[number], string> = {
